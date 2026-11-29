@@ -110,7 +110,22 @@ impl App {
         self.stopping = false;
         self.paused = false;
         let (stop, pause) = (self.stop.clone(), self.pause.clone());
+        let freeing = self.freeing.clone();
         std::thread::spawn(move || {
+            // The data of the last run is freed beside the window, which takes a while when
+            // it is large. The new run waits for it, so that the two are never in memory
+            // together; at most two minutes.
+            let began = std::time::Instant::now();
+            let mut told = false;
+            while freeing.load(std::sync::atomic::Ordering::SeqCst) > 0 && began.elapsed() < std::time::Duration::from_secs(120) {
+                if !told && began.elapsed() > std::time::Duration::from_millis(500) {
+                    told = true;
+                    let msg = "Freeing the memory of the last run before this one starts".to_string();
+                    let _ = tx.send(RunMsg::Log(og_engine::run::LogEntry { level: og_engine::run::Level::Info, node: None, msg }));
+                    ctx.request_repaint();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
             let opts = og_engine::RunOptions {
                 stop: Some(&stop),
                 pause: Some(&pause),
@@ -130,6 +145,7 @@ impl App {
                         Progress::Started { id } => RunMsg::Started(id.to_string()),
                         Progress::Finished { id, result } => RunMsg::Finished(id.to_string(), Box::new(result.clone())),
                         Progress::Log { entry } => RunMsg::Log(entry.clone()),
+                        Progress::LetGo { ids } => RunMsg::LetGo(ids.to_vec()),
                     };
                     let _ = tx.send(msg);
                     ctx.request_repaint();
@@ -298,8 +314,26 @@ impl App {
         self.progress = (0, self.snarl.nodes().filter(|n| !n.is_note()).count());
         // A large result takes a while to free. That is done beside the window.
         let old = self.result.replace(Arc::new(RunResult { nodes: HashMap::new(), log: Vec::new(), order: Vec::new(), errors: 0, warnings: 0, ms: 0.0 }));
-        drop_later(old);
+        drop_counted(old, &self.freeing);
+        // What the map and the table made of it is let go of too, so that the new run has
+        // the memory of the old one.
+        self.let_go_of_views();
     }
+
+    /// Lets go of what is made of the results to show them: the map's own copy, the rows
+    /// the filter lets through, the streams of a View put together and the shown clouds.
+    /// They are made again from what is shown next.
+    pub(super) fn let_go_of_views(&mut self) {
+        let f = self.freeing.clone();
+        self.map.release(&f);
+        drop_counted(self.filtered.take(), &f);
+        drop_counted(self.together.take(), &f);
+        self.stats_cache = None;
+        drop_counted(Some(std::mem::take(&mut *self.cloud_views.borrow_mut())), &f);
+        drop_counted(Some(std::mem::take(&mut *self.series_views.borrow_mut())), &f);
+        drop_counted(Some(std::mem::take(&mut *self.splat_sources.borrow_mut())), &f);
+    }
+
 
     /// Takes in what a run reports.
     pub fn on_run_msg(&mut self, msg: RunMsg) {
@@ -340,6 +374,24 @@ impl App {
                 if let Some(result) = &mut self.result {
                     Arc::make_mut(result).log.push(entry);
                 }
+            }
+            RunMsg::LetGo(ids) => {
+                // Memory is short: what the run let go of is let go of here too, and what is
+                // shown of it, or it would stay in memory all the same.
+                if let Some(result) = &mut self.result {
+                    let result = Arc::make_mut(result);
+                    for (id, r) in result.nodes.iter_mut() {
+                        drop_counted(Some(std::mem::take(&mut r.inputs)), &self.freeing);
+                        if ids.contains(id) {
+                            let mut kept = std::mem::take(&mut r.outputs);
+                            for (port, t) in kept.drain() {
+                                r.let_go.insert(port, t.count());
+                                drop_counted(Some(t), &self.freeing);
+                            }
+                        }
+                    }
+                }
+                self.let_go_of_views();
             }
             RunMsg::Done(result) => self.finish(*result),
         }

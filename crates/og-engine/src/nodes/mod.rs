@@ -690,7 +690,7 @@ pub use attr_table::{
 pub use attr_text::{change_case, replace_text, substring};
 pub use attr_values::round_to;
 pub use attr_values::{make_ranges, ranges_of, Range};
-pub use chart::alphabetical;
+pub use chart::{alphabetical, BACKGROUNDS as CHART_BACKGROUNDS, COLOURS as CHART_COLOURS};
 pub use database::{connection as postgis_connection, named_connection, sql_literal, SqlTemplate};
 pub use geom_inspect::geometry_problem;
 pub use input::{

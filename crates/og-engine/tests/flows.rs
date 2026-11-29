@@ -675,6 +675,7 @@ fn progress_is_reported_node_by_node() {
                 format!("end {} {:?} {}", id, result.status, counts.join(","))
             }
             og_engine::Progress::Log { entry } => format!("log {}", entry.msg),
+            og_engine::Progress::LetGo { ids } => format!("let go {}", ids.join(",")),
         });
     });
     // The lines of the log come too, each once, and in the same order as in the result.
@@ -3000,6 +3001,70 @@ fn shortest_routes_go_along_the_network_to_the_nearest_hospital() {
 }
 
 #[test]
+fn routes_by_a_cost_of_ones_own_with_waits_and_barriers() {
+    let dir = tmp("route099");
+    // The same roads as above, with a toll and a ferry: the eastern piece costs much, the
+    // road north little, and on the eastern piece one waits 10 minutes for a ferry.
+    std::fs::write(
+        dir.join("roads.csv"),
+        "id;toll;wait;wkt\n1;10;;LINESTRING (0 0, 500 0)\n2;1000;10;LINESTRING (500 0, 1000 0)\n3;5;;LINESTRING (500 0, 500 1000)\n",
+    )
+    .unwrap();
+    std::fs::write(dir.join("centres.csv"), "name;wkt\nNorth;POINT (100 10)\n").unwrap();
+    std::fs::write(dir.join("hospitals.csv"), "hospital;wkt\nEast;POINT (1000 -5)\nTop;POINT (500 1000)\n").unwrap();
+    std::fs::write(dir.join("gates.csv"), "gate;wkt\nClosed;POINT (503 500)\n").unwrap();
+    let route = |id: &str, params: &str| format!(r#"{{"id": "{}", "type": "ShortestRoute", "params": {}}}"#, id, params);
+    let edges = |id: &str, gates: bool| {
+        let mut e = format!(
+            r#"{{"from": ["roads", "Output"], "to": ["{0}", "Network"]}}, {{"from": ["c", "Output"], "to": ["{0}", "From"]}}, {{"from": ["h", "Output"], "to": ["{0}", "To"]}}"#,
+            id
+        );
+        if gates {
+            e.push_str(&format!(r#", {{"from": ["g", "Output"], "to": ["{}", "Barriers"]}}"#, id));
+        }
+        e
+    };
+    let ws = Workspace::from_json(&format!(
+        r#"{{"nodes": [
+        {{"id": "roads", "type": "Reader", "params": {{"path": "roads.csv", "crs": "EPSG:3006"}}}},
+        {{"id": "c", "type": "Reader", "params": {{"path": "centres.csv", "crs": "EPSG:3006"}}}},
+        {{"id": "h", "type": "Reader", "params": {{"path": "hospitals.csv", "crs": "EPSG:3006"}}}},
+        {{"id": "g", "type": "Reader", "params": {{"path": "gates.csv", "crs": "EPSG:3006"}}}},
+        {}, {}, {}, {}, {}],
+      "edges": [{}, {}, {}, {}, {}]}}"#,
+        route("cheap", r#"{"cost": "own", "own_cost": "toll"}"#),
+        route("quick", r#"{"cost": "time", "default_speed": "60"}"#),
+        route("wait", r#"{"cost": "time", "default_speed": "60", "extra": "wait"}"#),
+        route("gated", r#"{"cost": "own", "own_cost": "toll"}"#),
+        route("nothing", r#"{"cost": "own"}"#),
+        edges("cheap", false),
+        edges("quick", false),
+        edges("wait", false),
+        edges("gated", true),
+        edges("nothing", false),
+    ))
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    let to = |id: &str| col(r.output(id, "Routes").unwrap(), "to_hospital")[0].clone();
+    // By the toll, the road north is cheapest: 400 m of the first road, a part of its 10,
+    // and all of the third, 5.
+    assert_eq!(to("cheap"), text("Top"));
+    assert_eq!(col(r.output("cheap", "Routes").unwrap(), "cost")[0], Value::Real(13.0));
+    // At one speed everywhere, the east is nearer: 900 m at 60 km/h. Waiting 10 minutes for
+    // the ferry makes the top quicker: 1 400 m, 1.4 minutes.
+    assert_eq!(to("quick"), text("East"));
+    assert_eq!(col(r.output("quick", "Routes").unwrap(), "minutes")[0], Value::Real(0.9));
+    assert_eq!(to("wait"), text("Top"));
+    assert_eq!(col(r.output("wait", "Routes").unwrap(), "minutes")[0], Value::Real(1.4));
+    // The gate closes the road north, so the east is the only one left.
+    assert_eq!(to("gated"), text("East"));
+    assert!(r.log.iter().any(|l| l.msg.contains("1 line was closed by the barriers")), "the log should say what the barriers closed");
+    // A cost of one's own must say what it is.
+    assert!(r.nodes["nothing"].error.as_deref().unwrap().contains("Cost of the whole line"));
+}
+
+#[test]
 fn case_is_changed_in_the_chosen_attributes() {
     let dir = tmp("case65");
     std::fs::write(dir.join("t.csv"), "name;code\nlilla EDET;ab\nDALS-ED;cd\n").unwrap();
@@ -4395,4 +4460,97 @@ fn points_become_splats_placed_on_the_map_and_written_as_ply_and_spz() {
     assert_eq!(sp.len(), 200);
     assert!(sp.splat.is_some());
     assert!(r.log.iter().any(|l| l.msg.contains("200 Gaussian splats written around the origin")), "{:?}", r.log.iter().map(|l| &l.msg).collect::<Vec<_>>());
+}
+
+/// When memory runs short, the run lets go of what came out of the nodes that are done,
+/// keeping their counts, rather than the program being taken down; and when it is far too
+/// short, the run stops before the next node.
+#[test]
+fn a_run_makes_room_when_memory_runs_short() {
+    let dir = tmp("short-of-memory");
+    std::fs::write(dir.join("t.csv"), "id;v\n1;5\n2;50\n3;70\n").unwrap();
+    let ws = Workspace::from_json(
+        r#"{
+      "nodes": [
+        {"id": "in", "type": "Reader", "params": {"path": "t.csv"}},
+        {"id": "big", "type": "Tester", "params": {"test": "v > 10"}},
+        {"id": "sorted", "type": "Sorter", "params": {"sort_by": "id"}}
+      ],
+      "edges": [
+        {"from": ["in", "Output"], "to": ["big", "Input"]},
+        {"from": ["big", "Passed"], "to": ["sorted", "Input"]}
+      ]
+    }"#,
+    )
+    .unwrap();
+    const GB: u64 = 1 << 30;
+    og_engine::memory::pretend(Some(og_engine::memory::Memory { left: GB, total: 16 * GB }));
+    let mut gone: Vec<String> = Vec::new();
+    let r = og_engine::run_with(&ws, None, &dir, &mut |p| {
+        if let og_engine::Progress::LetGo { ids } = p {
+            gone.extend(ids.iter().cloned());
+        }
+    });
+    assert_eq!(r.errors, 0);
+    assert!(r.log.iter().any(|l| l.msg.starts_with("Memory is short, 1.0 of 16 GB left")), "{:?}", r.log);
+    // Only what no node to come needs: the stream into the last node, and what comes out of
+    // it, stay to be looked at.
+    assert_eq!(gone, ["in"]);
+    assert!(r.nodes["in"].outputs.is_empty());
+    assert_eq!(r.nodes["in"].let_go.get("Output"), Some(&3));
+    assert_eq!(r.nodes["big"].outputs["Passed"].len(), 2);
+    assert_eq!(r.nodes["sorted"].outputs["Sorted"].len(), 2);
+    // Far too short: nothing runs, and the run says why.
+    og_engine::memory::pretend(Some(og_engine::memory::Memory { left: 100 << 20, total: 16 * GB }));
+    let r = og_engine::run(&ws, None, &dir);
+    og_engine::memory::pretend(None);
+    assert!(r.log.iter().any(|l| l.msg.starts_with("Stopped: only 0.1 of 16 GB of memory is left")), "{:?}", r.log);
+    assert!(r.nodes.values().all(|n| n.status == og_engine::Status::Skipped));
+}
+
+/// A map drawn as a globe: what faces the place it is seen from, in the middle, and what
+/// is on the far side cut away; with what a globe has no use for left out, and said so.
+#[test]
+fn a_map_is_drawn_as_a_globe() {
+    let dir = tmp("globe");
+    std::fs::write(dir.join("dots.csv"), "name;wkt\nmiddle;POINT (14 52)\nfar;POINT (-160 -40)\n").unwrap();
+    std::fs::write(dir.join("land.csv"), "name;wkt\nband;POLYGON ((-180 -10, 180 -10, 180 10, -180 10, -180 -10))\n").unwrap();
+    let ws = Workspace::from_json(
+        r##"{
+      "nodes": [
+        {"id": "dots", "type": "Reader", "params": {"path": "dots.csv", "crs": "EPSG:4326"}},
+        {"id": "land", "type": "Reader", "params": {"path": "land.csv", "crs": "EPSG:4326"}},
+        {"id": "globe", "type": "MapRenderer", "params": {"width": "200", "background": "#ffffff", "projection": "globe",
+          "globe_lat": "52", "globe_lon": "14", "globe_shade": "false", "globe_grid": "0", "globe_sea": "#0000ff", "scale_bar": "bottom-left",
+          "layers": [
+            {"from": "dots:Output", "fill": "#000000", "stroke": "none", "width": 0, "size": 20},
+            {"from": "land:Output", "fill": "#00ff00", "stroke": "none", "width": 0}
+          ]}},
+        {"id": "scaled", "type": "MapRenderer", "params": {"projection": "globe", "size_as": "scale"}}
+      ],
+      "edges": [
+        {"from": ["dots", "Output"], "to": ["globe", "Layers"]},
+        {"from": ["land", "Output"], "to": ["globe", "Layers"]},
+        {"from": ["dots", "Output"], "to": ["scaled", "Layers"]}
+      ]
+    }"##,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    let m = r.output("globe", "Map").unwrap();
+    let img = m.image.as_ref().unwrap();
+    assert_eq!((img.width, img.height, m.crs), (200, 200, None), "a globe has no coordinate system to place it by");
+    let px = |x: usize, y: usize| img.rgba[(y * 200 + x) * 4..(y * 200 + x) * 4 + 4].to_vec();
+    assert_eq!(px(100, 100), [0, 0, 0, 255], "the place it is seen from is in the middle");
+    assert_eq!(px(2, 2), [255, 255, 255, 255], "outside the globe, the background");
+    assert_eq!(px(100, 30), [0, 0, 255, 255], "the sea, north of the middle");
+    // The band along the equator lies south of the middle, and bends with the globe.
+    let green = (100..200).filter(|y| px(100, *y) == [0, 255, 0, 255]).count();
+    assert!(green > 5, "the band shows south of the middle");
+    let log = format!("{:?}", r.log);
+    assert!(log.contains("Input: 1 of 2 on the far side of the globe"), "{}", log);
+    assert!(log.contains("a globe has no scale bar, so it is left out"), "{}", log);
+    assert!(r.nodes["scaled"].error.as_ref().unwrap().starts_with("A globe has no one scale"));
+    let _ = std::fs::remove_dir_all(&dir);
 }

@@ -489,6 +489,15 @@ pub struct LabelSpec {
     /// "classic": labels of points tried first above and to the right, then below to the
     /// right, above to the left, below to the left, then beside, above and below.
     pub prefer: String,
+    /// A label that has no room is tried again on two lines, a little smaller, and shortened
+    /// by `abbreviations`, before it is left out.
+    pub make_way: bool,
+    /// Words and their short forms for labels that make way, such as Norra=N., Sankt=S:t,
+    /// separated by commas or lines.
+    pub abbreviations: String,
+    /// The names of areas also along the borders they share, on each side of the border, as
+    /// on a printed map of parishes or municipalities.
+    pub border: bool,
 }
 
 impl Default for LabelSpec {
@@ -523,6 +532,9 @@ impl Default for LabelSpec {
             curved: false,
             rank: 0,
             prefer: String::new(),
+            make_way: false,
+            abbreviations: String::new(),
+            border: false,
         }
     }
 }
@@ -761,8 +773,25 @@ pub struct Request<'a> {
 
 /// What is drawn on a map besides its layers: a scale bar, a north arrow and a grid with
 /// coordinates in the edge.
+/// The map drawn as a globe: the sea as a disc around the middle of the map, the lines of
+/// longitude and latitude on it, and a shade towards its edge, so that it looks round.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sphere {
+    /// In the units of the map, around 0, 0.
+    pub radius: f64,
+    pub sea: [u8; 4],
+    /// The lines of longitude and latitude, as they are seen.
+    pub lines: Vec<Vec<(f64, f64)>>,
+    pub line: [u8; 4],
+    pub edge: [u8; 4],
+    /// Lighter towards the upper left and darker along the edge.
+    pub shaded: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Furniture {
+    /// The map as a globe. None: as flat as its coordinate system.
+    pub sphere: Option<Sphere>,
     /// Written on the left of a band along the bottom, such as the sources of the data,
     /// with the credit on the right of it. Empty: no band.
     pub footer: String,
@@ -818,6 +847,8 @@ pub struct Furniture {
     pub focus_fade: f32,
     /// "shadow", "waterlines" or empty.
     pub focus_effect: String,
+    /// The colour the rest is veiled in; None for the background of the map.
+    pub focus_colour: Option<[u8; 4]>,
     /// Only the area the map is about is drawn: the rest is left empty.
     pub focus_only: bool,
     /// A frame around the map with a white margin, where the coordinates of a grid are written.
@@ -849,6 +880,15 @@ pub struct Furniture {
     pub check_contrast: bool,
     /// Labels found to stand out too little from what is under them.
     pub faint: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// Filled in as the map is drawn: the labels left out for want of room.
+    pub dropped: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    /// Lines and outlines simplified to about this many pixels before they are drawn, so
+    /// that a map of a large area does not carry the detail of a small one, beside the points
+    /// left out by `simplify`. 0: as they are.
+    pub simplify_px: f32,
+    /// Filled in as the map is drawn: the points of lines and outlines before and after
+    /// they were simplified.
+    pub simplified: std::sync::Arc<std::sync::Mutex<(u64, u64)>>,
     /// The heights along a line, drawn as a profile in a corner.
     pub profile: Option<Profile>,
     /// A small globe in a corner with the map's place on it.
@@ -1174,6 +1214,8 @@ fn draw_hachures(pixmap: &mut Canvas, g: &crate::model::Grid, origin: [f64; 2], 
 
 #[path = "mapdraw_extra.rs"]
 mod extra;
+#[path = "mapdraw_marks.rs"]
+mod marks;
 
 /// Draws the layers. `going` is asked now and then whether to go on, and the drawing ends
 /// with an error when it answers false.
@@ -1301,8 +1343,82 @@ fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     Ok(finish(pixmap, [gt[0] - m as f64 * px, px, 0.0, gt[3] + m as f64 * px, 0.0, -px]))
 }
 
-/// The map itself, without a frame around it.
+/// The lines and outlines of a layer simplified to `tolerance`, in its own units, and how
+/// many points it had and has. Points and rasters are as they were.
+fn simplified(t: &Table, tolerance: f64) -> (Table, u64, u64) {
+    use geo::{CoordsIter, Simplify};
+    let (mut before, mut after) = (0u64, 0u64);
+    let mut out = t.clone();
+    for f in out.features.iter_mut() {
+        let Some(g) = f.geom.take() else { continue };
+        let g = match g {
+            Geometry::LineString(l) => Geometry::LineString(l.simplify(tolerance)),
+            Geometry::MultiLineString(m) => Geometry::MultiLineString(m.simplify(tolerance)),
+            // An area keeps at least a triangle, so that a small one is not lost.
+            Geometry::Polygon(p) => {
+                let s = p.simplify(tolerance);
+                Geometry::Polygon(if s.exterior().0.len() >= 4 { s } else { p })
+            }
+            Geometry::MultiPolygon(m) => Geometry::MultiPolygon(geo::MultiPolygon(
+                m.0.into_iter()
+                    .map(|p| {
+                        let s = p.simplify(tolerance);
+                        if s.exterior().0.len() >= 4 {
+                            s
+                        } else {
+                            p
+                        }
+                    })
+                    .collect(),
+            )),
+            other => {
+                f.geom = Some(other);
+                continue;
+            }
+        };
+        f.geom = Some(g);
+    }
+    for (a, b) in t.features.iter().zip(&out.features) {
+        if let (Some(a), Some(b)) = (&a.geom, &b.geom) {
+            if !matches!(a, Geometry::Point(_) | Geometry::MultiPoint(_)) {
+                before += a.coords_count() as u64;
+                after += b.coords_count() as u64;
+            }
+        }
+    }
+    (out, before, after)
+}
+
+/// The map itself, without a frame around it: its lines and outlines first simplified to
+/// the scale, when the furniture asks for that.
 fn draw_map(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
+    if req.furniture.simplify_px <= 0.0 {
+        return draw_map_simple(req, going);
+    }
+    let Frame { px, .. } = frame_in(&req.layers, req.width, req.margin, req.furniture.extent)?;
+    let tolerance = req.furniture.simplify_px as f64 * px;
+    let mut counts = (0u64, 0u64);
+    let tables: Vec<Option<Table>> = req
+        .layers
+        .iter()
+        .map(|(t, _)| {
+            (t.grid.is_none() && t.image.is_none()).then(|| {
+                let (s, a, b) = simplified(t, tolerance);
+                counts.0 += a;
+                counts.1 += b;
+                s
+            })
+        })
+        .collect();
+    if let Ok(mut c) = req.furniture.simplified.lock() {
+        c.0 += counts.0;
+        c.1 += counts.1;
+    }
+    let layers = req.layers.iter().zip(&tables).map(|((t, s), own)| (own.as_ref().unwrap_or(t), s.clone())).collect();
+    draw_map_simple(&Request { layers, ..req.clone() }, going)
+}
+
+fn draw_map_simple(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     CHECK.with(|c| c.set(req.furniture.check_contrast));
     let uphill = req.labels.iter().flatten().any(|l| l.spec.uphill);
     let grid = if uphill { req.layers.iter().find_map(|(t, _)| t.grid.clone()) } else { None };
@@ -1311,7 +1427,15 @@ fn draw_map(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
         HEIGHTS.with(|h| *h.borrow_mut() = Some((g, b[0], b[1] + height as f64 * px, px)));
     }
     FAINT.with(|f| f.borrow_mut().clear());
+    DROPPED.with(|d| d.borrow_mut().clear());
     let out = draw_map_inner(req, going);
+    VEIL.with(|v| *v.borrow_mut() = None);
+    let dropped = DROPPED.with(|d| std::mem::take(&mut *d.borrow_mut()));
+    if !dropped.is_empty() {
+        if let Ok(mut list) = req.furniture.dropped.lock() {
+            list.extend(dropped);
+        }
+    }
     let faint = FAINT.with(|f| std::mem::take(&mut *f.borrow_mut()));
     if !faint.is_empty() {
         if let Ok(mut list) = req.furniture.faint.lock() {
@@ -1364,6 +1488,10 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
             pixmap.draw_pixmap(0, 0, under.as_ref(), &tiny_skia::PixmapPaint::default(), Transform::identity(), None);
         }
     }
+    if let Some(sp) = &req.furniture.sphere {
+        pixmap.layer(Some("Globe"));
+        extra::draw_sphere_under(&mut pixmap, sp, &to_px);
+    }
     // The scale, for the layers that are drawn only at some scales.
     let scale_now = scale_of(&req.furniture, px, (b[1] + top) / 2.0);
     let shown = |li: usize| req.layers[li].1.shown_at(scale_now);
@@ -1414,8 +1542,12 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
             ring(pb, h, true);
         }
     };
+    // Spot heights and depths are placed with the labels, where there is room.
+    let spotted: Vec<usize> = (0..req.layers.len())
+        .filter(|li| shown(*li) && req.rasters.get(*li).and_then(|r| r.as_ref()).is_some_and(|r| r.marks.spot_heights > 0 || r.marks.spot_depths > 0.0))
+        .collect();
     // Where the labels will go, found first when lines are to break under them.
-    if req.furniture.knockout && req.labels.iter().any(|l| l.is_some()) {
+    if req.furniture.knockout && (req.labels.iter().any(|l| l.is_some()) || !spotted.is_empty()) {
         let text = crate::chart::Text::new()?;
         let mut taken: Vec<[f32; 4]> = layout.boxes.clone();
         for li in label_order(req).into_iter().filter(|li| shown(*li)) {
@@ -1426,6 +1558,9 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
                 None => style.size / 2.0,
             };
             place_labels(&mut pixmap, &text, table, lb, point_r, &to_px, &mut taken, true);
+        }
+        for li in &spotted {
+            marks::place_spots(&mut pixmap, &text, req, *li, [b[0], top], px, &mut taken, true);
         }
         pixmap.set_holes(taken);
     }
@@ -1451,6 +1586,11 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
         if let Some(r) = req.rasters.get(li).and_then(|r| r.as_ref()) {
             pixmap.set_opacity(1.0);
             draw_raster(&mut pixmap, table, r, [b[0], top], px, &req.map_style);
+            if r.marks.cliffs > 0.0 {
+                if let Some(g) = table.grid.as_deref() {
+                    marks::draw_cliffs(&mut pixmap, g, [b[0], top], px, r.marks.cliffs, &req.map_style);
+                }
+            }
             continue;
         }
         // Points with icons are drawn as icons, after the rest of the layer.
@@ -1619,6 +1759,10 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     pixmap.set_opacity(1.0);
     pixmap.set_blend("");
     pixmap.set_holes(Vec::new());
+    if let Some(sp) = &req.furniture.sphere {
+        pixmap.layer(Some("Globe edge"));
+        extra::draw_sphere_over(&mut pixmap, sp, &to_px);
+    }
     // The rest paler than the area the map is about.
     if !req.furniture.focus.is_empty() && (req.furniture.focus_fade > 0.0 || req.furniture.focus_only) {
         pixmap.layer(Some("Focus"));
@@ -1626,7 +1770,14 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     }
     // The labels, on top of every layer: those of the top layer first, so that they get
     // the room when there is not enough for all.
-    if req.labels.iter().any(|l| l.is_some()) {
+    // The labels outside the areas the map is about veiled as much as the rest.
+    let f = &req.furniture;
+    if !f.focus.is_empty() && f.focus_fade > 0.0 && !f.focus_only {
+        let areas = f.focus.iter().filter_map(|g| on_picture(g, &to_px)).collect();
+        let c = f.focus_colour.or(req.background).unwrap_or([255, 255, 255, 255]);
+        VEIL.with(|v| *v.borrow_mut() = Some((areas, [c[0], c[1], c[2]], f.focus_fade.clamp(0.0, 1.0))));
+    }
+    if req.labels.iter().any(|l| l.is_some()) || !spotted.is_empty() {
         let text = crate::chart::Text::new()?;
         let mut taken: Vec<[f32; 4]> = layout.boxes.clone();
         for li in label_order(req).into_iter().filter(|li| shown(*li)) {
@@ -1639,7 +1790,13 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
             pixmap.layer(Some(&format!("{} labels", name_of(li))));
             place_labels(&mut pixmap, &text, table, lb, point_r, &to_px, &mut taken, false);
         }
+        for li in &spotted {
+            pixmap.layer(Some(&format!("{} heights", name_of(*li))));
+            marks::place_spots(&mut pixmap, &text, req, *li, [b[0], top], px, &mut taken, false);
+        }
     }
+    // Only the labels of this map are veiled, not those of an inset drawn after.
+    VEIL.with(|v| *v.borrow_mut() = None);
     // The squares of an index, with their names inside the edges when no frame has them.
     if req.furniture.index_grid > 0 {
         pixmap.layer(Some("Index grid"));
@@ -2103,7 +2260,7 @@ fn draw_focus_over(pixmap: &mut Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) 
     let mut pb = PathBuilder::new();
     pb.push_rect(tiny_skia::Rect::from_xywh(-2.0, -2.0, w + 4.0, h + 4.0).unwrap_or(tiny_skia::Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()));
     pb.push_path(&path);
-    let c = background.unwrap_or([255, 255, 255, 255]);
+    let c = f.focus_colour.or(background).unwrap_or([255, 255, 255, 255]);
     if let Some(outside) = pb.finish().filter(|_| !f.focus_only) {
         pixmap.fill_path(&outside, &paint([c[0], c[1], c[2], (f.focus_fade.clamp(0.0, 1.0) * 255.0) as u8]), FillRule::EvenOdd, Transform::identity(), None);
     }
@@ -2970,12 +3127,234 @@ fn place_labels(
         if let Some(b) = placed {
             said.push((item.text.as_str(), (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0));
         }
+        // A label without room tried again: on two lines, smaller, shortened.
+        let placed = match placed {
+            None if spec.make_way && item.at.is_none() => make_way(&item.text, item.size, spec).into_iter().find_map(|(t, size)| {
+                let v = LabelItem { text: t, size, ..item.clone() };
+                try_place(pm, text, &v, spec, g, point_r, to_px, taken, pw, ph, dry)
+            }),
+            p => p,
+        };
+        let point = matches!(g, Geometry::Point(_) | Geometry::MultiPoint(_));
+        if placed.is_none() && !dry && !(spec.leaders && point) {
+            DROPPED.with(|d| d.borrow_mut().push(item.text.replace('\n', " ")));
+        }
         // A point whose name has no room beside it: further out, with a line in to it.
         if placed.is_none() && spec.leaders && item.at.is_none() {
             if let Some(p) = point_of(g).filter(|_| matches!(g, Geometry::Point(_) | Geometry::MultiPoint(_))) {
                 let (x, y) = to_px(p.x(), p.y());
                 let r = point_r + 1.0;
                 leader_label(pm, text, item, spec, g, [x - r, y - r, x + r, y + r], w, to_px, taken, pw, ph, dry);
+            }
+        }
+    }
+    // The names of areas once more along the borders they share.
+    if spec.border {
+        border_labels(pm, text, table, labels, to_px, taken, pw, ph, dry);
+    }
+}
+
+/// A label placed as `place_labels` places it, without the steps for small areas and labels
+/// repeated along lines: the places it may go, and the first of them with room.
+#[allow(clippy::too_many_arguments)]
+fn try_place(
+    pm: &mut Canvas,
+    text: &crate::chart::Text,
+    item: &LabelItem,
+    spec: &LabelSpec,
+    g: &Geometry<f64>,
+    point_r: f32,
+    to_px: &dyn Fn(f64, f64) -> (f32, f32),
+    taken: &mut Vec<[f32; 4]>,
+    pw: f32,
+    ph: f32,
+    dry: bool,
+) -> Option<[f32; 4]> {
+    let w = label_width(text, &item.text, item.size, item.bold);
+    let adv: Vec<f32> = if item.text.contains('\n') {
+        Vec::new()
+    } else {
+        item.text
+            .chars()
+            .map(|c| {
+                let (l, size) = small_cap(c, spec.small_caps, item.size);
+                text.width(&l, size, item.bold)
+            })
+            .collect()
+    };
+    let along = matches!(g, Geometry::LineString(_) | Geometry::MultiLineString(_));
+    let gap = item.size * (spec.tracking + if spec.small_caps { 0.06 } else { 0.0 } + if spec.spaced && along { 0.32 } else { 0.0 });
+    let (adv, w) = if gap > 0.0 && !adv.is_empty() {
+        let adv: Vec<f32> = adv.iter().map(|a| a + gap).collect();
+        let w = adv.iter().sum::<f32>();
+        (adv, w)
+    } else {
+        (adv, w)
+    };
+    let candidates = spots(g, spec, item.at, w, &adv, item.size, point_r, to_px);
+    let candidates = if gap > 0.0 && !adv.is_empty() { candidates.into_iter().map(|c| tracked(c, &adv, w)).collect() } else { candidates };
+    checked(pm, text, item, spec, &candidates, taken, pw, ph, dry)
+}
+
+/// The ways a label without room is tried again, in turn: on two lines, broken at the space
+/// nearest the middle; a little smaller; shortened by the abbreviations; and these together.
+/// Along lines it stays on one line.
+pub fn make_way(t: &str, size: f32, spec: &LabelSpec) -> Vec<(String, f32)> {
+    let two = |t: &str| -> Option<String> {
+        if t.contains('\n') {
+            return None;
+        }
+        let mid = t.chars().count() / 2;
+        let spaces: Vec<usize> = t.char_indices().filter(|(_, c)| *c == ' ').map(|(i, _)| i).collect();
+        let at = spaces.into_iter().min_by_key(|i| (t[..*i].chars().count() as i64 - mid as i64).abs())?;
+        Some(format!("{}\n{}", &t[..at], &t[at + 1..]))
+    };
+    let short = abbreviate(t, &spec.abbreviations);
+    let short = (short != t).then_some(short);
+    let smaller = (size * 0.85).max(6.0);
+    let smaller = (smaller < size).then_some(smaller);
+    let mut out: Vec<(String, f32)> = Vec::new();
+    let mut add = |x: Option<String>, s: Option<f32>| {
+        if let (Some(x), Some(s)) = (x, s) {
+            if !out.iter().any(|o| o.0 == x && o.1 == s) {
+                out.push((x, s));
+            }
+        }
+    };
+    add(two(t), Some(size));
+    add(Some(t.to_string()), smaller);
+    add(short.clone(), Some(size));
+    add(short.as_deref().and_then(two), Some(size));
+    add(two(t), smaller);
+    add(short.clone(), smaller);
+    add(short.as_deref().and_then(two), smaller);
+    out
+}
+
+/// The text with each whole word that has a short form in the list replaced by it: the list
+/// as Norra=N., Sankt=S:t, separated by commas or lines.
+pub fn abbreviate(t: &str, list: &str) -> String {
+    let pairs: Vec<(&str, &str)> =
+        list.split([',', '\n', ';']).filter_map(|p| p.split_once('=')).map(|(a, b)| (a.trim(), b.trim())).filter(|(a, _)| !a.is_empty()).collect();
+    if pairs.is_empty() {
+        return t.to_string();
+    }
+    t.split('\n')
+        .map(|line| line.split(' ').map(|w| pairs.iter().find(|(a, _)| *a == w).map_or(w, |(_, b)| b)).collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The names of areas along the borders they share with other areas of the layer, a little
+/// inside each area, so that each border has the names of both sides along it: a name every
+/// so many pixels, as `repeat` says, or every 600.
+#[allow(clippy::too_many_arguments)]
+fn border_labels(
+    pm: &mut Canvas,
+    text: &crate::chart::Text,
+    table: &Table,
+    labels: &Labels,
+    to_px: &dyn Fn(f64, f64) -> (f32, f32),
+    taken: &mut Vec<[f32; 4]>,
+    pw: f32,
+    ph: f32,
+    dry: bool,
+) {
+    use geo::{BoundingRect, Distance, Length, Simplify};
+    let (a, b) = (to_px(0.0, 0.0), to_px(1.0, 0.0));
+    let per = ((b.0 - a.0).powi(2) + (b.1 - a.1).powi(2)).sqrt() as f64;
+    if per <= 0.0 {
+        return;
+    }
+    // The areas, simplified to about a pixel, with their boxes.
+    let areas: Vec<Option<(geo::MultiPolygon<f64>, geo::Rect<f64>)>> = table
+        .features
+        .iter()
+        .map(|f| {
+            let m = match f.geom.as_ref()? {
+                Geometry::Polygon(p) => geo::MultiPolygon(vec![p.clone()]),
+                Geometry::MultiPolygon(m) => m.clone(),
+                _ => return None,
+            };
+            let m = m.simplify(1.0 / per);
+            let r = m.bounding_rect()?;
+            Some((m, r))
+        })
+        .collect();
+    let spec = LabelSpec { coast: false, curved: false, spaced: false, leaders: false, min_px: 0.0, ..labels.spec.clone() };
+    let every = if spec.repeat > 0.0 { spec.repeat } else { 600.0 };
+    for item in &labels.items {
+        let Some(Some((own, rect))) = areas.get(item.feature) else { continue };
+        let size = item.size * 0.85;
+        // Far enough in that the letters keep clear of the border line.
+        let inset = (size as f64 * 1.15 + 2.0) / per;
+        let near = inset * 1.7;
+        let grown = geo::Rect::new((rect.min().x - near, rect.min().y - near), (rect.max().x + near, rect.max().y + near));
+        let others: Vec<&geo::MultiPolygon<f64>> = areas
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| *i != item.feature)
+            .filter_map(|(_, a)| a.as_ref())
+            .filter(|(_, r)| r.min().x <= grown.max().x && grown.min().x <= r.max().x && r.min().y <= grown.max().y && grown.min().y <= r.max().y)
+            .map(|(m, _)| m)
+            .collect();
+        if others.is_empty() {
+            continue;
+        }
+        let Some(ring) = coast_line(&Geometry::MultiPolygon(own.clone()), inset) else { continue };
+        // Simplified, then a point every few pixels, so that where one border ends and the
+        // next begins is found closely.
+        let ring = geo::Densify::densify(&geo::Euclidean, &ring.simplify(0.5 / per), 4.0 / per);
+        let pts = &ring.0;
+        if pts.len() < 3 {
+            continue;
+        }
+        // Each point of the line inside the area: the neighbour it is nearest, if any is near.
+        let by: Vec<Option<usize>> = pts
+            .iter()
+            .map(|c| {
+                let p = geo::Point::from(*c);
+                others
+                    .iter()
+                    .enumerate()
+                    .map(|(k, o)| (k, geo::Euclidean.distance(&p, *o)))
+                    .filter(|(_, d)| *d < near)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .map(|(k, _)| k)
+            })
+            .collect();
+        if by.iter().all(|x| x.is_none()) {
+            continue;
+        }
+        // The runs of points along the same neighbour, so that each border shared gets a name
+        // of its own: around the ring from where the neighbour changes.
+        let n = pts.len() - 1;
+        let start = (0..n).find(|i| by[*i] != by[(i + n - 1) % n]).unwrap_or(0);
+        let mut runs: Vec<Vec<Coord<f64>>> = Vec::new();
+        let mut run: Vec<Coord<f64>> = Vec::new();
+        let mut of: Option<usize> = None;
+        for k in 0..n {
+            let i = (start + k) % n;
+            if by[i] != of && !run.is_empty() {
+                runs.push(std::mem::take(&mut run));
+            }
+            of = by[i];
+            if of.is_some() {
+                run.push(pts[i]);
+            }
+        }
+        if !run.is_empty() {
+            runs.push(run);
+        }
+        let v = LabelItem { size, ..item.clone() };
+        for run in runs.into_iter().filter(|r| r.len() >= 2) {
+            // A border shorter than one and a half steps gets one name, in its middle.
+            let run = LineString::new(run);
+            let long = geo::Euclidean.length(&run) * per > every as f64 * 1.5;
+            let line = Geometry::LineString(run);
+            let pieces = if long { pieces_along(&line, every, to_px) } else { vec![line] };
+            for piece in pieces {
+                try_place(pm, text, &v, &spec, &piece, 0.0, to_px, taken, pw, ph, dry);
             }
         }
     }
@@ -3052,6 +3431,11 @@ thread_local! {
     /// Whether to look at how well each label stands out, and the labels found that do not.
     static CHECK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static FAINT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The areas a map is about, on the picture, with the colour the rest is veiled in and
+    /// by how much: the labels outside them are veiled as much.
+    static VEIL: std::cell::RefCell<Option<Veil>> = const { std::cell::RefCell::new(None) };
+    /// The labels left out for want of room, as the map was drawn.
+    static DROPPED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// As `draw_one`, but when the labels are looked at and have no halo, the colour under the
@@ -3205,6 +3589,39 @@ fn leader_label(
     }
 }
 
+/// The areas a map is about, on the picture, the colour the rest is veiled in, and by how much.
+type Veil = (Vec<geo::MultiPolygon<f64>>, [u8; 3], f32);
+
+/// An area on the picture, in pixels.
+fn on_picture(g: &Geometry<f64>, to_px: &dyn Fn(f64, f64) -> (f32, f32)) -> Option<geo::MultiPolygon<f64>> {
+    use geo::MapCoords;
+    let m = match g {
+        Geometry::Polygon(p) => geo::MultiPolygon(vec![p.clone()]),
+        Geometry::MultiPolygon(m) => m.clone(),
+        _ => return None,
+    };
+    Some(m.map_coords(|c| {
+        let (x, y) = to_px(c.x, c.y);
+        Coord { x: x as f64, y: y as f64 }
+    }))
+}
+
+/// The colours of a label whose middle is at `at` on the picture: as they are, or veiled as
+/// the rest of the map is when the map is about some areas and the label is outside them.
+fn veiled(colour: [u8; 4], halo: Option<[u8; 4]>, at: (f32, f32)) -> ([u8; 4], Option<[u8; 4]>) {
+    use geo::Contains;
+    VEIL.with(|v| match v.borrow().as_ref() {
+        Some((areas, c, by)) if !areas.iter().any(|a| a.contains(&geo::Point::new(at.0 as f64, at.1 as f64))) => {
+            let mix = |x: [u8; 4]| {
+                let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * by).round() as u8;
+                [m(x[0], c[0]), m(x[1], c[1]), m(x[2], c[2]), x[3]]
+            };
+            (mix(colour), halo.map(mix))
+        }
+        _ => (colour, halo),
+    })
+}
+
 /// Places a label at the first of the spots where it fits, and draws it unless `dry`: then
 /// only the room it takes is kept, as when the labels are placed first so that lines can
 /// break under them. Returns the box it took.
@@ -3256,7 +3673,9 @@ fn draw_one(
             }
             if !dry {
                 let letters: Vec<(String, f32)> = item.text.chars().map(|c| small_cap(c, spec.small_caps, item.size)).collect();
-                let halo = spec.halo.filter(|_| spec.halo_width > 0.0);
+                let n = spot.glyphs.len().max(1) as f32;
+                let middle = (spot.glyphs.iter().map(|g| g.0).sum::<f32>() / n, spot.glyphs.iter().map(|g| g.1).sum::<f32>() / n);
+                let (colour, halo) = veiled(spec.colour, spec.halo.filter(|_| spec.halo_width > 0.0), middle);
                 let st = Stroke { width: spec.halo_width * 2.0, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
                 let paths: Vec<Option<(tiny_skia::Path, Transform)>> = letters
                     .iter()
@@ -3273,7 +3692,7 @@ fn draw_one(
                     }
                 }
                 for (p, tf) in paths.iter().flatten() {
-                    pm.fill_path(p, &paint(spec.colour), FillRule::Winding, *tf, None);
+                    pm.fill_path(p, &paint(colour), FillRule::Winding, *tf, None);
                 }
             }
             let all = boxes.iter().fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])]);
@@ -3317,14 +3736,15 @@ fn draw_one(
                         .map(|p| (p, Transform::from_translate(spot.x, spot.y).pre_rotate(spot.angle).pre_translate(-lw * spot.align, dy).pre_concat(lean)))
                 })
                 .collect();
-            if let Some(hc) = spec.halo.filter(|_| spec.halo_width > 0.0) {
+            let (colour, halo) = veiled(spec.colour, spec.halo.filter(|_| spec.halo_width > 0.0), ((bx[0] + bx[2]) / 2.0, (bx[1] + bx[3]) / 2.0));
+            if let Some(hc) = halo {
                 let st = Stroke { width: spec.halo_width * 2.0, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
                 for (path, tf) in &paths {
                     pm.stroke_path(path, &paint(hc), &st, *tf, None);
                 }
             }
             for (path, tf) in &paths {
-                pm.fill_path(path, &paint(spec.colour), FillRule::Winding, *tf, None);
+                pm.fill_path(path, &paint(colour), FillRule::Winding, *tf, None);
             }
         }
         taken.push(bx);
@@ -4700,6 +5120,28 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn names_make_way_on_two_lines_smaller_and_shortened() {
+        let spec = LabelSpec { make_way: true, abbreviations: "Norra=N., Sankt=S:t".into(), ..LabelSpec::default() };
+        let tries = make_way("Norra Sankt Olof", 12.0, &spec);
+        // Two lines first, broken at the space nearest the middle, then smaller, then shortened.
+        assert_eq!(tries[0], ("Norra\nSankt Olof".to_string(), 12.0));
+        assert_eq!(tries[1], ("Norra Sankt Olof".to_string(), 12.0 * 0.85));
+        assert_eq!(tries[2], ("N. S:t Olof".to_string(), 12.0));
+        assert!(tries.iter().all(|(t, s)| !(t == "Norra Sankt Olof" && *s == 12.0)));
+        // Only whole words are shortened.
+        assert_eq!(abbreviate("Norrahammar", "Norra=N."), "Norrahammar");
+        // One word, nothing to shorten: only smaller.
+        assert_eq!(make_way("Vara", 12.0, &LabelSpec::default()), vec![("Vara".to_string(), 12.0 * 0.85)]);
+    }
+
+    #[test]
+    fn colours_too_alike_are_near() {
+        assert!(colour_distance([0xee, 0xee, 0xee, 255], [0xea, 0xea, 0xea, 255]) < 10.0);
+        assert!(colour_distance([0x2a, 0x78, 0xd6, 255], [0xeb, 0x68, 0x34, 255]) > 50.0);
+    }
+
     use super::*;
     use crate::model::{Feature, Field, FieldType, Value};
     use geo::{line_string, point, polygon};
@@ -5487,6 +5929,29 @@ pub enum Role {
     Paper,
     /// The pixels of a raster, such as relief or an orthophoto.
     Picture,
+}
+
+/// How far apart two colours look, as CIE 1976 measures it in Lab: under about 2 most
+/// cannot tell them apart, and under 10 they are hard to tell apart in a map.
+pub fn colour_distance(a: [u8; 4], b: [u8; 4]) -> f64 {
+    fn lab(c: [u8; 4]) -> [f64; 3] {
+        let lin = |v: u8| {
+            let v = v as f64 / 255.0;
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        let (r, g, b) = (lin(c[0]), lin(c[1]), lin(c[2]));
+        let x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+        let y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        let z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+        let f = |t: f64| if t > 0.008856 { t.cbrt() } else { 7.787 * t + 16.0 / 116.0 };
+        [116.0 * f(y) - 16.0, 500.0 * (f(x) - f(y)), 200.0 * (f(y) - f(z))]
+    }
+    let (p, q) = (lab(a), lab(b));
+    ((p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2)).sqrt()
 }
 
 fn mix(c: [u8; 4], to: [u8; 3], t: f32) -> [u8; 4] {

@@ -815,6 +815,42 @@ pub fn warp_image(img: &og_engine::model::RasterImage, from: u32, to: u32) -> Re
 /// Contour lines of a grid, or the areas between them, through GDAL. They are made in a
 /// GeoPackage in memory and read from there.
 pub fn contours(g: &og_engine::model::Grid, interval: f64, base: f64, areas: bool, name: &str) -> Result<Table> {
+    use rayon::prelude::*;
+    // Lines: the heights shared out among the cores, each group made from a grid of its own,
+    // as GDAL is not to share one between threads. The heights go round, so that each group
+    // has some of the high and some of the low. Not more groups than the memory of the copies
+    // allows, about 1 GB, and at least one height in each.
+    let groups = rayon::current_num_threads().min((1usize << 30) / (g.values.len() * 4).max(1)).max(1);
+    let levels: Vec<f64> = match g.range() {
+        Some((lo, hi)) if !areas => {
+            let first = ((lo as f64 - base) / interval).ceil() as i64;
+            let last = ((hi as f64 - base) / interval).floor() as i64;
+            (first..=last).map(|k| base + k as f64 * interval).collect()
+        }
+        _ => Vec::new(),
+    };
+    let groups = groups.min(levels.len());
+    if areas || groups < 2 {
+        return contours_at(g, interval, base, None, areas, name, 0);
+    }
+    let shares: Vec<Vec<f64>> = (0..groups).map(|k| levels.iter().skip(k).step_by(groups).copied().collect()).collect();
+    let parts: Vec<Table> = shares.par_iter().enumerate().map(|(k, ls)| contours_at(g, interval, base, Some(ls), false, name, k)).collect::<Result<_>>()?;
+    let mut parts = parts.into_iter();
+    let mut t = parts.next().unwrap_or_default();
+    for p in parts {
+        t.features.extend(p.features);
+    }
+    // In order of height, as one run gives them.
+    if let Some(i) = t.field_index(name) {
+        t.features.sort_by(|a, b| a.attrs[i].as_f64().unwrap_or(0.0).total_cmp(&b.attrs[i].as_f64().unwrap_or(0.0)));
+    }
+    Ok(t)
+}
+
+/// The contours of a grid through GDAL: at every `interval` from `base`, or at the heights
+/// given.
+#[allow(clippy::too_many_arguments)]
+fn contours_at(g: &og_engine::model::Grid, interval: f64, base: f64, at: Option<&[f64]>, areas: bool, name: &str, part: usize) -> Result<Table> {
     use gdal::vector::LayerAccess;
     let epsg = g.crs.unwrap_or(0);
     let src = if epsg > 0 {
@@ -829,7 +865,7 @@ pub fn contours(g: &og_engine::model::Grid, interval: f64, base: f64, areas: boo
         ds
     };
     let band = src.rasterband(1).map_err(|e| GbError(e.to_string()))?;
-    let path = format!("/vsimem/ographis-contours-{}-{:p}.gpkg", std::process::id(), g as *const _);
+    let path = format!("/vsimem/ographis-contours-{}-{:p}-{}.gpkg", std::process::id(), g as *const _, part);
     let gpkg = gdal::DriverManager::get_driver_by_name("GPKG").map_err(|e| GbError(format!("GDAL has no GeoPackage support: {}", e)))?;
     let mut ds = gpkg.create_vector_only(&path).map_err(|e| GbError(format!("Cannot make the contour lines: {}", e)))?;
     let srs = if epsg > 0 { gdal::spatial_ref::SpatialRef::from_epsg(epsg).ok() } else { None };
@@ -842,7 +878,10 @@ pub fn contours(g: &og_engine::model::Grid, interval: f64, base: f64, areas: boo
     for f in &fields {
         layer.create_defn_fields(&[(f, gdal::vector::OGRFieldType::OFTReal)]).map_err(|e| GbError(e.to_string()))?;
     }
-    let mut opts = vec![format!("LEVEL_INTERVAL={}", interval), format!("LEVEL_BASE={}", base)];
+    let mut opts = match at {
+        Some(levels) => vec![format!("FIXED_LEVELS={}", levels.iter().map(|l| l.to_string()).collect::<Vec<_>>().join(","))],
+        None => vec![format!("LEVEL_INTERVAL={}", interval), format!("LEVEL_BASE={}", base)],
+    };
     if areas {
         opts.push("POLYGONIZE=YES".into());
         opts.push("ELEV_FIELD_MIN=0".into());

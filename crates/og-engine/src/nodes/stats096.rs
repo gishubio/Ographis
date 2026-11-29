@@ -46,10 +46,10 @@ fn neighbours(p: &P, at: &[Option<Coord<f64>>], ctx: &NodeCtx, crs: Option<u32>)
     let mut out = vec![Vec::new(); at.len()];
     if p.get("neighbours").as_deref() == Some("nearest") {
         let k = number_param(p, "k", "How many nearest")?.unwrap_or(8.0).max(1.0) as usize;
-        for (i, c) in at.iter().enumerate() {
-            let Some(c) = c else { continue };
-            out[i] = tree.nearest_neighbor_iter(&[c.x, c.y]).filter(|n| n.data != i).take(k).map(|n| n.data).collect();
-        }
+        // Sought on every core.
+        let out = ctx.gate.each(at.len(), |i| {
+            Ok(at[i].map(|c| tree.nearest_neighbor_iter(&[c.x, c.y]).filter(|n| n.data != i).take(k).map(|n| n.data).collect()).unwrap_or_default())
+        })?;
         return Ok((out, format!("the {} nearest", k)));
     }
     let d = match number_param(p, "distance", "Within")? {
@@ -67,10 +67,9 @@ fn neighbours(p: &P, at: &[Option<Coord<f64>>], ctx: &NodeCtx, crs: Option<u32>)
             far * 1.0001
         }
     };
-    for (i, c) in at.iter().enumerate() {
-        let Some(c) = c else { continue };
-        out[i] = tree.locate_within_distance([c.x, c.y], d * d).filter(|n| n.data != i).map(|n| n.data).collect();
-    }
+    out = ctx.gate.each(at.len(), |i| {
+        Ok(at[i].map(|c| tree.locate_within_distance([c.x, c.y], d * d).filter(|n| n.data != i).map(|n| n.data).collect()).unwrap_or_default())
+    })?;
     Ok((out, format!("within {} m", fmt_real((d * 10.0).round() / 10.0))))
 }
 
@@ -260,19 +259,17 @@ fn run_autocorrelation(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
     };
     let observed = moran(&z);
     let expected = -1.0 / (n as f64 - 1.0);
-    let mut rng = Random(0x0596_0001);
-    let mut shuffled = z.clone();
-    let mut sims = Vec::with_capacity(perms);
-    for _ in 0..perms {
+    // The shuffles on every core, each with a random sequence of its own, so that the result
+    // is the same however many cores there are.
+    let sims = ctx.gate.each(perms, |q| {
+        let mut rng = Random(0x0596_0001 ^ (q as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+        let mut shuffled = z.clone();
         for k in (1..n).rev() {
             let j = rng.below(k + 1);
             shuffled.swap(k, j);
         }
-        sims.push(moran(&shuffled));
-        if !ctx.gate.going() {
-            return err(crate::model::STOPPED);
-        }
-    }
+        Ok(moran(&shuffled))
+    })?;
     let sim_mean = sims.iter().sum::<f64>() / perms as f64;
     let sim_sd = (sims.iter().map(|v| (v - sim_mean).powi(2)).sum::<f64>() / (perms as f64 - 1.0)).sqrt();
     let as_far = if observed >= sim_mean { sims.iter().filter(|v| **v >= observed).count() } else { sims.iter().filter(|v| **v <= observed).count() };
@@ -283,11 +280,13 @@ fn run_autocorrelation(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
     let (li, lp, lc) =
         (column(&mut out, "local_i", FieldType::Real), column(&mut out, "local_p", FieldType::Real), column(&mut out, "cluster", FieldType::Text));
     let mut counts: HashMap<&str, usize> = HashMap::new();
-    for (k, i) in used.iter().enumerate() {
+    // Each feature on a core, with a random sequence of its own.
+    let locals = ctx.gate.each(used.len(), |k| {
         let js = &nb[k];
         if js.is_empty() {
-            continue;
+            return Ok(None);
         }
+        let mut rng = Random(0x0596_0002 ^ (k as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
         let lag = js.iter().map(|j| z[*j]).sum::<f64>() / js.len() as f64;
         let local = z[k] * lag;
         let mut beyond = 0;
@@ -316,6 +315,10 @@ fn run_autocorrelation(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
                 (false, true) => "Low-High",
             }
         };
+        Ok(Some((local, pv, class)))
+    })?;
+    for (i, found) in used.iter().zip(locals) {
+        let Some((local, pv, class)) = found else { continue };
         *counts.entry(class).or_default() += 1;
         let f = &mut out.features[*i];
         f.attrs[li] = Value::Real(local);

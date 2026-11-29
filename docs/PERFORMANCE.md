@@ -1,6 +1,6 @@
 # Performance
 
-How long large data takes, and how much memory, in four fixed cases. The data is made up by
+How long large data takes, and how much memory, in fixed cases. The data is made up by
 the test itself, the same every time, so that the numbers can be compared between versions:
 a version that is slower, or takes more memory, than the one before shows here.
 
@@ -27,6 +27,21 @@ run, so the run's own is not known, only that it was lower.
 | dissolve_districts | The same 60 000 areas dissolved in 120 districts of some 500 areas each (0.96.2) |
 | dissolve_one | The same 60 000 areas dissolved into one (0.96.2) |
 | dissolve_cover | 24 000 areas of land cover of eight kinds that cover the ground with shared, wavy edges, dissolved by kind (0.96.3) |
+| geometry_check | 200 000 areas from CSV checked, every tenth crossing itself and repaired, to GeoPackage (0.96.9) |
+| points_reproject | 1 000 000 points from CSV reprojected from SWEREF 99 TM to WGS 84, to GeoPackage (0.96.9) |
+| cloud_reproject | 5 000 000 points from LAZ reprojected from SWEREF 99 TM to UTM 33N, to LAZ (0.96.9) |
+| cloud_ground | 5 000 000 points from LAZ, a fifth of them above the ground, ground classified, to LAZ (0.96.9) |
+| cloud_above | The same points, their height above the ground, to LAZ (0.96.9) |
+| cloud_thin | The same points thinned to one in each cell of 0.5 m, to LAZ (0.96.9) |
+| service_areas | Service areas within 1, 2 and 3 km of each of 40 facilities, on roads in a grid of 44 700 pieces, to GeoPackage (0.96.9) |
+| allocate | 200 000 homes allocated to the nearest of 40 facilities along the same roads, to GeoPackage (0.96.9) |
+| nearest | The nearest of 2 500 round areas to each of 200 000 points, to GeoPackage (0.96.9) |
+| points_in_areas | 1 000 000 points placed in 2 500 round areas and counted, to GeoPackage (0.96.9) |
+| contours | Contour lines every 10 m of a terrain of 4000 × 4000 cells, to GeoPackage (0.96.9) |
+| hot_spots | Hot spots among 100 000 points with neighbours within 500 m, to GeoPackage (0.96.9) |
+| autocorrelation | Spatial autocorrelation of 100 000 points, 8 nearest, 499 permutations, to GeoPackage (0.96.9) |
+| round_shapes | 40 000 houses rounded by 2 m, to GeoPackage (0.96.9) |
+| generalize_buildings | 40 000 houses joined into blocks where closer than 5 m, to GeoPackage (0.96.9) |
 
 ## Results
 
@@ -84,3 +99,66 @@ for the same.
 
 From 0.95 the cases run as `og run` does, letting go of what each step has made once it is
 used. The times vary by some tenths of a second from run to run.
+
+In 0.96.9 Check geometry, Reproject, Change height system and the tools of point clouds
+work on every core: Classify ground points, Height above ground, Filter point cloud, Thin
+point cloud, Building heights from points and LoD2 buildings from points. On the same two
+cores, the whole case and, in brackets, the step of the tool itself:
+
+| Version | geometry_check | points_reproject | cloud_reproject | cloud_ground | cloud_above | cloud_thin |
+| --- | --- | --- | --- | --- | --- | --- |
+| 0.96.8 | 1.4 s (1.1 s) | 3.3 s (0.3 s) | – (1.3 s on one core) | 4.2 s (1.2 s) | 4.2 s (0.9 s) | 5.1 s (2.2 s) |
+| 0.96.9 | 1.0 s (0.7 s) | 3.2 s (0.2 s) | 3.7 s (0.7 s) | 3.8 s (0.9 s) | 3.7 s (0.6 s) | 3.2 s (0.5 s) |
+
+The cases were new in 0.96.9; cloud_reproject was measured before only with the new code on
+one core (`RAYON_NUM_THREADS=1`). Two cores give at most twice the speed of one, and the
+tools gained some 1.5 to 1.9 times. Most of each case is reading and writing: a GeoPackage
+of a million points takes 2.6 s to write, and LAZ is read and written on one core. Thin point
+cloud gained most, and on one core as well: the cells are now sorted rather than looked up
+one point at a time in a table. Height above ground fills the holes in the ground from
+their edges, and now looks only at the cells still empty at each step rather than at all
+of them, which counts where the ground has large holes, such as under buildings. The
+results are the same as before, point for point. With more cores the tools should gain
+more; the reading and writing will not.
+
+Service areas, Allocate to nearest, Find nearest and Overlay points on areas work on every
+core in 0.96.9 too: a search through the network for each facility, the way of each home to
+its facility, and the nearest or the areas of each point. Measured with the code of 0.96.9 on
+one core (`RAYON_NUM_THREADS=1`), which is how the tools worked before, and on two:
+
+| Case | One core | Two cores |
+| --- | --- | --- |
+| service_areas | 7.8 s | 4.3 s |
+| allocate | 3.2 s (2.6 s) | 1.8 s (1.2 s) |
+| nearest | 0.85 s (0.3 s) | 0.67 s (0.2 s) |
+| points_in_areas | 1.4 s (0.7 s) | 1.0 s (0.5 s) |
+
+The whole case, and in brackets the step of the tool. Service areas is mostly the tool itself
+and gains most. Allocate to nearest still searches the network once, from all the facilities
+together, on one core; what follows is shared out.
+
+Contour lines, Hot spots, Spatial autocorrelation, Round shapes, Generalize, Generalize
+buildings and Snap work on every core in 0.96.9 as well. The step of the tool, on one core
+and on two:
+
+| Case | One core | Two cores |
+| --- | --- | --- |
+| contours | 11 s | 8.8 s |
+| hot_spots | 0.8 s | 0.5 s |
+| autocorrelation | 2.2 s | 1.0 s |
+| round_shapes | 2.7 s | 1.1 s |
+| generalize_buildings | 5.3 s | 4.7 s |
+
+Contour lines share the heights among the cores, each group from a copy of the grid of its
+own, at most about 1 GB of copies; each copy reads the whole grid, so the gain is largest
+where there are many lines. Generalize buildings joins the buildings in one step, which
+stays on one core; before 0.96.9 it also looked for the buildings in each block among all
+the buildings, which an index now does. Spatial autocorrelation gives each permutation and
+each feature a random order of its own, so that the result is the same on any number of
+cores; its p-values differ a little from those of 0.96.8, as any other draw would.
+
+GeoPackage is written with a cache of 256 MB for SQLite rather than its 2 MB, so that the
+layer and its spatial index grow in memory: points_reproject wrote its million points in
+2.3 s rather than 2.8 to 3.4 s, with some 100 MB more memory while writing. The cache is set
+by `OGR_SQLITE_CACHE`, in MB, and the setting from outside is kept.
+

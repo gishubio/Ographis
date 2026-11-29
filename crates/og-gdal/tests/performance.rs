@@ -150,7 +150,7 @@ fn prepare(case: &str, dir: &Path) {
             }
             std::fs::write(dir.join("cover.csv"), csv).unwrap();
         }
-        "raster_slope" => {
+        "raster_slope" | "contours" => {
             // A terrain of 4000 × 4000 cells of 2 m: 16 million heights.
             let (w, h) = (4000usize, 4000usize);
             let values: Vec<f32> = (0..w * h)
@@ -170,7 +170,106 @@ fn prepare(case: &str, dir: &Path) {
             };
             b.write(&g.into_table(), &dir.join("terrain.tif"), &WriteOpts::default(), &mut Notes::default()).unwrap();
         }
-        "cloud_raster" => {
+        "geometry_check" => {
+            // 200 000 squares in a grid, every tenth a bow tie that crosses itself.
+            let mut csv = String::from("id;wkt\n");
+            for i in 0..200_000u64 {
+                let (x, y) = (300_000.0 + (i % 500) as f64 * 20.0, 6_400_000.0 + (i / 500) as f64 * 20.0);
+                if i % 10 == 0 {
+                    csv.push_str(&format!("{};POLYGON(({x} {y},{} {},{} {y},{x} {},{x} {y}))\n", i, x + 15.0, y + 15.0, x + 15.0, y + 15.0));
+                } else {
+                    csv.push_str(&format!("{};POLYGON(({x} {y},{} {y},{} {},{x} {},{x} {y}))\n", i, x + 15.0, x + 15.0, y + 15.0, y + 15.0));
+                }
+            }
+            std::fs::write(dir.join("squares.csv"), csv).unwrap();
+        }
+        "hot_spots" | "autocorrelation" => {
+            // 100 000 points over 20 × 20 km, their values high in the north-east and low in the
+            // south-west, with some chance in them.
+            let mut csv = String::from("id;x;y;value\n");
+            for i in 0..100_000u64 {
+                let (x, y) = (noise(i) * 20_000.0, noise(i + 3) * 20_000.0);
+                csv.push_str(&format!("{};{:.1};{:.1};{:.2}\n", i, 400_000.0 + x, 6_400_000.0 + y, (x + y) / 400.0 + noise(i + 11) * 40.0));
+            }
+            std::fs::write(dir.join("values.csv"), csv).unwrap();
+        }
+        "round_shapes" | "generalize_buildings" => {
+            // 40 000 houses of 12 × 8 m in blocks of eight, 4 m apart, the blocks 30 m apart.
+            let mut csv = String::from("id;wkt\n");
+            let mut id = 0u64;
+            for b in 0..5_000u64 {
+                let (bx, by) = (400_000.0 + (b % 70) as f64 * 70.0, 6_400_000.0 + (b / 70) as f64 * 50.0);
+                for h in 0..8u64 {
+                    let (x, y) = (bx + (h % 4) as f64 * 16.0, by + (h / 4) as f64 * 12.0);
+                    csv.push_str(&format!("{};POLYGON(({x} {y},{} {y},{} {},{x} {},{x} {y}))\n", id, x + 12.0, x + 12.0, y + 8.0, y + 8.0));
+                    id += 1;
+                }
+            }
+            std::fs::write(dir.join("houses.csv"), csv).unwrap();
+        }
+        "service_areas" | "allocate" => {
+            // Roads in a grid of 150 × 150 crossings 100 m apart, each piece between two
+            // crossings a line of its own; 40 facilities among them, and for allocation
+            // 200 000 homes.
+            let mut csv = String::from("id;wkt\n");
+            let (x0, y0, step, n) = (400_000.0, 6_400_000.0, 100.0, 150u64);
+            let mut id = 0;
+            for i in 0..n {
+                for j in 0..n {
+                    let (x, y) = (x0 + i as f64 * step, y0 + j as f64 * step);
+                    if i + 1 < n {
+                        csv.push_str(&format!("{};LINESTRING({x} {y},{} {y})\n", id, x + step));
+                        id += 1;
+                    }
+                    if j + 1 < n {
+                        csv.push_str(&format!("{};LINESTRING({x} {y},{x} {})\n", id, y + step));
+                        id += 1;
+                    }
+                }
+            }
+            std::fs::write(dir.join("roads.csv"), csv).unwrap();
+            let mut csv = String::from("id;x;y\n");
+            for i in 0..40u64 {
+                csv.push_str(&format!("{};{:.1};{:.1}\n", i, x0 + noise(i) * 14_900.0, y0 + noise(i + 5) * 14_900.0));
+            }
+            std::fs::write(dir.join("facilities.csv"), csv).unwrap();
+            let mut csv = String::from("id;x;y\n");
+            for i in 0..200_000u64 {
+                csv.push_str(&format!("{};{:.1};{:.1}\n", i, x0 + noise(i + 9) * 14_900.0, y0 + noise(i + 13) * 14_900.0));
+            }
+            std::fs::write(dir.join("homes.csv"), csv).unwrap();
+        }
+        "nearest" | "points_in_areas" => {
+            // Round areas of 64 corners in a grid 2 km apart, 2 500 of them, and points over
+            // the same 100 × 100 km: 200 000 to find the nearest area of, a million to place.
+            let mut csv = String::from("id;wkt\n");
+            for i in 0..2_500u64 {
+                let (cx, cy) = (300_000.0 + (i % 50) as f64 * 2_000.0 + 1_000.0, 6_400_000.0 + (i / 50) as f64 * 2_000.0 + 1_000.0);
+                let ring: Vec<String> = (0..=64)
+                    .map(|k| {
+                        let a = (k % 64) as f64 / 64.0 * std::f64::consts::TAU;
+                        format!("{:.2} {:.2}", cx + 900.0 * a.cos(), cy + 900.0 * a.sin())
+                    })
+                    .collect();
+                csv.push_str(&format!("{};POLYGON(({}))\n", i, ring.join(",")));
+            }
+            std::fs::write(dir.join("areas.csv"), csv).unwrap();
+            let n = if case == "nearest" { 200_000u64 } else { 1_000_000 };
+            let mut csv = String::from("id;x;y\n");
+            for i in 0..n {
+                csv.push_str(&format!("{};{:.1};{:.1}\n", i, 300_000.0 + noise(i) * 100_000.0, 6_400_000.0 + noise(i + 7) * 100_000.0));
+            }
+            std::fs::write(dir.join("points.csv"), csv).unwrap();
+        }
+        "points_reproject" => {
+            // A million points over Sweden in SWEREF 99 TM, to WGS 84.
+            let mut csv = String::from("id;x;y\n");
+            for i in 0..1_000_000u64 {
+                csv.push_str(&format!("{};{:.1};{:.1}\n", i, 300_000.0 + noise(i) * 500_000.0, 6_200_000.0 + noise(i + 7) * 1_400_000.0));
+            }
+            std::fs::write(dir.join("points.csv"), csv).unwrap();
+        }
+        "cloud_raster" | "cloud_ground" | "cloud_above" | "cloud_thin" | "cloud_reproject" => {
             // Five million points over 1 × 1 km, as a laser scan of 5 points a square metre.
             let n = 5_000_000usize;
             let mut c = Cloud::with_capacity(n, false);
@@ -178,8 +277,10 @@ fn prepare(case: &str, dir: &Path) {
                 let (x, y) = (noise(i as u64) * 1000.0, noise(i as u64 + 3) * 1000.0);
                 c.x.push(400_000.0 + x);
                 c.y.push(6_480_000.0 + y);
-                c.z.push(100.0 + (x / 50.0).sin() * 5.0 + noise(i as u64 + 5) * 0.3);
-                c.class.push(2);
+                // Every fifth point is on a roof or a tree, a few metres up.
+                let up = if i % 5 == 0 { 3.0 + noise(i as u64 + 11) * 12.0 } else { 0.0 };
+                c.z.push(100.0 + (x / 50.0).sin() * 5.0 + noise(i as u64 + 5) * 0.3 + up);
+                c.class.push(if case == "cloud_raster" || up == 0.0 { 2 } else { 1 });
                 c.intensity.push((noise(i as u64 + 9) * 1000.0) as u16);
                 c.ret.push(1);
                 c.rets.push(1);
@@ -253,6 +354,122 @@ fn model(case: &str) -> &'static str {
             {"id": "out", "type": "Writer", "params": {"path": "out/dem.tif"}}],
           "edges": [{"from": ["scan", "Output"], "to": ["dem", "Points"]}, {"from": ["dem", "Raster"], "to": ["out", "Input"]}]}"#
         }
+        "geometry_check" => {
+            r#"{"nodes": [
+            {"id": "squares", "type": "Reader", "params": {"path": "squares.csv", "crs": "EPSG:3006"}},
+            {"id": "check", "type": "GeometryValidator", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/repaired.gpkg"}}],
+          "edges": [{"from": ["squares", "Output"], "to": ["check", "Input"]}, {"from": ["check", "Repaired"], "to": ["out", "Input"]}]}"#
+        }
+        "contours" => {
+            r#"{"nodes": [
+            {"id": "dem", "type": "Reader", "params": {"path": "terrain.tif", "raster_as": "grid"}},
+            {"id": "contours", "type": "ContourGenerator", "params": {"interval": "10"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/contours.gpkg"}}],
+          "edges": [{"from": ["dem", "Output"], "to": ["contours", "Heights"]}, {"from": ["contours", "Contours"], "to": ["out", "Input"]}]}"#
+        }
+        "hot_spots" => {
+            r#"{"nodes": [
+            {"id": "values", "type": "Reader", "params": {"path": "values.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "hot", "type": "HotSpots", "params": {"value": "value", "distance": "500"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/hot.gpkg"}}],
+          "edges": [{"from": ["values", "Output"], "to": ["hot", "Input"]}, {"from": ["hot", "Output"], "to": ["out", "Input"]}]}"#
+        }
+        "autocorrelation" => {
+            r#"{"nodes": [
+            {"id": "values", "type": "Reader", "params": {"path": "values.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "moran", "type": "SpatialAutocorrelation", "params": {"value": "value", "neighbours": "nearest", "k": "8", "permutations": "499"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/moran.gpkg"}}],
+          "edges": [{"from": ["values", "Output"], "to": ["moran", "Input"]}, {"from": ["moran", "Features"], "to": ["out", "Input"]}]}"#
+        }
+        "round_shapes" => {
+            r#"{"nodes": [
+            {"id": "houses", "type": "Reader", "params": {"path": "houses.csv", "crs": "EPSG:3006"}},
+            {"id": "round", "type": "ShapeRounder", "params": {"radius": "2"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/round.gpkg"}}],
+          "edges": [{"from": ["houses", "Output"], "to": ["round", "Input"]}, {"from": ["round", "Rounded"], "to": ["out", "Input"]}]}"#
+        }
+        "generalize_buildings" => {
+            r#"{"nodes": [
+            {"id": "houses", "type": "Reader", "params": {"path": "houses.csv", "crs": "EPSG:3006"}},
+            {"id": "blocks", "type": "BuildingGeneralizer", "params": {"join": "5"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/blocks.gpkg"}}],
+          "edges": [{"from": ["houses", "Output"], "to": ["blocks", "Buildings"]}, {"from": ["blocks", "Generalized"], "to": ["out", "Input"]}]}"#
+        }
+        "service_areas" => {
+            r#"{"nodes": [
+            {"id": "roads", "type": "Reader", "params": {"path": "roads.csv", "crs": "EPSG:3006"}},
+            {"id": "facilities", "type": "Reader", "params": {"path": "facilities.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "areas", "type": "ServiceAreas", "params": {"breaks": "1000, 2000, 3000", "each": "each"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/areas.gpkg"}}],
+          "edges": [{"from": ["roads", "Output"], "to": ["areas", "Network"]}, {"from": ["facilities", "Output"], "to": ["areas", "Facilities"]},
+            {"from": ["areas", "Areas"], "to": ["out", "Input"]}]}"#
+        }
+        "allocate" => {
+            r#"{"nodes": [
+            {"id": "roads", "type": "Reader", "params": {"path": "roads.csv", "crs": "EPSG:3006"}},
+            {"id": "facilities", "type": "Reader", "params": {"path": "facilities.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "homes", "type": "Reader", "params": {"path": "homes.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "allocate", "type": "NetworkAllocation", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/homes.gpkg"}},
+            {"id": "out_areas", "type": "Writer", "params": {"path": "out/areas.gpkg"}}],
+          "edges": [{"from": ["roads", "Output"], "to": ["allocate", "Network"]}, {"from": ["facilities", "Output"], "to": ["allocate", "Facilities"]},
+            {"from": ["homes", "Output"], "to": ["allocate", "Demand"]}, {"from": ["allocate", "Demand"], "to": ["out", "Input"]},
+            {"from": ["allocate", "Areas"], "to": ["out_areas", "Input"]}]}"#
+        }
+        "nearest" => {
+            r#"{"nodes": [
+            {"id": "points", "type": "Reader", "params": {"path": "points.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "areas", "type": "Reader", "params": {"path": "areas.csv", "crs": "EPSG:3006"}},
+            {"id": "nearest", "type": "NeighborFinder", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/nearest.gpkg"}}],
+          "edges": [{"from": ["points", "Output"], "to": ["nearest", "Base"]}, {"from": ["areas", "Output"], "to": ["nearest", "Candidates"]},
+            {"from": ["nearest", "Matched"], "to": ["out", "Input"]}]}"#
+        }
+        "points_in_areas" => {
+            r#"{"nodes": [
+            {"id": "points", "type": "Reader", "params": {"path": "points.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "areas", "type": "Reader", "params": {"path": "areas.csv", "crs": "EPSG:3006"}},
+            {"id": "overlay", "type": "PointOnAreaOverlayer", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/counted.gpkg"}}],
+          "edges": [{"from": ["points", "Output"], "to": ["overlay", "Point"]}, {"from": ["areas", "Output"], "to": ["overlay", "Area"]},
+            {"from": ["overlay", "Area"], "to": ["out", "Input"]}]}"#
+        }
+        "points_reproject" => {
+            r#"{"nodes": [
+            {"id": "points", "type": "Reader", "params": {"path": "points.csv", "x": "x", "y": "y", "crs": "EPSG:3006"}},
+            {"id": "wgs", "type": "Reprojector", "params": {"crs": "EPSG:4326"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/points.gpkg"}}],
+          "edges": [{"from": ["points", "Output"], "to": ["wgs", "Input"]}, {"from": ["wgs", "Reprojected"], "to": ["out", "Input"]}]}"#
+        }
+        "cloud_reproject" => {
+            r#"{"nodes": [
+            {"id": "scan", "type": "Reader", "params": {"path": "scan.laz", "crs": "EPSG:3006"}},
+            {"id": "utm", "type": "Reprojector", "params": {"crs": "EPSG:32633"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/scan.laz"}}],
+          "edges": [{"from": ["scan", "Output"], "to": ["utm", "Input"]}, {"from": ["utm", "Reprojected"], "to": ["out", "Input"]}]}"#
+        }
+        "cloud_ground" => {
+            r#"{"nodes": [
+            {"id": "scan", "type": "Reader", "params": {"path": "scan.laz"}},
+            {"id": "ground", "type": "GroundClassifier", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/classified.laz"}}],
+          "edges": [{"from": ["scan", "Output"], "to": ["ground", "Points"]}, {"from": ["ground", "Points"], "to": ["out", "Input"]}]}"#
+        }
+        "cloud_above" => {
+            r#"{"nodes": [
+            {"id": "scan", "type": "Reader", "params": {"path": "scan.laz"}},
+            {"id": "above", "type": "HeightAboveGround", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/above.laz"}}],
+          "edges": [{"from": ["scan", "Output"], "to": ["above", "Points"]}, {"from": ["above", "Points"], "to": ["out", "Input"]}]}"#
+        }
+        "cloud_thin" => {
+            r#"{"nodes": [
+            {"id": "scan", "type": "Reader", "params": {"path": "scan.laz"}},
+            {"id": "thin", "type": "PointThinner", "params": {"size": "0.5"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/thin.laz"}}],
+          "edges": [{"from": ["scan", "Output"], "to": ["thin", "Points"]}, {"from": ["thin", "Points"], "to": ["out", "Input"]}]}"#
+        }
         other => panic!("no case {}", other),
     }
 }
@@ -266,6 +483,21 @@ const CASES: &[(&str, &str)] = &[
     ("dissolve_one", "60 000 overlapping areas dissolved all together, to GeoPackage"),
     ("raster_slope", "Slope of 4000 × 4000 heights, GeoTIFF to GeoTIFF"),
     ("cloud_raster", "5 000 000 points from LAZ to a 1 m terrain model"),
+    ("geometry_check", "200 000 areas from CSV checked, 20 000 crossing themselves repaired, to GeoPackage"),
+    ("points_reproject", "1 000 000 points from CSV reprojected from SWEREF 99 TM to WGS 84, to GeoPackage"),
+    ("cloud_reproject", "5 000 000 points from LAZ reprojected from SWEREF 99 TM to UTM 33N, to LAZ"),
+    ("cloud_ground", "5 000 000 points from LAZ, ground classified, to LAZ"),
+    ("cloud_above", "5 000 000 points from LAZ, height above the ground, to LAZ"),
+    ("cloud_thin", "5 000 000 points from LAZ thinned to 0.5 m, to LAZ"),
+    ("service_areas", "Service areas within 1, 2 and 3 km of each of 40 facilities on 44 700 pieces of road, to GeoPackage"),
+    ("allocate", "200 000 homes allocated to the nearest of 40 facilities along 44 700 pieces of road, to GeoPackage"),
+    ("nearest", "The nearest of 2 500 round areas to each of 200 000 points, to GeoPackage"),
+    ("points_in_areas", "1 000 000 points placed in 2 500 round areas and counted, to GeoPackage"),
+    ("contours", "Contour lines every 10 m of a terrain of 4000 × 4000 cells, to GeoPackage"),
+    ("hot_spots", "Hot spots among 100 000 points with neighbours within 500 m, to GeoPackage"),
+    ("autocorrelation", "Spatial autocorrelation of 100 000 points, 8 nearest, 499 permutations, to GeoPackage"),
+    ("round_shapes", "40 000 houses rounded by 2 m, to GeoPackage"),
+    ("generalize_buildings", "40 000 houses joined into blocks where closer than 5 m, to GeoPackage"),
 ];
 
 /// One case, in this process: prepares, runs, and prints a line the parent reads.

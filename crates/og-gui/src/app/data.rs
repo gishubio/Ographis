@@ -204,6 +204,7 @@ impl App {
         let node_name = self.view.node.as_deref().and_then(|id| self.snarl.nodes().find(|n| n.id == id)).map(|n| n.name.clone());
         let dynamic = self.view.node.as_deref().and_then(|id| self.snarl.nodes().find(|n| n.id == id)).and_then(|n| n.ty()).is_some_and(|t| t.ports.is_some());
         let status = self.view.node.as_deref().and_then(|id| self.result.as_ref().and_then(|r| r.nodes.get(id))).map(|r| (r.status, r.error.clone()));
+        let was_let_go = self.view.node.as_deref().and_then(|id| self.result.as_ref().and_then(|r| r.nodes.get(id))).is_some_and(|r| !r.let_go.is_empty());
         let table = viewed.as_ref().map(|(ports, chosen)| ports[*chosen].1.clone());
         // A View shows all its streams together in the map and in 3D; the table is the chosen one.
         let is_view = self.view.node.as_deref().and_then(|id| self.snarl.nodes().find(|n| n.id == id)).is_some_and(|n| n.kind == "Viewer");
@@ -301,6 +302,9 @@ impl App {
                         let msg = match &status {
                             Some((Status::Error, Some(e))) | Some((Status::Skipped, Some(e))) | Some((Status::Disabled, Some(e))) => e.clone(),
                             _ if self.result.is_none() => "Run the model to see data.".to_string(),
+                            _ if was_let_go => {
+                                "Memory ran short in the run, so what came out here was let go to make room. Run the node again to see it.".to_string()
+                            }
                             _ => "This node has not run yet.".to_string(),
                         };
                         let color = if matches!(status, Some((Status::Error, _))) { pal.err } else { pal.muted };
@@ -569,7 +573,8 @@ impl App {
                         }
                     }
                     let area = ui.available_rect_before_wrap();
-                    if let Some(column) = table_ui(ui, t, &mut selected, &mut more, scroll_to, self.sort, order.as_deref().map(|o| o.as_slice()), &mut self.table_scroll, pal) {
+                    let mut zoom = None;
+                    if let Some(column) = table_ui(ui, t, &mut selected, &mut zoom, &mut more, scroll_to, self.sort, order.as_deref().map(|o| o.as_slice()), &mut self.table_scroll, pal) {
                         // A click on a column sorts by it: first upwards, then downwards,
                         // and a third click gives the order of the stream back.
                         self.sort = match self.sort {
@@ -577,6 +582,12 @@ impl App {
                             Some((c, true)) if c == column => None,
                             _ => Some((column, false)),
                         };
+                    }
+                    // The map zooms to the feature on the next frame, as it is drawn first.
+                    if let Some(i) = zoom {
+                        let (offset, len) = together.as_ref().map_or((0, usize::MAX), |t| (t.offset, t.len));
+                        self.map.zoom_to = to_map(i).filter(|i| *i < len).map(|i| i + offset);
+                        ui.ctx().request_repaint();
                     }
                     // A click in the table gives it the arrow keys; a click elsewhere takes
                     // them back.
@@ -787,11 +798,13 @@ pub(super) fn stats_ui(ui: &mut Ui, stats: &[crate::stats::ColumnStats], pal: &P
 /// The table only draws the rows that are visible, so it copes with large streams.
 /// `order` is the order to show the rows in when the table is sorted. The number of a row
 /// is always its place in the stream. Returns the column whose heading was clicked.
+/// `zoom` is set to the row whose feature the user asked to zoom to on the map.
 #[allow(clippy::too_many_arguments)]
 pub(super) fn table_ui(
     ui: &mut Ui,
     t: &Table,
     selected: &mut Option<usize>,
+    zoom: &mut Option<usize>,
     more: &mut Vec<usize>,
     scroll_to: Option<usize>,
     sort: Option<(usize, bool)>,
@@ -825,6 +838,14 @@ pub(super) fn table_ui(
             builder = builder.scroll_to_row(row, Some(Align::Center));
         }
         let mut clicked = None;
+        let zoom_row = std::cell::Cell::new(None);
+        // The first item of the secondary button's menu, for a row with a geometry.
+        let zoom_item = |ui: &mut Ui, i: usize, f: &og_engine::model::Feature| {
+            if f.geom.is_some() && ui.button("Zoom to feature").on_hover_text("Shows the feature on the map, picked and filling the view").clicked() {
+                zoom_row.set(Some(i));
+                ui.close();
+            }
+        };
         let marked: std::collections::HashSet<usize> = more.iter().copied().collect();
         builder
             .header(24.0, |mut h| {
@@ -856,14 +877,26 @@ pub(super) fn table_ui(
                     let f = &t.features[i];
                     row.set_selected(*selected == Some(i) || marked.contains(&i));
                     row.col(|ui| {
-                        ui.label(RichText::new((i + 1).to_string()).font(font.clone()).color(pal.muted));
+                        let r = ui.add(egui::Label::new(RichText::new((i + 1).to_string()).font(font.clone()).color(pal.muted)).sense(Sense::click()));
+                        if r.clicked() {
+                            clicked = Some(i);
+                        }
+                        if f.geom.is_some() {
+                            r.context_menu(|ui| zoom_item(ui, i, f));
+                        }
                     });
                     if has_geom {
                         row.col(|ui| {
                             let kind = what.as_deref().unwrap_or_else(|| f.geom.as_ref().map_or("–", og_engine::geom::type_name));
                             // A geometry with heights says so, as GIS programs do.
                             let kind = if f.heights().is_some() { format!("{} Z", kind) } else { kind.to_string() };
-                            ui.label(RichText::new(kind).font(font.clone()).color(pal.muted));
+                            let r = ui.add(egui::Label::new(RichText::new(kind).font(font.clone()).color(pal.muted)).sense(Sense::click()));
+                            if r.clicked() {
+                                clicked = Some(i);
+                            }
+                            if f.geom.is_some() {
+                                r.context_menu(|ui| zoom_item(ui, i, f));
+                            }
                         });
                     }
                     for (c, v) in f.attrs.iter().enumerate() {
@@ -877,6 +910,10 @@ pub(super) fn table_ui(
                             // The secondary button copies the value, the row or the column.
                             r.context_menu(|ui| {
                                 let plain = |v: &og_engine::Value| if v.is_null() { String::new() } else { v.to_text() };
+                                if f.geom.is_some() {
+                                    zoom_item(ui, i, f);
+                                    ui.separator();
+                                }
                                 if ui.button("Copy value").clicked() {
                                     ui.ctx().copy_text(plain(v));
                                     ui.close();
@@ -928,6 +965,12 @@ pub(super) fn table_ui(
         if let Some(i) = clicked {
             let keys = ui.input(|k| k.modifiers);
             pick_row(selected, more, i, keys, order);
+        }
+        // Zooming to a feature picks it too, so that it is marked on the map.
+        if let Some(i) = zoom_row.get() {
+            *selected = Some(i);
+            more.clear();
+            *zoom = Some(i);
         }
     });
     scroll.offset = shown.state.offset.x;

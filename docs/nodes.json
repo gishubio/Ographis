@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.96.8",
+  "version": "0.96.9",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -673,7 +673,7 @@
           "key": "layer",
           "label": "Layers",
           "kind": "layers",
-          "shape": "names of layers of the file in path, separated by commas; empty reads the first, * all",
+          "shape": "names of layers of the file in path, separated by commas or as a list of strings; empty reads the first, * all",
           "default": "",
           "hint": "Tables in a GeoPackage, sheets in Excel. Empty reads the first one, * reads all"
         },
@@ -4272,7 +4272,7 @@
           "key": "tables",
           "label": "Tables",
           "kind": "layers",
-          "shape": "names of layers of the file in path, separated by commas; empty reads the first, * all",
+          "shape": "names of layers of the file in path, separated by commas or as a list of strings; empty reads the first, * all",
           "default": "",
           "hint": "As schema.table. Several tables become one stream, with the name of each in the attribute table"
         },
@@ -9666,6 +9666,24 @@
           "hint": "Warns of labels without a halo that stand out too little from what is under them, less than 3 to 1 as WCAG counts contrast"
         },
         {
+          "key": "print_check",
+          "label": "Check before print",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Warns of what may not come out well on paper: labels smaller than 6 pt, lines thinner than 0.1 mm, classes too alike in colour to tell apart, and names left out for want of room. Sizes as they are on paper for print, and at 96 to the inch for a map in pixels"
+        },
+        {
           "key": "map_frame",
           "label": "Frame",
           "kind": "choice",
@@ -10191,7 +10209,15 @@
           "kind": "text",
           "shape": "a string",
           "default": "60",
-          "hint": "0 keeps it as it is"
+          "hint": "0 keeps it as it is. The names of the rest too"
+        },
+        {
+          "key": "focus_colour",
+          "label": "The rest veiled in",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The colour laid over the rest, such as #2b2f36 to darken it rather than make it paler. Empty: the background of the map"
         },
         {
           "key": "focus_effect",
@@ -10227,11 +10253,15 @@
             },
             {
               "value": "yes",
-              "label": "Yes"
+              "label": "Yes: points closer than a pixel left out"
+            },
+            {
+              "value": "shapes",
+              "label": "Yes, and the shapes too, to half a pixel"
             }
           ],
           "default": "no",
-          "hint": "Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen"
+          "hint": "Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen. With the shapes too, a coast or border is simplified to the detail the scale can show, which makes the PDF and SVG of a large area much smaller"
         },
         {
           "key": "source",
@@ -10256,6 +10286,74 @@
           "shape": "a coordinate system, such as \"EPSG:3006\"",
           "default": "",
           "hint": "Of the map. Empty uses that of the bottom layer. Other layers are reprojected to it"
+        },
+        {
+          "key": "projection",
+          "label": "Drawn as",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "flat",
+              "label": "A flat map, in its coordinate system"
+            },
+            {
+              "value": "globe",
+              "label": "A globe, seen from above a place"
+            }
+          ],
+          "default": "flat",
+          "hint": "A globe shows the half of the earth that faces a place, with the far side cut away along the horizon. It has no scale bar, north arrow, grid of its own or background map, as the scale and north change across it"
+        },
+        {
+          "key": "globe_lat",
+          "label": "Seen from above latitude",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "In degrees, north positive, such as 58. Empty: the middle of the layers"
+        },
+        {
+          "key": "globe_lon",
+          "label": "Seen from above longitude",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "In degrees, east positive, such as 12. Empty: the middle of the layers"
+        },
+        {
+          "key": "globe_grid",
+          "label": "Lines of longitude and latitude every",
+          "kind": "text",
+          "shape": "a string",
+          "default": "15",
+          "hint": "In degrees. 0 draws none"
+        },
+        {
+          "key": "globe_sea",
+          "label": "Sea",
+          "kind": "text",
+          "shape": "a string",
+          "default": "#c6d9e8",
+          "hint": "The colour of the globe under the layers, such as #c6d9e8"
+        },
+        {
+          "key": "globe_shade",
+          "label": "Shaded",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Lighter towards the upper left and darker along the edge, so that it looks round"
         }
       ]
     },
@@ -10707,7 +10805,38 @@
               "label": "Grey"
             }
           ],
-          "default": "blue"
+          "default": "blue",
+          "hint": "Or a colour of your own, as its code, such as #2a78d6"
+        },
+        {
+          "key": "parts_colours",
+          "label": "Colours of the parts",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "different",
+              "label": "Different colours"
+            },
+            {
+              "value": "shades",
+              "label": "Shades of the colour, light to dark"
+            },
+            {
+              "value": "own",
+              "label": "Colours of my own"
+            }
+          ],
+          "default": "different",
+          "hint": "Of the lines, the parts of the bars, the groups of points or the two sides of a pyramid"
+        },
+        {
+          "key": "own_colours",
+          "label": "Colours of my own",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "In the order of the parts, separated by commas, such as #9ecae1, #4292c6, #08519c. Parts beyond them take the other colours"
         },
         {
           "key": "highlight",
@@ -10761,7 +10890,8 @@
               "label": "Grey"
             }
           ],
-          "default": "orange"
+          "default": "orange",
+          "hint": "Or a colour of your own, as its code, such as #eb6834"
         },
         {
           "key": "width",
@@ -10798,7 +10928,8 @@
               "label": "See-through"
             }
           ],
-          "default": "paper"
+          "default": "paper",
+          "hint": "Or a colour of your own, as its code, such as #f4f1ea"
         },
         {
           "key": "html",
@@ -12959,7 +13090,8 @@
       "description": "What can be reached along the network from the facilities, or to them, within some minutes or metres: an area for each limit, around the roads reached, and the roads themselves. For all the facilities together, or each on its own: how many live within ten minutes of a store, where a new one would reach the most.",
       "inputs": [
         "Network",
-        "Facilities"
+        "Facilities",
+        "Barriers"
       ],
       "outputs": [
         "Areas",
@@ -13120,9 +13252,14 @@
             {
               "value": "time",
               "label": "Quickest: the time, by the speed"
+            },
+            {
+              "value": "own",
+              "label": "Cheapest: a cost of my own, from the lines"
             }
           ],
-          "default": "length"
+          "default": "length",
+          "hint": "A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is"
         },
         {
           "key": "speed",
@@ -13151,6 +13288,33 @@
           "hint": "In km/h, where the speed is empty or 0"
         },
         {
+          "key": "own_cost",
+          "label": "Cost of the whole line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+        },
+        {
+          "key": "own_cost_against",
+          "label": "Cost against the line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+        },
+        {
+          "key": "extra",
+          "label": "Added to each line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+        },
+        {
           "key": "along",
           "label": "May be travelled along the line when",
           "kind": "expression",
@@ -13167,6 +13331,14 @@
           "port": "Network",
           "default": "",
           "hint": "Such as B_ForbjudenFardriktning is null. Empty: always"
+        },
+        {
+          "key": "barrier_within",
+          "label": "Barriers close lines within, in metres",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed"
         },
         {
           "key": "snap",
@@ -13195,7 +13367,8 @@
       "inputs": [
         "Network",
         "Facilities",
-        "Demand"
+        "Demand",
+        "Barriers"
       ],
       "outputs": [
         "Demand",
@@ -13322,9 +13495,14 @@
             {
               "value": "time",
               "label": "Quickest: the time, by the speed"
+            },
+            {
+              "value": "own",
+              "label": "Cheapest: a cost of my own, from the lines"
             }
           ],
-          "default": "length"
+          "default": "length",
+          "hint": "A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is"
         },
         {
           "key": "speed",
@@ -13353,6 +13531,33 @@
           "hint": "In km/h, where the speed is empty or 0"
         },
         {
+          "key": "own_cost",
+          "label": "Cost of the whole line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+        },
+        {
+          "key": "own_cost_against",
+          "label": "Cost against the line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+        },
+        {
+          "key": "extra",
+          "label": "Added to each line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+        },
+        {
           "key": "along",
           "label": "May be travelled along the line when",
           "kind": "expression",
@@ -13369,6 +13574,14 @@
           "port": "Network",
           "default": "",
           "hint": "Such as B_ForbjudenFardriktning is null. Empty: always"
+        },
+        {
+          "key": "barrier_within",
+          "label": "Barriers close lines within, in metres",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed"
         },
         {
           "key": "snap",
@@ -13727,6 +13940,24 @@
           ],
           "default": "true",
           "hint": "Plain colours and textures that do not repeat go into one texture, an atlas, so that the model is drawn in few calls. Textures that repeat, such as facades, and glass keep their own"
+        },
+        {
+          "key": "materials",
+          "label": "Materials",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "",
+              "label": "As they are"
+            },
+            {
+              "value": "look",
+              "label": "One for each look"
+            }
+          ],
+          "default": "",
+          "hint": "With one for each look, materials of the same colour, shine and texture become one, whatever their names: fewer draw calls, and one orange to change in Blender rather than six. Without the atlas, each keeps its colour to change. Materials by in Output makes them again for each value, so leave it empty"
         }
       ]
     },
@@ -16780,7 +17011,8 @@
       "inputs": [
         "Network",
         "Candidates",
-        "Demand"
+        "Demand",
+        "Barriers"
       ],
       "outputs": [
         "Chosen",
@@ -16941,9 +17173,14 @@
             {
               "value": "time",
               "label": "Quickest: the time, by the speed"
+            },
+            {
+              "value": "own",
+              "label": "Cheapest: a cost of my own, from the lines"
             }
           ],
-          "default": "length"
+          "default": "length",
+          "hint": "A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is"
         },
         {
           "key": "speed",
@@ -16972,6 +17209,33 @@
           "hint": "In km/h, where the speed is empty or 0"
         },
         {
+          "key": "own_cost",
+          "label": "Cost of the whole line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+        },
+        {
+          "key": "own_cost_against",
+          "label": "Cost against the line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+        },
+        {
+          "key": "extra",
+          "label": "Added to each line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+        },
+        {
           "key": "along",
           "label": "May be travelled along the line when",
           "kind": "expression",
@@ -16988,6 +17252,14 @@
           "port": "Network",
           "default": "",
           "hint": "Such as B_ForbjudenFardriktning is null. Empty: always"
+        },
+        {
+          "key": "barrier_within",
+          "label": "Barriers close lines within, in metres",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed"
         },
         {
           "key": "snap",
@@ -19164,7 +19436,8 @@
       "inputs": [
         "Network",
         "From",
-        "To"
+        "To",
+        "Barriers"
       ],
       "outputs": [
         "Routes",
@@ -19274,9 +19547,14 @@
             {
               "value": "time",
               "label": "Quickest: the time, by the speed"
+            },
+            {
+              "value": "own",
+              "label": "Cheapest: a cost of my own, from the lines"
             }
           ],
-          "default": "length"
+          "default": "length",
+          "hint": "A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is"
         },
         {
           "key": "speed",
@@ -19305,6 +19583,33 @@
           "hint": "In km/h, where the speed is empty or 0"
         },
         {
+          "key": "own_cost",
+          "label": "Cost of the whole line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+        },
+        {
+          "key": "own_cost_against",
+          "label": "Cost against the line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+        },
+        {
+          "key": "extra",
+          "label": "Added to each line",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+        },
+        {
           "key": "along",
           "label": "May be travelled along the line when",
           "kind": "expression",
@@ -19321,6 +19626,14 @@
           "port": "Network",
           "default": "",
           "hint": "Such as B_ForbjudenFardriktning is null. Empty: always"
+        },
+        {
+          "key": "barrier_within",
+          "label": "Barriers close lines within, in metres",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed"
         },
         {
           "key": "snap",

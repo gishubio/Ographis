@@ -343,46 +343,64 @@ fn run_lod2(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let round = |v: f64, d: i32| (v * 10f64.powi(d)).round() / 10f64.powi(d);
     let (mut made, mut without) = (0usize, 0usize);
     let mut counts: std::collections::BTreeMap<&'static str, usize> = Default::default();
-    for (k, f) in out.features.iter_mut().enumerate() {
+    // The roof of each building fitted on a core of its own; the model is then put together
+    // in the order of the buildings.
+    use rayon::prelude::*;
+    type Fitted = std::result::Result<(Frame, Roof, f64, f64, f64), usize>;
+    let fitted: Vec<Option<Fitted>> = (0..buildings.len())
+        .into_par_iter()
+        .map(|k| {
+            let g = buildings.features[k].geom.as_ref()?;
+            let pts = &roofs[k];
+            let frame = Frame::of(g);
+            let mut zs: Vec<f64> = pts.iter().map(|p| p.2).collect();
+            zs.sort_by(f64::total_cmp);
+            let (Some(frame), false) = (frame, zs.len() < 3) else {
+                return Some(Err(pts.len()));
+            };
+            let base = ground[k].unwrap_or(zs[0]);
+            let roof_pts: Vec<(f64, f64, f64)> = pts
+                .iter()
+                .filter(|p| p.2 > base + 1.5)
+                .map(|p| {
+                    let (u, v) = frame.uv(p.0, p.1);
+                    (u, v, p.2)
+                })
+                .collect();
+            let (roof, fit) = if roof_pts.len() >= 6 && !only_flat {
+                fit_roof(&roof_pts, frame.l, frame.w)
+            } else {
+                let top = zs[((zs.len() - 1) as f64 * 0.9).round() as usize];
+                (Roof::Flat(top), 0.0)
+            };
+            let top = match roof {
+                Roof::Flat(a) => a,
+                _ => roof_pts.iter().map(|(u, v, _)| roof.z(*u, *v, frame.l, frame.w)).fold(f64::NEG_INFINITY, f64::max),
+            };
+            Some(Ok((frame, roof, base, top, fit)))
+        })
+        .collect();
+    for ((k, f), fitted) in out.features.iter_mut().enumerate().zip(fitted) {
         mesh.objects.push(format!("building {}", k + 1));
+        let Some(fitted) = fitted else { continue };
+        let (frame, roof, base, top, fit) = match fitted {
+            Ok(x) => x,
+            Err(n) => {
+                without += 1;
+                f.attrs[slots[4]] = Value::Int(n as i64);
+                continue;
+            }
+        };
         let Some(g) = &buildings.features[k].geom else { continue };
-        let pts = &roofs[k];
-        let frame = Frame::of(g);
-        let mut zs: Vec<f64> = pts.iter().map(|p| p.2).collect();
-        zs.sort_by(f64::total_cmp);
-        let (Some(frame), false) = (frame, zs.len() < 3) else {
-            without += 1;
-            f.attrs[slots[4]] = Value::Int(pts.len() as i64);
-            continue;
-        };
-        let base = ground[k].unwrap_or(zs[0]);
-        let roof_pts: Vec<(f64, f64, f64)> = pts
-            .iter()
-            .filter(|p| p.2 > base + 1.5)
-            .map(|p| {
-                let (u, v) = frame.uv(p.0, p.1);
-                (u, v, p.2)
-            })
-            .collect();
-        let (roof, fit) = if roof_pts.len() >= 6 && !only_flat {
-            fit_roof(&roof_pts, frame.l, frame.w)
-        } else {
-            let top = zs[((zs.len() - 1) as f64 * 0.9).round() as usize];
-            (Roof::Flat(top), 0.0)
-        };
         for poly in geom::polygons_of(g) {
             add_building(&mut mesh, &poly, &frame, &roof, base, k as u32);
         }
-        let top = match roof {
-            Roof::Flat(a) => a,
-            _ => roof_pts.iter().map(|(u, v, _)| roof.z(*u, *v, frame.l, frame.w)).fold(f64::NEG_INFINITY, f64::max),
-        };
         *counts.entry(roof.name()).or_default() += 1;
         f.attrs[slots[0]] = Value::Real(round(base, 2));
         f.attrs[slots[1]] = Value::Real(round(top - base, 2));
         f.attrs[slots[2]] = Value::Text(roof.name().into());
         f.attrs[slots[3]] = Value::Real(round(fit, 2));
-        f.attrs[slots[4]] = Value::Int(pts.len() as i64);
+        f.attrs[slots[4]] = Value::Int(roofs[k].len() as i64);
         made += 1;
     }
     ctx.notes.info(format!(

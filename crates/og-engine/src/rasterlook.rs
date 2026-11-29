@@ -19,12 +19,29 @@ pub struct RasterSpec {
     pub colors: Vec<(String, String, String)>,
     /// 0 is see-through, 1 covers what is under it.
     pub opacity: f32,
+    /// What is drawn on top of a grid of heights: cliffs, spot heights and depths.
+    pub marks: Marks,
 }
 
 impl Default for RasterSpec {
     fn default() -> Self {
-        RasterSpec { mode: String::new(), ramp: String::new(), min: None, max: None, colors: Vec::new(), opacity: 1.0 }
+        RasterSpec { mode: String::new(), ramp: String::new(), min: None, max: None, colors: Vec::new(), opacity: 1.0, marks: Marks::default() }
     }
+}
+
+/// Marks on a grid of heights, as on a printed topographic map or a sea chart. All off by
+/// default.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Marks {
+    /// Slopes steeper than this many degrees drawn as cliffs: a line along the top with
+    /// teeth down the slope. 0: none.
+    pub cliffs: f32,
+    /// The heights of at most this many tops, each the highest point for some way around,
+    /// with a dot and the height. 0: none.
+    pub spot_heights: usize,
+    /// Depths written over the water, values below 0, about this many pixels apart: the
+    /// shallowest in each square, as on a sea chart. 0: none.
+    pub spot_depths: f32,
 }
 
 /// What the grids of a stream hold, to choose and set how it is drawn.
@@ -256,14 +273,20 @@ pub struct Prepared {
     pub opacity: f32,
     /// What the colours stand for, for the legend.
     pub keys: Vec<Key>,
+    /// Cliffs, spot heights and depths on top.
+    pub marks: Marks,
 }
 
 /// Makes a raster layer ready to draw; None for a stream without a raster.
 pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
+    Ok(prepare_paint(t, spec)?.map(|p| Prepared { marks: spec.marks.clone(), ..p }))
+}
+
+fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
     let opacity = spec.opacity.clamp(0.0, 1.0);
     let Some(i) = info(t) else { return Ok(None) };
     if i.image && t.grid.is_none() {
-        return Ok(Some(Prepared { paint: Paint::Image, opacity, keys: Vec::new() }));
+        return Ok(Some(Prepared { marks: Marks::default(), paint: Paint::Image, opacity, keys: Vec::new() }));
     }
     let mode = match spec.mode.as_str() {
         "" if i.classes.is_some() => "classes",
@@ -278,13 +301,18 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
     };
     let swatch = |c: [u8; 4]| Look { fill: Some(c), stroke: None, size: 10.0 };
     Ok(Some(match mode {
-        "shade" => Prepared { paint: Paint::Shade, opacity, keys: Vec::new() },
-        "soft" => Prepared { paint: Paint::Soft, opacity, keys: Vec::new() },
-        "hachures" => Prepared { paint: Paint::Hachures, opacity, keys: Vec::new() },
-        "texture" => Prepared { paint: Paint::Texture, opacity, keys: Vec::new() },
+        "shade" => Prepared { marks: Marks::default(), paint: Paint::Shade, opacity, keys: Vec::new() },
+        "soft" => Prepared { marks: Marks::default(), paint: Paint::Soft, opacity, keys: Vec::new() },
+        "hachures" => Prepared { marks: Marks::default(), paint: Paint::Hachures, opacity, keys: Vec::new() },
+        "texture" => Prepared { marks: Marks::default(), paint: Paint::Texture, opacity, keys: Vec::new() },
         "depths" => {
             let (lo0, hi0) = i.range.unwrap_or((-50.0, 100.0));
-            Prepared { paint: Paint::Depths { deep: spec.min.unwrap_or(lo0.min(-1.0)), hi: spec.max.unwrap_or(hi0.max(1.0)) }, opacity, keys: Vec::new() }
+            Prepared {
+                marks: Marks::default(),
+                paint: Paint::Depths { deep: spec.min.unwrap_or(lo0.min(-1.0)), hi: spec.max.unwrap_or(hi0.max(1.0)) },
+                opacity,
+                keys: Vec::new(),
+            }
         }
         "seafloor" | "sea" | "landsea" => {
             let (lo0, _) = i.range.unwrap_or((-50.0, 100.0));
@@ -297,7 +325,7 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 "landsea" => (Some(own.first().copied().unwrap_or([0xec, 0xdc, 0xc6])), Some(own.get(1).copied().unwrap_or([0x8e, 0xd2, 0xd2]))),
                 _ => (Some(own.first().copied().unwrap_or([0xee, 0xe7, 0xd7])), None),
             };
-            Prepared { paint: Paint::Seafloor { deep: spec.min.unwrap_or(lo0.min(-1.0)), land, sea }, opacity, keys: Vec::new() }
+            Prepared { marks: Marks::default(), paint: Paint::Seafloor { deep: spec.min.unwrap_or(lo0.min(-1.0)), land, sea }, opacity, keys: Vec::new() }
         }
         "bands" | "paper" => {
             // Steps of one's own: from a value up to the next, with a colour and a name. Else
@@ -335,11 +363,16 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 .filter(|(v, c, _)| c.is_some() && !(*v == 0.0 && lo0 < 0.0 && spec.colors.is_empty()))
                 .map(|(v, c, n)| Key { look: swatch(c.unwrap()), text: if n.is_empty() { value_text(*v) } else { n.clone() } })
                 .collect();
-            Prepared { paint: Paint::Bands { steps: own.into_iter().map(|(v, c, _)| (v, c)).collect(), shadow: mode == "paper" }, opacity, keys }
+            Prepared {
+                marks: Marks::default(),
+                paint: Paint::Bands { steps: own.into_iter().map(|(v, c, _)| (v, c)).collect(), shadow: mode == "paper" },
+                opacity,
+                keys,
+            }
         }
         "swiss" => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
-            Prepared { paint: Paint::Swiss { lo: spec.min.unwrap_or(lo0), hi: spec.max.unwrap_or(hi0) }, opacity, keys: Vec::new() }
+            Prepared { marks: Marks::default(), paint: Paint::Swiss { lo: spec.min.unwrap_or(lo0), hi: spec.max.unwrap_or(hi0) }, opacity, keys: Vec::new() }
         }
         "relief" => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
@@ -351,7 +384,7 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 })
                 .rev()
                 .collect();
-            Prepared { paint: Paint::Relief { lo, hi }, opacity, keys }
+            Prepared { marks: Marks::default(), paint: Paint::Relief { lo, hi }, opacity, keys }
         }
         "classes" => {
             let mut values: Vec<f64> = i.classes.clone().unwrap_or_default();
@@ -377,7 +410,7 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 }
                 classes.push((*v, colour));
             }
-            Prepared { paint: Paint::Classes(classes), opacity, keys }
+            Prepared { marks: Marks::default(), paint: Paint::Classes(classes), opacity, keys }
         }
         _ => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
@@ -391,7 +424,7 @@ pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 })
                 .rev()
                 .collect();
-            Prepared { paint: Paint::Ramp { ramp, lo, hi }, opacity, keys }
+            Prepared { marks: Marks::default(), paint: Paint::Ramp { ramp, lo, hi }, opacity, keys }
         }
     }))
 }

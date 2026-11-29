@@ -93,19 +93,23 @@ pub(super) fn run_rounder(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     let smallest = number_param(p, "smallest", "The smallest part")?.unwrap_or(0.0);
     let mut out = table.like();
     let (mut vanished, mut not_areas) = (0usize, 0usize);
-    for f in &table.features {
-        let Some(g) = &f.geom else {
-            out.features.push(f.clone());
-            continue;
-        };
-        if geom::family(g) != Family::Area {
-            not_areas += 1;
-            out.features.push(f.clone());
-            continue;
-        }
-        match geom::soften(g, radius, smallest) {
-            Some(r) => out.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: Some(r) }),
-            None => vanished += 1,
+    // The areas rounded on every core; the rest passed on as they are.
+    let rounded = ctx.gate.each(table.len(), |i| {
+        Ok(match &table.features[i].geom {
+            Some(g) if geom::family(g) == Family::Area => Some(geom::soften(g, radius, smallest)),
+            _ => None,
+        })
+    })?;
+    for (f, r) in table.features.iter().zip(rounded) {
+        match r {
+            None => {
+                if f.geom.is_some() {
+                    not_areas += 1;
+                }
+                out.features.push(f.clone());
+            }
+            Some(Some(r)) => out.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: Some(r) }),
+            Some(None) => vanished += 1,
         }
     }
     if not_areas > 0 {
@@ -230,7 +234,7 @@ pub(super) fn run_generalizer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
     let geoms: Vec<Option<geo::Geometry<f64>>> = if p.flag("topology") {
         geom::generalize_shared(&table.features.iter().map(|f| f.geom.clone()).collect::<Vec<_>>(), tolerance)
     } else {
-        table.features.iter().map(|f| f.geom.as_ref().map(|g| geom::generalize(g, tolerance))).collect()
+        ctx.gate.each(table.len(), |i| Ok(table.features[i].geom.as_ref().map(|g| geom::generalize(g, tolerance))))?
     };
     for (f, g) in table.features.iter().zip(geoms) {
         before += f.geom.as_ref().map_or(0, geom::vertex_count);
@@ -439,23 +443,32 @@ pub(super) fn run_snap(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             }
         }
         let seg_tree = RTree::bulk_load(segs);
-        for f in out.features.iter_mut() {
-            let Some(g) = f.geom.as_mut() else { continue };
-            map_coords(g, &mut |c| {
+        // Each feature snapped on a core of its own, as nothing it does changes another.
+        let snapped = ctx.gate.each(out.len(), |i| {
+            let Some(mut g) = out.features[i].geom.clone() else { return Ok((None, 0usize)) };
+            let mut n = 0usize;
+            map_coords(&mut g, &mut |c| {
                 let q = [c.x, c.y];
                 if let Some(t) = tree.nearest_neighbor(&q).filter(|t| t.distance_2(&q) <= tol2) {
                     if t[0] != c.x || t[1] != c.y {
-                        moved += 1;
+                        n += 1;
                     }
                     return Coord { x: t[0], y: t[1] };
                 }
                 if let Some(s) = seg_tree.nearest_neighbor(&q).filter(|s| s.distance_2(&q) <= tol2) {
                     let at = s.geom().nearest_point(&q);
-                    moved += 1;
+                    n += 1;
                     return Coord { x: at[0], y: at[1] };
                 }
                 c
             });
+            Ok((Some(g), n))
+        })?;
+        for (f, (g, n)) in out.features.iter_mut().zip(snapped) {
+            if g.is_some() {
+                f.geom = g;
+            }
+            moved += n;
         }
     } else {
         // To each other: a point moves to one that came before it, if one is near enough.

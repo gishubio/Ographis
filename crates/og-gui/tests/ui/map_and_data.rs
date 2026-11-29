@@ -1404,3 +1404,24 @@ fn a_series_of_rasters_shows_the_picture_of_the_picked_row() {
     settle(&mut h);
     assert_eq!(time(&h).as_deref(), Some("2026-06-01T10:00:00Z"));
 }
+
+// ---------- Version 0.96.9 ----------
+
+/// The secondary button on a row of the table zooms the map to its feature and picks it.
+#[test]
+fn the_map_zooms_to_a_feature_from_the_table() {
+    let mut h = app_with_result(points(0, 12));
+    h.state_mut().map.osm = false;
+    settle(&mut h);
+    let before = h.state().map.view_center();
+    let row = h.query_all_by_label("0003").map(|n| n.rect().center()).next_back().expect("the row is in the table");
+    right_click_at(&mut h, row);
+    h.run_steps(3);
+    assert!(h.query_by_label("Copy value").is_some(), "the menu of the cell is open");
+    click_text(&mut h, "Zoom to feature", 0, false);
+    settle(&mut h);
+    assert_eq!(h.state().view.feature, Some(3));
+    let after = h.state().map.view_center();
+    assert!((after[0] - 300_300.0).abs() < 1.0, "the map is around the feature: {:?} rather than {:?}", after, before);
+    shot(&mut h, "0969-zoom-to-feature");
+}

@@ -190,6 +190,13 @@ impl App {
         self.node_rects.iter().find(|r| r.0 == node).map(|r| r.1)
     }
 
+    /// The box of the comment of the node, in graph coordinates, as it was drawn. None for a
+    /// node without a comment.
+    pub fn comment_rect(&self, id: &str) -> Option<Rect> {
+        let node = graph::find(&self.snarl, id)?;
+        self.comment_rects.iter().find(|r| r.0 == node).map(|r| r.1)
+    }
+
     pub(super) fn bounds(&self) -> Option<Rect> {
         let mut r: Option<Rect> = None;
         for (id, pos, _) in self.snarl.nodes_pos_ids() {

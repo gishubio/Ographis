@@ -198,8 +198,70 @@ impl Mesh {
                 object: t.object + oo,
             }));
         }
+        // Each stream brings its own materials: those that are the same in name and look are
+        // one, such as the walls of two streams made by the same tool.
+        out.merge_materials(false);
         out
     }
+
+    /// Materials that look the same made one, and the triangles moved to it: with `by_look`
+    /// whatever their names, otherwise only those with the same name too. A material made of
+    /// several with other names is named by its colour, such as #ff8800, unless they share
+    /// one. Gives how many there were and are.
+    pub fn merge_materials(&mut self, by_look: bool) -> (usize, usize) {
+        let before = self.materials.len();
+        let mut kept: Vec<Material> = Vec::new();
+        let mut names: Vec<Vec<String>> = Vec::new();
+        let mut to = Vec::with_capacity(before);
+        for m in &self.materials {
+            match kept.iter().position(|k| same_look(k, m) && (by_look || k.name == m.name)) {
+                Some(i) => {
+                    if !names[i].contains(&m.name) {
+                        names[i].push(m.name.clone());
+                    }
+                    to.push(i as u32);
+                }
+                None => {
+                    to.push(kept.len() as u32);
+                    names.push(vec![m.name.clone()]);
+                    kept.push(m.clone());
+                }
+            }
+        }
+        if kept.len() == before {
+            return (before, before);
+        }
+        for (k, n) in kept.iter_mut().zip(&names) {
+            if n.len() > 1 {
+                let c = k.colour().map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+                k.name = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+            }
+        }
+        for t in self.tris.iter_mut() {
+            if let Some(n) = to.get(t.material as usize) {
+                t.material = *n;
+            }
+        }
+        self.materials = kept;
+        (before, self.materials.len())
+    }
+}
+
+/// Whether two materials look the same: the same colours, as 8-bit values, shine,
+/// opacity, light of their own and texture, the same picture or one with the same pixels.
+pub fn same_look(a: &Material, b: &Material) -> bool {
+    let q = |c: [f32; 3]| c.map(|v| (v.clamp(0.0, 4.0) * 255.0).round() as i32);
+    let textures = match (&a.texture, &b.texture) {
+        (None, None) => true,
+        (Some(x), Some(y)) => Arc::ptr_eq(x, y) || (x.width == y.width && x.height == y.height && x.rgba == y.rgba),
+        _ => false,
+    };
+    textures
+        && q(a.diffuse) == q(b.diffuse)
+        && q(a.specular) == q(b.specular)
+        && q(a.emission) == q(b.emission)
+        && (a.shininess - b.shininess).abs() < 0.5
+        && (a.opacity * 255.0).round() == (b.opacity * 255.0).round()
 }
 
 /// The triangles of a polygon in 3D, by ear clipping in the plane it lies in, seen along

@@ -427,17 +427,12 @@ pub(super) fn run_overlayer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Ou
 
     let mut hits_per_area = vec![0i64; areas.len()];
     let (mut not_point, mut several) = (0usize, 0usize);
-    for f in &points.features {
-        let coord = match &f.geom {
-            Some(Geometry::Point(pt)) => Some(pt.0),
-            Some(Geometry::MultiPoint(m)) if m.0.len() == 1 => Some(m.0[0].0),
-            Some(_) => {
-                not_point += 1;
-                None
-            }
-            None => None,
-        };
-        let hits = coord.map(|c| index.containing(c)).unwrap_or_default();
+    // The areas each point lies in, looked up on every core.
+    let found = ctx.gate.each(points.len(), |i| Ok(single_point(&points.features[i]).map(|c| index.containing(c)).unwrap_or_default()))?;
+    for (f, hits) in points.features.iter().zip(found) {
+        if f.geom.is_some() && single_point(f).is_none() {
+            not_point += 1;
+        }
         for h in &hits {
             hits_per_area[*h] += 1;
         }
@@ -815,15 +810,10 @@ pub(super) fn run_nearest(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     };
     matched.fields.extend(fetched.iter().map(|(i, n)| Field::new(n.clone(), cands.fields[*i].ty)));
     let mut unmatched = base.like();
-    for f in &base.features {
-        let Some(g) = &f.geom else {
-            unmatched.features.push(f.clone());
-            continue;
-        };
-        let Some(r) = g.bounding_rect() else {
-            unmatched.features.push(f.clone());
-            continue;
-        };
+    // The nearest candidate of each feature, sought on every core.
+    let nearest = ctx.gate.each(base.len(), |i| {
+        let Some(g) = &base.features[i].geom else { return Ok(None) };
+        let Some(r) = g.bounding_rect() else { return Ok(None) };
         // The boxes come nearest first, measured from the middle of the box of the feature.
         // A box that is farther than the best distance plus half the diagonal of that box
         // cannot hold anything nearer.
@@ -841,6 +831,9 @@ pub(super) fn run_nearest(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
                 best = Some((d, cand.data));
             }
         }
+        Ok(best)
+    })?;
+    for (f, best) in base.features.iter().zip(nearest) {
         match best.filter(|b| limit.is_none_or(|l| b.0 <= l)) {
             Some((d, k)) => {
                 let mut attrs = f.attrs.clone();

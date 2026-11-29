@@ -8,12 +8,10 @@
       "x": 20,
       "y": 40,
       "params": {
-        "url": "https://api.scb.se/OV0104/v1/doris/sv/ssd/START/BE/BE0101/BE0101A/BefolkningNy",
-        "method": "POST",
-        "body": "'{\"query\": [{\"code\": \"Region\", \"selection\": {\"filter\": \"vs:RegionKommun07\", \"values\": [\"1480\", \"1490\", \"1495\", \"1496\", \"1497\"]}}, {\"code\": \"ContentsCode\", \"selection\": {\"filter\": \"item\", \"values\": [\"BE0101N1\"]}}, {\"code\": \"Tid\", \"selection\": {\"filter\": \"top\", \"values\": [\"3\"]}}], \"response\": {\"format\": \"json-stat2\"}}'",
-        "content_type": "application/json"
+        "url": "https://statistikdatabasen.scb.se/api/v2/tables/TAB638/data?lang=sv&valueCodes[Region]=1480,1490,1495,1496,1497&valueCodes[ContentsCode]=BE0101N1&valueCodes[Tid]=top(3)&outputFormat=json-stat2",
+        "method": "GET"
       },
-      "comment": "SCB: population. PxWeb: the query is sent as JSON, and the answer comes as json-stat2"
+      "comment": "SCB: population. PxWebApi v2: table TAB638 (BefolkningNy in v1), the query in the address; marital status, age and sex are left out and so summed. The answer comes as json-stat2"
     },
     {
       "id": "stat",

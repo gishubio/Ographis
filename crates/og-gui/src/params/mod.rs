@@ -270,8 +270,9 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
                 "title_place" | "title_fill" | "title_line" | "title_font" | "title_size" | "title_colour" | "title_bold" | "subtitle_size" | "subtitle_colour",
             ) => ["title", "subtitle"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
             ("MapRenderer", "logo_corner" | "logo_size") => param("logo").is_some_and(|v| !v.trim().is_empty()),
+            ("MapRenderer", "globe_lat" | "globe_lon" | "globe_grid" | "globe_sea" | "globe_shade") => param("projection").as_deref() == Some("globe"),
             ("MapRenderer", "inset_corner" | "inset_size") => param("inset").is_some_and(|v| !v.trim().is_empty()),
-            ("MapRenderer", "focus_fade") => ["focus", "atlas_by"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
+            ("MapRenderer", "focus_fade" | "focus_colour") => ["focus", "atlas_by"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
             ("MapRenderer", "legend_columns" | "legend_fill" | "legend_line") => param("legend").is_some_and(|v| v != "none"),
             ("MapRenderer", "scale_style" | "scale_parts" | "scale_unit" | "scale_number") => param("scale_bar").is_some_and(|v| !v.is_empty() && v != "none"),
             ("MapRenderer", "north_style") => param("north_arrow").is_some_and(|v| !v.is_empty() && v != "none"),
@@ -306,6 +307,10 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("ShortestRoute" | "ServiceAreas" | "NetworkAllocation" | "LocationChooser", "mode" | "avoid") => param("rules").is_some_and(|r| r != "own"),
             ("ShortestRoute" | "ServiceAreas" | "NetworkAllocation" | "LocationChooser", "speed" | "speed_against" | "along" | "against") => {
                 param("rules").is_none_or(|r| r == "own")
+            }
+            // A cost of one's own, in place of the length or the time.
+            ("ShortestRoute" | "ServiceAreas" | "NetworkAllocation" | "LocationChooser", "own_cost" | "own_cost_against") => {
+                param("cost").as_deref() == Some("own")
             }
             ("HttpCaller", "folder") => param("answer_as").as_deref() == Some("file"),
             ("SpatialJoiner", "distance") => param("relation").as_deref() == Some("near"),
@@ -358,6 +363,14 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
                 match key {
                     "x" => matches!(k, "lines" | "scatter"),
                     "series" => matches!(k, "lines" | "scatter" | "stacked" | "grouped" | "pyramid"),
+                    "parts_colours" => {
+                        matches!(k, "lines" | "scatter" | "stacked" | "grouped" | "pyramid") && param("series").is_some_and(|v| !v.trim().is_empty())
+                    }
+                    "own_colours" => {
+                        matches!(k, "lines" | "scatter" | "stacked" | "grouped" | "pyramid")
+                            && param("series").is_some_and(|v| !v.trim().is_empty())
+                            && param("parts_colours").as_deref() == Some("own")
+                    }
                     "from_zero" | "markers" => k == "lines",
                     "free_scales" => facet,
                     "bins" => k == "histogram",
@@ -862,8 +875,17 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
         ui.add_space(2.0);
         let top = ui.cursor().min;
         // A tick box carries its own label.
-        let name =
-            (!matches!(spec.kind, ParamKind::OptionalName(_))).then(|| ui.label(RichText::new(label_of(spec, sheets, google)).small().color(cx.pal.muted)));
+        let label = match (node.kind.as_str(), spec.key) {
+            // What the parts of a chart are called depends on the kind of chart.
+            ("ChartDrawer", "series") => match node.params.get("kind").and_then(|k| k.as_str()).unwrap_or("bars") {
+                "stacked" | "grouped" => "Parts of each bar, such as the year".to_string(),
+                "pyramid" => "The two sides, such as the sex".to_string(),
+                "scatter" => "A colour for each".to_string(),
+                _ => label_of(spec, sheets, google),
+            },
+            _ => label_of(spec, sheets, google),
+        };
+        let name = (!matches!(spec.kind, ParamKind::OptionalName(_))).then(|| ui.label(RichText::new(label).small().color(cx.pal.muted)));
         let mut value = get(node, spec);
         let before = value.clone();
         let mut hint = spec.hint.to_string();
@@ -998,6 +1020,34 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
             ParamKind::Text if spec.key == "classes" && node.kind == "PointCloudFilter" => {
                 ui.add(TextEdit::singleline(&mut value).desired_width(f32::INFINITY));
                 class_ticks(ui, &mut value, &(cx.classes)("Points"), cx.ran_at.as_deref(), &cx.pal);
+            }
+            // The colours of the parts of a chart: a button for each, which opens the colour
+            // picker, one more to add a colour, and the codes as text.
+            ParamKind::Text if node.kind == "ChartDrawer" && spec.key == "own_colours" => {
+                let mut codes: Vec<String> =
+                    value.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|c| !c.is_empty()).map(str::to_string).collect();
+                let mut changed = false;
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    for code in codes.iter_mut() {
+                        let mut c = og_engine::mapdraw::parse_color(code).ok().flatten().unwrap_or([0xcc, 0xcc, 0xcc, 255]);
+                        if layers::colour_button(ui, &mut c) {
+                            *code = layers::colour_code([c[0], c[1], c[2], 255]);
+                            changed = true;
+                        }
+                    }
+                    if ui.small_button("+").on_hover_text("Add a colour, for the next part").clicked() {
+                        let used: Vec<[u8; 3]> =
+                            codes.iter().filter_map(|c| og_engine::mapdraw::parse_color(c).ok().flatten()).map(|c| [c[0], c[1], c[2]]).collect();
+                        let next = og_engine::chart::COLOURS.iter().map(|c| c.2).find(|c| !used.contains(c)).unwrap_or([0x89, 0x87, 0x81]);
+                        codes.push(layers::colour_code([next[0], next[1], next[2], 255]));
+                        changed = true;
+                    }
+                });
+                if changed {
+                    value = codes.join(", ");
+                }
+                ui.add(TextEdit::singleline(&mut value).desired_width(f32::INFINITY).hint_text("#9ecae1, #4292c6, #08519c"));
             }
             // A colour as text gets a button beside it that opens the colour picker.
             ParamKind::Text if is_colour(spec) => {
@@ -1157,6 +1207,28 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
                     }
                     _ => {}
                 }
+            }
+            // The colours and the background of a chart: the named ones, or any colour from the
+            // button beside them, kept as its code.
+            ParamKind::Choice(list) if list == og_engine::nodes::CHART_COLOURS || list == og_engine::nodes::CHART_BACKGROUNDS => {
+                let shown = list.iter().find(|c| c.0 == value).map_or_else(|| format!("Own colour {}", value), |c| c.1.to_string());
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let [r, g, b] = if list == og_engine::nodes::CHART_COLOURS {
+                        og_engine::chart::colour(&value)
+                    } else {
+                        og_engine::chart::background(&value).unwrap_or([255, 255, 255])
+                    };
+                    let mut c = [r, g, b, 255];
+                    if layers::colour_button(ui, &mut c) {
+                        value = layers::colour_code([c[0], c[1], c[2], 255]);
+                    }
+                    egui::ComboBox::from_id_salt(("choice", spec.key)).selected_text(shown).width(ui.available_width()).show_ui(ui, |ui| {
+                        for (v, l) in list {
+                            ui.selectable_value(&mut value, v.to_string(), *l);
+                        }
+                    });
+                });
             }
             ParamKind::Choice(list) => {
                 let shown = list.iter().find(|c| c.0 == value).map_or(value.as_str(), |c| c.1).to_string();
@@ -1575,6 +1647,7 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                 ],
             ),
             ("Grid and coordinates", &["grid", "grid_every", "grid_frame", "index_grid", "map_frame"]),
+            ("Drawn as a globe", &["projection", "globe_lat", "globe_lon", "globe_grid", "globe_sea", "globe_shade"]),
             ("Globe and height profile", &["globe", "profile_from", "profile_corner", "profile_title", "profile_places", "profile_size"]),
             (
                 "Overview map and inset",
@@ -1591,9 +1664,9 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "inset_size",
                 ],
             ),
-            ("What the map is about", &["focus", "focus_rest", "focus_fade", "focus_effect"]),
+            ("What the map is about", &["focus", "focus_rest", "focus_fade", "focus_colour", "focus_effect"]),
             ("Several maps or pages", &["multiples_by", "multiples_columns", "atlas_by"]),
-            ("Lines and labels", &["knockout", "simplify", "check_contrast", "vision"]),
+            ("Lines and labels", &["knockout", "simplify", "check_contrast", "print_check", "vision"]),
         ]),
         // From what is always needed to the touches of weather, season and light, each kind
         // of setting together.

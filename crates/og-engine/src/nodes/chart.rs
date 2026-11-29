@@ -11,8 +11,10 @@ pub(super) const ANGLES: &[(&str, &str)] = &[("0", "Level"), ("45", "Turned 45°
 pub(super) const LABELS: &[(&str, &str)] = &[("all", "On every bar"), ("ends", "Largest and smallest"), ("none", "None")];
 pub(super) const FORMATS: &[(&str, &str)] = &[("sv", "1 234,5"), ("en", "1,234.5")];
 const YES_NO: &[(&str, &str)] = &[("no", "No"), ("yes", "Yes")];
-pub(super) const BACKGROUNDS: &[(&str, &str)] = &[("paper", "Off-white"), ("white", "White"), ("none", "See-through")];
-pub(super) const COLOURS: &[(&str, &str)] = &[
+pub const BACKGROUNDS: &[(&str, &str)] = &[("paper", "Off-white"), ("white", "White"), ("none", "See-through")];
+/// How the parts of a chart are coloured.
+const PARTS_COLOURS: &[(&str, &str)] = &[("different", "Different colours"), ("shades", "Shades of the colour, light to dark"), ("own", "Colours of my own")];
+pub const COLOURS: &[(&str, &str)] = &[
     ("blue", "Blue"),
     ("orange", "Orange"),
     ("aqua", "Aqua"),
@@ -158,7 +160,27 @@ pub(super) const CHART_PARAMS: &[ParamSpec] = &[
         default: "0",
         hint: "Turned, many names fit under narrow columns, such as 49 municipalities",
     },
-    ParamSpec { key: "colour", label: "Colour", kind: ParamKind::Choice(COLOURS), default: "blue", hint: "" },
+    ParamSpec {
+        key: "colour",
+        label: "Colour",
+        kind: ParamKind::Choice(COLOURS),
+        default: "blue",
+        hint: "Or a colour of your own, as its code, such as #2a78d6",
+    },
+    ParamSpec {
+        key: "parts_colours",
+        label: "Colours of the parts",
+        kind: ParamKind::Choice(PARTS_COLOURS),
+        default: "different",
+        hint: "Of the lines, the parts of the bars, the groups of points or the two sides of a pyramid",
+    },
+    ParamSpec {
+        key: "own_colours",
+        label: "Colours of my own",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "In the order of the parts, separated by commas, such as #9ecae1, #4292c6, #08519c. Parts beyond them take the other colours",
+    },
     ParamSpec {
         key: "highlight",
         label: "Bars to point out",
@@ -166,10 +188,22 @@ pub(super) const CHART_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "Names whose bars get the second colour, one per line",
     },
-    ParamSpec { key: "accent", label: "Second colour", kind: ParamKind::Choice(COLOURS), default: "orange", hint: "" },
+    ParamSpec {
+        key: "accent",
+        label: "Second colour",
+        kind: ParamKind::Choice(COLOURS),
+        default: "orange",
+        hint: "Or a colour of your own, as its code, such as #eb6834",
+    },
     ParamSpec { key: "width", label: "Width in pixels", kind: ParamKind::Text, default: "1200", hint: "The text grows with the width" },
     ParamSpec { key: "height", label: "Height in pixels", kind: ParamKind::Text, default: "", hint: "Empty makes it fit the bars" },
-    ParamSpec { key: "background", label: "Background", kind: ParamKind::Choice(BACKGROUNDS), default: "paper", hint: "" },
+    ParamSpec {
+        key: "background",
+        label: "Background",
+        kind: ParamKind::Choice(BACKGROUNDS),
+        default: "paper",
+        hint: "Or a colour of your own, as its code, such as #f4f1ea",
+    },
     ParamSpec {
         key: "html",
         label: "Also as a web page",
@@ -292,13 +326,10 @@ fn run_lines(p: &P, table: &Table, ctx: &mut NodeCtx) -> Result<Outputs> {
         from_zero: p.get("from_zero").as_deref() == Some("yes"),
         markers: p.get("markers").as_deref() == Some("yes"),
         colour: chart::colour(&p.get("colour").unwrap_or_default()),
+        parts: chart::Parts::from_settings(&p.get("parts_colours").unwrap_or_default(), &p.exact("own_colours"))?,
         width: width as u32,
         height: number_param(p, "height", "The height")?.map(|h| h.clamp(150.0, 20000.0) as u32),
-        background: match p.get("background").as_deref() {
-            Some("white") => Some([255, 255, 255]),
-            Some("none") => None,
-            _ => Some(chart::PAPER),
-        },
+        background: chart::background(&p.get("background").unwrap_or_default()),
     };
     if p.get("html").is_some_and(|h| !h.trim().is_empty()) {
         ctx.notes.warn("The web page is made for bar charts only, so none was written for the lines.");
@@ -444,11 +475,7 @@ pub(super) fn run_chart(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         width: width as u32,
         height: height.map(|h| h as u32),
         label_angle: p.get("label_angle").and_then(|a| a.parse::<f32>().ok()).unwrap_or(0.0).clamp(0.0, 90.0),
-        background: match p.get("background").as_deref() {
-            Some("white") => Some([255, 255, 255]),
-            Some("none") => None,
-            _ => Some(chart::PAPER),
-        },
+        background: chart::background(&p.get("background").unwrap_or_default()),
         bars,
     };
     let n = c.bars.len();
@@ -688,13 +715,10 @@ fn run_plot(p: &P, kind: &str, table: &Table, ctx: &mut NodeCtx) -> Result<Outpu
         free_scales: p.get("free_scales").as_deref() == Some("yes"),
         markers: p.get("markers").as_deref() == Some("yes"),
         colour: chart::colour(&p.get("colour").unwrap_or_default()),
+        parts: chart::Parts::from_settings(&p.get("parts_colours").unwrap_or_default(), &p.exact("own_colours"))?,
         width: width as u32,
         height: number_param(p, "height", "The height")?.map(|h| h.clamp(150.0, 20000.0) as u32),
-        background: match p.get("background").as_deref() {
-            Some("white") => Some([255, 255, 255]),
-            Some("none") => None,
-            _ => Some(chart::PAPER),
-        },
+        background: chart::background(&p.get("background").unwrap_or_default()),
         panels,
         ..Default::default()
     };

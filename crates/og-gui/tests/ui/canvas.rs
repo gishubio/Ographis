@@ -150,6 +150,13 @@ fn group_boxes_hold_nodes_together() {
     let place = |h: &Harness<'_, App>, id: &str| h.state().node_rect(id).unwrap().min;
     let box_of = |h: &Harness<'_, App>, i: usize| og_gui::graph::group_rect(&h.state().groups[i]);
 
+    // Two of them have comments, which lie above them and are held by the box too.
+    for id in ["routes", "out_routes"] {
+        let n = og_gui::graph::find(&h.state().snarl, id).unwrap();
+        h.state_mut().snarl[n].comment = "Routes".into();
+    }
+    h.run_steps(2);
+
     // Select the bottom row with a box, and put a group around it with Ctrl+G.
     let (from, to) = (on_canvas(&h, 2.0, 468.0), on_canvas(&h, 1330.0, 650.0));
     drag(&mut h, from, to, egui::PointerButton::Primary);
@@ -162,7 +169,12 @@ fn group_boxes_hold_nodes_together() {
     assert!(h.state().dirty && h.state().groups[0].locked);
     for id in bottom_row {
         assert!(box_of(&h, 0).contains_rect(h.state().node_rect(id).unwrap()), "{} should be inside the box", id);
+        // Its comment too, which lies above it.
+        if let Some(c) = h.state().comment_rect(id) {
+            assert!(box_of(&h, 0).contains_rect(c), "the comment of {} should be inside the box", id);
+        }
     }
+    assert!(h.state().comment_rect("routes").is_some(), "the routes have a comment");
     assert_eq!(h.state().nodes_in_group(0).len(), 4);
     assert!(h.query_by_label("4 nodes in the box").is_some());
 
@@ -1094,11 +1106,11 @@ fn nodes_are_copied_and_pasted_between_windows() {
     assert!(st.stale && st.dirty);
     shot(&mut b, "202-pasted");
 
-    // Pasting again in the same window gives new ids and marks the names as copies.
+    // Pasting again in the same window gives new ids and numbers the names of the copies.
     a.event(egui::Event::Paste(json));
     a.run_steps(4);
     assert_eq!(a.state().snarl.nodes().count(), 21);
-    assert!(a.state().snarl.nodes().any(|n| n.name == "Towns copy"));
+    assert!(a.state().snarl.nodes().any(|n| n.name == "Towns 2"));
     let ids: std::collections::HashSet<String> = a.state().snarl.nodes().map(|n| n.id.clone()).collect();
     assert_eq!(ids.len(), 21);
     // Cut takes them away, and text that is no model is not pasted.

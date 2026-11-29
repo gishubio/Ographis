@@ -249,6 +249,7 @@ impl App {
         self.name = ws.name.clone();
         self.description = ws.description.clone();
         self.node_rects.clear();
+        self.comment_rects.clear();
         self.selected_group = None;
         self.selected_wire = None;
         self.group_drag = None;

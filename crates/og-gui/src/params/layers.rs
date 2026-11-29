@@ -628,6 +628,23 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
             }
             _ => {}
         }
+        // Marks on heights, as on a printed map or a sea chart: each 0 for none.
+        let m = &mut r.marks;
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new("cliffs steeper than").small().color(pal.muted))
+                .on_hover_text("Slopes steeper than this drawn as cliffs: a line along the top with teeth down the slope. 0: none");
+            ui.add(egui::DragValue::new(&mut m.cliffs).range(0.0..=89.0).speed(0.5).max_decimals(0).suffix("°"));
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new("heights of").small().color(pal.muted))
+                .on_hover_text("The heights of at most this many tops, with a dot, the most marked first: each the highest point for some way around, rising clearly over it. 0: none");
+            ui.add(egui::DragValue::new(&mut m.spot_heights).range(0..=1000).speed(0.2));
+            ui.label(RichText::new("tops, depths every").small().color(pal.muted))
+                .on_hover_text("Depths over the water, values below 0, about this many pixels apart: the shallowest in each square, rounded down, as on a sea chart. 0: none");
+            ui.add(egui::DragValue::new(&mut m.spot_depths).range(0.0..=2000.0).speed(1.0).max_decimals(0).suffix(" px"));
+        });
     }
     ui.horizontal(|ui| {
         ui.label(RichText::new("Opacity").small().color(pal.muted));
@@ -950,6 +967,20 @@ pub(super) fn label_rows(ui: &mut Ui, l: &mut og_engine::mapdraw::LabelSpec, fro
                 ui.add(egui::DragValue::new(&mut l.min_px).range(0.0..=2000.0).speed(0.5).max_decimals(0).suffix(" px"));
                 ui.checkbox(&mut l.leaders, "beside, with a line").on_hover_text("A label that does not fit in its area is put beside it, with a thin line in to it");
             });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.checkbox(&mut l.make_way, "make way when there is no room")
+                    .on_hover_text("A label that has no room is tried again on two lines, a little smaller, and shortened, before it is left out. The log names those left out");
+                ui.checkbox(&mut l.border, "also along borders")
+                    .on_hover_text("The names of areas also along the borders they share, inside each area, so that each border has the names of both sides, as on a printed map of parishes or municipalities");
+            });
+            if l.make_way {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("Shortened").small().color(pal.muted))
+                        .on_hover_text("Words and their short forms, used when a label still has no room, such as Norra=N., Södra=S., Sankt=S:t");
+                    ui.add(TextEdit::singleline(&mut l.abbreviations).id_salt(("label-abbreviations", from)).hint_text("Norra=N., Sankt=S:t").desired_width(ui.available_width()));
+                });
+            }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.checkbox(&mut l.curved, "curved along long areas")

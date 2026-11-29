@@ -43,6 +43,13 @@ const PARAMS: &[ParamSpec] = &[
         default: "true",
         hint: "Plain colours and textures that do not repeat go into one texture, an atlas, so that the model is drawn in few calls. Textures that repeat, such as facades, and glass keep their own",
     },
+    ParamSpec {
+        key: "materials",
+        label: "Materials",
+        kind: ParamKind::Choice(&[("", "As they are"), ("look", "One for each look")]),
+        default: "",
+        hint: "With one for each look, materials of the same colour, shine and texture become one, whatever their names: fewer draw calls, and one orange to change in Blender rather than six. Without the atlas, each keeps its colour to change. Materials by in Output makes them again for each value, so leave it empty",
+    },
 ];
 
 fn run_lighten(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -52,18 +59,33 @@ fn run_lighten(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     };
     let most = number_param(p, "most", "Triangles at most")?.map(|m| m.max(4.0) as usize);
     let error = number_param(p, "error", "The largest change")?.map(|e| e.max(0.0));
-    if most.is_none() && error.is_none() {
+    let by_look = p.get("materials").as_deref() == Some("look");
+    if most.is_none() && error.is_none() && !by_look {
         return err("Say how light the model is to be: the triangles at most, the largest change in metres, or both.");
     }
     let s = crate::lighten::Simplify { most, error, keep_edges: p.get("keep_edges").as_deref() != Some("false") };
-    let (mut light, done) = crate::lighten::simplify(mesh, &s);
-    ctx.notes.info(format!(
-        "{} triangles of {} kept, {} %; the surface moved at most {} m",
-        fmt_count(done.after as u64),
-        fmt_count(done.before as u64),
-        fmt_real(((done.after as f64 / done.before.max(1) as f64) * 1000.0).round() / 10.0),
-        fmt_real((done.error * 100.0).round() / 100.0)
-    ));
+    // The triangles as they are when only the materials are to be made fewer.
+    let (mut light, done) = if most.is_none() && error.is_none() {
+        let n = mesh.tris.len();
+        (mesh.clone(), crate::lighten::Simplified { before: n, after: n, error: 0.0 })
+    } else {
+        crate::lighten::simplify(mesh, &s)
+    };
+    if by_look {
+        let (before, after) = light.merge_materials(true);
+        if after < before {
+            ctx.notes.info(format!("{} materials became {}, one for each look", fmt_count(before as u64), fmt_count(after as u64)));
+        }
+    }
+    if most.is_some() || error.is_some() {
+        ctx.notes.info(format!(
+            "{} triangles of {} kept, {} %; the surface moved at most {} m",
+            fmt_count(done.after as u64),
+            fmt_count(done.before as u64),
+            fmt_real(((done.after as f64 / done.before.max(1) as f64) * 1000.0).round() / 10.0),
+            fmt_real((done.error * 100.0).round() / 100.0)
+        ));
+    }
     if let Some(m) = most {
         if done.after > m {
             ctx.notes.warn(format!(
@@ -147,5 +169,29 @@ mod tests {
         let light = out[0].1.mesh.as_deref().unwrap();
         assert!(light.tris.len() <= 500 && light.objects == vec!["ground".to_string()], "{:?}", notes);
         assert!(run_for_test("ModelLightener", &[("most", "")], vec![("Model", Table::default())]).is_err());
+    }
+
+    #[test]
+    fn materials_that_look_the_same_become_one() {
+        let orange = |name: &str| Material { name: name.into(), diffuse: [1.0, 0.53, 0.0], ..Material::default() };
+        let mut m = Mesh {
+            materials: vec![orange("roof"), Material { name: "wall".into(), ..Material::default() }, orange("door"), orange("roof")],
+            objects: vec!["house".into()],
+            positions: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            ..Default::default()
+        };
+        for k in 0..4 {
+            m.tris.push(Tri { v: [0, 1, 2], n: [NONE; 3], t: [NONE; 3], material: k, object: 0 });
+        }
+        // Joined from two streams, the roof that is the same in name and look is one.
+        let both = Mesh::merge(&[&m, &m]);
+        assert_eq!(both.materials.len(), 3);
+        // By look, the door and the roof are one, named by the colour.
+        let table = Table { mesh: Some(Arc::new(m)), features: vec![crate::model::Feature::new(vec![], None)], ..Default::default() };
+        let (out, _) = run_for_test("ModelLightener", &[("most", ""), ("materials", "look"), ("atlas", "false")], vec![("Model", table)]).unwrap();
+        let light = out[0].1.mesh.as_deref().unwrap();
+        let names: Vec<&str> = light.materials.iter().map(|m| m.name.as_str()).collect();
+        assert_eq!(names, vec!["#ff8700", "wall"]);
+        assert_eq!(light.tris.iter().map(|t| t.material).collect::<Vec<_>>(), vec![0, 1, 0, 0]);
     }
 }

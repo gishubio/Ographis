@@ -3,6 +3,93 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.96.9
+
+In short: a release of speed.
+
+- **More tools on every core**: Check geometry, Reproject, Change height system, and the
+  tools of point clouds: Classify ground points, Height above ground, Filter point cloud,
+  Thin point cloud, Building heights from points and LoD2 buildings from points. The results
+  are the same as before.
+- **Service areas, Allocate to nearest, Find nearest and Overlay points on areas** on every core
+  too: on two cores Service areas for 40 facilities took 4.3 s rather than 7.8 s.
+- **Contour lines, Hot spots, Spatial autocorrelation, Round shapes, Generalize, Generalize
+  buildings and Snap** on every core too. Generalize buildings finds the buildings in each
+  block through an index rather than among all of them. The p-values of Spatial
+  autocorrelation differ a little from before, as each permutation now has a random order of
+  its own, the same on any number of cores.
+- **GeoPackage is written faster**, with a larger cache for SQLite: a million points in
+  2.3 s rather than about 3.
+- **#66: Lighten 3D model can make one material of each look**: materials of the same colour,
+  shine and texture become one whatever their names, for fewer draw calls and one colour to
+  change in Blender. Materials that are the same in name and look are now always one when
+  streams are joined.
+- **A new example, finishing_touches**, of the new finishing touches for print.
+- **Thin point cloud** by cells is four times as fast, on one core as well, and Height above
+  ground fills large holes in the ground, such as under buildings, faster.
+- **Fifteen new cases of performance**, for the tools above: see docs/PERFORMANCE.md.
+- **Charts in any colour**: Draw chart takes, beside the named colours, a colour of your own
+  for the bars, the second colour and the background, from the colour picker beside the list
+  or written as its code, such as #6a3d9a.
+- **Finer maps**, each a setting of its own in Draw map, off until chosen:
+  - *Names that make way*: a label without room is tried again on two lines, a little
+    smaller, and shortened by a list of short forms, such as Norra=N., before it is left out,
+    and the log names those left out.
+  - *Names along borders*: the names of areas also along the borders they share, inside each
+    area, so that each border has the names of both sides, as on a printed map.
+  - *Spot heights and depths*: the heights of the tops of a grid of heights, the most marked
+    first, with a dot; and depths over the water, the shallowest in each square, rounded
+    down, as on a sea chart.
+  - *Cliffs*: slopes steeper than a set angle drawn as a line along the top with teeth down
+    the slope.
+  - *Simplify to the scale* can simplify the shapes too, to half a pixel: a coast of 60 000
+    points became 1 462 and its PDF 11 KB rather than 562 KB, with nothing to see.
+  - *Check before print* warns of labels under 6 pt, lines under 0.1 mm, classes too alike in
+    colour, and names left out.
+- **A map about one area stands out more**: with The map is about, the rest can be veiled in a
+  colour of one's own, such as a dark grey, rather than only paler, and the names outside the
+  area are veiled as much as the rest, so that they do not draw the eye from it.
+- **Finer settings for networks of one's own**, in Shortest route, Service areas, Allocate to
+  nearest and Choose locations:
+  - *Cheapest: a cost of my own*, from an attribute or expression of each line, along and
+    against it, such as a time already worked out, a toll, or the length weighed by how steep
+    or unsafe the road is.
+  - *Added to each line*: such as the minutes of waiting for a ferry, beside the length, time
+    or cost.
+  - *Barriers*, a new input: points such as gates close the lines near them, and areas such
+    as a flooded road close the lines they cross, for one run, without changing the network.
+- **Colours of the parts** of a chart: the lines, the parts of stacked or grouped bars, the
+  groups of points and the two sides of a pyramid can be in different colours as before, in
+  shades of the colour chosen, from light to dark, as for years, or in colours of one's own.
+  The setting of the parts is called after the kind of chart, rather than always A line for
+  each.
+- **A copy is numbered**: a copied or pasted node is called Large towns 2, then Large towns 3,
+  rather than Large towns copy. So are copied connections.
+- **Group selected holds the comments** of the nodes too, unless the box would then take in
+  other nodes.
+- **A run makes room rather than take the program down when memory runs short**: a new run
+  waits until the data of the last one is freed, and lets go of the map's and the table's
+  copies of it too, so that the two are never in memory together. Should memory still run
+  short, what came out of the nodes that are done is let go of as the run goes on, keeping
+  the counts on the canvas, and the log says so; with almost nothing left, the run stops
+  before the next node, with an error, rather than the program closing.
+- **Ographis fills the screen at start on Windows too**, where the window could come up at
+  its plain size in a corner.
+- **A map drawn as a globe**: Draw map has Drawn as, a flat map or a globe seen from above
+  a place, given by its latitude and longitude, or the middle of the layers. The far side
+  is cut away along the horizon, also of areas that reach round it; the sea is a disc with
+  the lines of longitude and latitude on it, shaded towards its edge so that it looks
+  round. A globe has no scale bar, north arrow, grid or background map, and the log says
+  so of those that were set. Rasters are not drawn on it yet. Example `globe.ographis`.
+- **Example `many_files.ographis`**: many files read as one by a pattern with `*`, with the
+  file each feature came from as an attribute.
+- **Zoom to feature** with the secondary button on a row of the table: the map shows the
+  feature, picked and filling the view.
+- **og check accepts the layers of a Reader as a list**, as the program saves several; such a
+  model was said to be wrong though it ran.
+- **The example of population from SCB uses PxWebApi v2**, as v1 stops at the turn of the
+  year 2026/2027: table TAB638 asked with GET, the query in the address.
+
 ## 0.96.8
 
 In short: a release of finish, for maps and for 3D.

@@ -116,7 +116,7 @@ pub(super) fn run_model(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
             done.set(done.get() + 1);
             progress("ran nodes of", done.get(), Some(total));
         }
-        Progress::Started { .. } => {}
+        Progress::Started { .. } | Progress::LetGo { .. } => {}
     };
     RUNNING.with(|r| r.borrow_mut().push(full.clone()));
     let started = std::time::Instant::now();

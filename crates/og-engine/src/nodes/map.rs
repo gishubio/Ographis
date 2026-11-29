@@ -237,6 +237,13 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         hint: "Warns of labels without a halo that stand out too little from what is under them, less than 3 to 1 as WCAG counts contrast",
     },
     ParamSpec {
+        key: "print_check",
+        label: "Check before print",
+        kind: ParamKind::Choice(YES_NO),
+        default: "false",
+        hint: "Warns of what may not come out well on paper: labels smaller than 6 pt, lines thinner than 0.1 mm, classes too alike in colour to tell apart, and names left out for want of room. Sizes as they are on paper for print, and at 96 to the inch for a map in pixels",
+    },
+    ParamSpec {
         key: "map_frame",
         label: "Frame",
         kind: ParamKind::Choice(&[("none", "None"), ("frame", "A frame, with the coordinates outside it")]),
@@ -409,7 +416,14 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         default: "fade",
         hint: "Paler, or left out so that only the areas are drawn, in their own shape",
     },
-    ParamSpec { key: "focus_fade", label: "The rest paler by %", kind: ParamKind::Text, default: "60", hint: "0 keeps it as it is" },
+    ParamSpec { key: "focus_fade", label: "The rest paler by %", kind: ParamKind::Text, default: "60", hint: "0 keeps it as it is. The names of the rest too" },
+    ParamSpec {
+        key: "focus_colour",
+        label: "The rest veiled in",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The colour laid over the rest, such as #2b2f36 to darken it rather than make it paler. Empty: the background of the map",
+    },
     ParamSpec {
         key: "focus_effect",
         label: "Around the areas",
@@ -420,9 +434,9 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "simplify",
         label: "Simplify to the scale",
-        kind: ParamKind::Choice(&[("no", "No"), ("yes", "Yes")]),
+        kind: ParamKind::Choice(&[("no", "No"), ("yes", "Yes: points closer than a pixel left out"), ("shapes", "Yes, and the shapes too, to half a pixel")]),
         default: "no",
-        hint: "Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen",
+        hint: "Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen. With the shapes too, a coast or border is simplified to the detail the scale can show, which makes the PDF and SVG of a large area much smaller",
     },
     ParamSpec {
         key: "source",
@@ -444,6 +458,42 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Crs,
         default: "",
         hint: "Of the map. Empty uses that of the bottom layer. Other layers are reprojected to it",
+    },
+    ParamSpec {
+        key: "projection",
+        label: "Drawn as",
+        kind: ParamKind::Choice(&[("flat", "A flat map, in its coordinate system"), ("globe", "A globe, seen from above a place")]),
+        default: "flat",
+        hint: "A globe shows the half of the earth that faces a place, with the far side cut away along the horizon. It has no scale bar, north arrow, grid of its own or background map, as the scale and north change across it",
+    },
+    ParamSpec {
+        key: "globe_lat",
+        label: "Seen from above latitude",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "In degrees, north positive, such as 58. Empty: the middle of the layers",
+    },
+    ParamSpec {
+        key: "globe_lon",
+        label: "Seen from above longitude",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "In degrees, east positive, such as 12. Empty: the middle of the layers",
+    },
+    ParamSpec {
+        key: "globe_grid",
+        label: "Lines of longitude and latitude every",
+        kind: ParamKind::Text,
+        default: "15",
+        hint: "In degrees. 0 draws none",
+    },
+    ParamSpec { key: "globe_sea", label: "Sea", kind: ParamKind::Text, default: "#c6d9e8", hint: "The colour of the globe under the layers, such as #c6d9e8" },
+    ParamSpec {
+        key: "globe_shade",
+        label: "Shaded",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "Lighter towards the upper left and darker along the edge, so that it looks round",
     },
 ];
 
@@ -622,6 +672,9 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 curved: flag("label_curved"),
                 rank: num("label_rank", 0.0).clamp(-100.0, 100.0) as i32,
                 prefer: text("label_prefer"),
+                make_way: flag("label_make_way"),
+                abbreviations: text("label_abbreviations"),
+                border: flag("label_border"),
             };
             let icon = crate::mapdraw::IconSpec { name: text("icon"), by: text("icon_by"), style: text("icon_style") };
             let chart = crate::mapdraw::ChartSpec {
@@ -654,6 +707,11 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                     })
                     .unwrap_or_default(),
                 opacity: (num("opacity", 100.0) / 100.0).clamp(0.0, 1.0) as f32,
+                marks: crate::rasterlook::Marks {
+                    cliffs: num("raster_cliffs", 0.0).clamp(0.0, 89.0) as f32,
+                    spot_heights: num("raster_spot_heights", 0.0).clamp(0.0, 1000.0) as usize,
+                    spot_depths: num("raster_spot_depths", 0.0).clamp(0.0, 2000.0) as f32,
+                },
             };
             Some(MapLayer { from, name, show, style, theme, labels, icon, chart, raster })
         })
@@ -820,6 +878,7 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         ("label_priority", &l.priority_by, &d.priority_by),
                         ("label_bold_where", &l.bold_where, &d.bold_where),
                         ("label_upper_where", &l.upper_where, &d.upper_where),
+                        ("label_abbreviations", &l.abbreviations, &d.abbreviations),
                     ] {
                         if v != dv {
                             put(k, serde_json::json!(v));
@@ -837,6 +896,8 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         ("label_uphill", l.uphill, d.uphill),
                         ("label_coast", l.coast, d.coast),
                         ("label_detail", l.detail, d.detail),
+                        ("label_make_way", l.make_way, d.make_way),
+                        ("label_border", l.border, d.border),
                     ] {
                         if v != dv {
                             put(k, serde_json::json!(v));
@@ -892,6 +953,15 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         o[k] = serde_json::json!(v);
                     }
                 }
+                for (k, v) in [
+                    ("raster_cliffs", ra.marks.cliffs as f64),
+                    ("raster_spot_heights", ra.marks.spot_heights as f64),
+                    ("raster_spot_depths", ra.marks.spot_depths as f64),
+                ] {
+                    if v > 0.0 {
+                        o[k] = serde_json::json!(v);
+                    }
+                }
                 if !ra.colors.is_empty() {
                     o["raster_colors"] =
                         serde_json::json!(ra.colors.iter().map(|(v, c, l)| if l.is_empty() { vec![v, c] } else { vec![v, c, l] }).collect::<Vec<_>>());
@@ -944,9 +1014,137 @@ pub(super) fn run_map(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs>
             }
         }
         let q = P::new(&merged, MAP_PARAMS);
-        return draw_map_node(&q, inp, ctx);
+        return globe_or_flat(&q, inp, ctx);
     }
-    draw_map_node(p, inp, ctx)
+    globe_or_flat(p, inp, ctx)
+}
+
+/// A globe has no scale bar, north arrow, grid, background map, overview or globe in the
+/// corner, as the scale and north change across it: those are set aside, and the log says
+/// so of those that were asked for. The layers come to it in longitudes and latitudes.
+fn globe_or_flat(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    if p.get("projection").as_deref() != Some("globe") {
+        return draw_map_node(p, inp, ctx);
+    }
+    if p.get("size_as").as_deref() == Some("scale") {
+        return err("A globe has no one scale: choose a size in pixels or for print.");
+    }
+    let mut merged = p.values.clone();
+    let mut set_aside = Vec::new();
+    for (key, off, what) in [
+        ("scale_bar", "none", "scale bar"),
+        ("north_arrow", "none", "north arrow"),
+        ("grid", "none", "grid"),
+        ("globe", "none", "globe in the corner"),
+        ("overview", "none", "overview map"),
+        ("inset", "", "inset"),
+    ] {
+        if p.get(key).is_some_and(|v| v != off) {
+            set_aside.push(what);
+        }
+        merged.insert(key.into(), serde_json::json!(off));
+    }
+    if matches!(p.get("background").as_deref(), Some("map" | "picture")) {
+        set_aside.push("background map");
+        merged.insert("background".into(), serde_json::json!("#ffffff"));
+    }
+    if p.get("crs").is_some() {
+        set_aside.push("coordinate system of its own");
+    }
+    merged.insert("crs".into(), serde_json::json!("EPSG:4326"));
+    if !set_aside.is_empty() {
+        ctx.notes.info(format!("a globe has no {}, so {} left out", set_aside.join(", "), if set_aside.len() == 1 { "it is" } else { "they are" }));
+    }
+    draw_map_node(&P::new(&merged, MAP_PARAMS), inp, ctx)
+}
+
+/// The layers as they are seen on a globe, and the globe itself: the layers come in
+/// longitudes and latitudes, and go out in metres from the middle of the globe.
+fn onto_globe(p: &P, tables: &mut [(std::borrow::Cow<Table>, crate::mapdraw::LayerStyle)], names: &[String], ctx: &mut NodeCtx) -> Result<crate::mapdraw::Sphere> {
+    let degrees = |key: &str, label: &str| -> Result<Option<f64>> {
+        match p.get(key) {
+            None => Ok(None),
+            Some(t) => match parse_number(&t) {
+                Some(v) => Ok(Some(v)),
+                None => err(format!("{}: a number of degrees, such as 58, not \"{}\".", label, t)),
+            },
+        }
+    };
+    let lat = degrees("globe_lat", "Seen from above latitude")?;
+    let lon = degrees("globe_lon", "Seen from above longitude")?;
+    if lat.is_some_and(|v| !(-90.0..=90.0).contains(&v)) {
+        return err("The latitude is from -90 to 90 degrees.");
+    }
+    // Where not given, the middle of what the layers show.
+    let (lat, lon) = match (lat, lon) {
+        (Some(a), Some(o)) => (a, o),
+        (a, o) => {
+            let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
+            let e = crate::mapdraw::extent_of(&layers).unwrap_or([-180.0, -90.0, 180.0, 90.0]);
+            let (a, o) = (a.unwrap_or((e[1] + e[3]) / 2.0), o.unwrap_or((e[0] + e[2]) / 2.0));
+            ctx.notes.info(format!("the globe is seen from above {:.1}° {}, {:.1}° {}, the middle of the layers", a.abs(), if a < 0.0 { "S" } else { "N" }, o.abs(), if o < 0.0 { "W" } else { "E" }));
+            (a, o)
+        }
+    };
+    let view = crate::globe::View::new(lat, lon);
+    let gate = ctx.gate;
+    for ((t, _), name) in tables.iter_mut().zip(names) {
+        let mut owned = t.as_ref().clone();
+        if owned.grid.is_some() || owned.image.is_some() {
+            ctx.notes.warn(format!("{}: rasters are not drawn on a globe yet, so it is left out.", name));
+            owned.grid = None;
+            owned.image = None;
+            owned.features.clear();
+        }
+        let kept = std::sync::atomic::AtomicUsize::new(0);
+        let projected: Vec<Option<geo::Geometry<f64>>> = {
+            use rayon::prelude::*;
+            owned
+                .features
+                .par_iter()
+                .map(|f| {
+                    let g = f.geom.as_ref().and_then(|g| view.project(g));
+                    if g.is_some() {
+                        kept.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    g
+                })
+                .collect()
+        };
+        if !gate.going() {
+            return Err(GbError(crate::model::STOPPED.into()));
+        }
+        let all = owned.features.iter().filter(|f| f.geom.is_some()).count();
+        for (f, g) in owned.features.iter_mut().zip(projected) {
+            f.geom = g;
+        }
+        let kept = kept.into_inner();
+        if kept < all {
+            ctx.notes.info(format!("{}: {} of {} on the far side of the globe", name, fmt_count((all - kept) as u64), fmt_count(all as u64)));
+        }
+        owned.crs = None;
+        *t = std::borrow::Cow::Owned(owned);
+    }
+    let colour = |key: &str, label: &str, or: [u8; 4]| -> Result<[u8; 4]> {
+        match p.get(key) {
+            None => Ok(or),
+            Some(c) => Ok(crate::mapdraw::parse_color(&c).map_err(|e| GbError(format!("{}: {}", label, e)))?.unwrap_or(or)),
+        }
+    };
+    let every = degrees("globe_grid", "Lines of longitude and latitude every")?.unwrap_or(15.0);
+    let lines = if every > 0.0 {
+        view.graticule(every).into_iter().map(|l| l.0.into_iter().map(|c| (c.x, c.y)).collect()).collect()
+    } else {
+        Vec::new()
+    };
+    Ok(crate::mapdraw::Sphere {
+        radius: crate::globe::RADIUS,
+        sea: colour("globe_sea", "Sea", [0xc6, 0xd9, 0xe8, 255])?,
+        lines,
+        line: [255, 255, 255, 190],
+        edge: [0x4d, 0x6b, 0x7a, 255],
+        shaded: p.flag("globe_shade"),
+    })
 }
 
 /// The settings of a map that make its look, to keep as a template for other maps: all but
@@ -1072,6 +1270,20 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         }
         rows_drawn.push((part, row));
     }
+    let sphere = if p.get("projection").as_deref() == Some("globe") {
+        let names: Vec<String> = rows_drawn.iter().map(|(part, _)| part.label.clone()).collect();
+        Some(onto_globe(p, &mut tables, &names, ctx)?)
+    } else {
+        None
+    };
+    // A globe is drawn whole, with room around it.
+    let fixed_globe = sphere.as_ref().map(|sp| {
+        let r = sp.radius * (1.0 + margin.max(0.06));
+        // Room above it for the title, which is written on the map.
+        let titled = !p.exact("title").trim().is_empty() || !p.exact("subtitle").trim().is_empty();
+        let top = if titled { r + sp.radius * 0.2 } else { r };
+        [-r, -r, r, top]
+    });
     // Drawn by hand: long straight lines get points along them, so that they waver too.
     if p.get("map_style").as_deref() == Some("hand") {
         use geo::{BoundingRect, Densify, Euclidean};
@@ -1143,7 +1355,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             ctx.notes.info(format!("at 1:{} on {} × {} mm", crate::chart::number(n, 0, true).replace('\u{a0}', " "), w_mm, h_mm));
             Some([cx - hw, cy - hh, cx + hw, cy + hh])
         }
-        None => None,
+        None => fixed_globe,
     };
     // What each layer shows of its values, and the legend from the top layer down.
     let mut themes = Vec::new();
@@ -1427,7 +1639,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         north: p.get("north_arrow").unwrap_or_default(),
         grid: p.get("grid").unwrap_or_default(),
         grid_every: number_param(p, "grid_every", "Grid every")?,
-        geographic: ctx.geographic(Some(crs)).unwrap_or(false),
+        geographic: sphere.is_none() && ctx.geographic(Some(crs)).unwrap_or(false),
         graticule: if p.get("grid").as_deref() == Some("degrees") {
             let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
             let frame = crate::mapdraw::frame_in(&layers, width, margin, fixed)?;
@@ -1464,7 +1676,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             }),
             None => None,
         },
-        simplify: p.get("simplify").as_deref() == Some("yes"),
+        simplify: matches!(p.get("simplify").as_deref(), Some("yes" | "shapes")),
         dpi: dpi.unwrap_or(0.0) as f32,
         focus: match p.get("focus").filter(|e| !e.trim().is_empty()) {
             Some(e) => {
@@ -1478,6 +1690,13 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         },
         focus_fade: (number_param(p, "focus_fade", "The rest paler by %")?.unwrap_or(60.0).clamp(0.0, 100.0) / 100.0) as f32,
         focus_effect: p.get("focus_effect").filter(|e| e != "none").unwrap_or_default(),
+        focus_colour: match p.get("focus_colour").filter(|c| !c.trim().is_empty()) {
+            Some(c) => match crate::mapdraw::parse_color(c.trim()) {
+                Ok(c) => c,
+                Err(e) => return err(format!("The rest veiled in: {}", e)),
+            },
+            None => None,
+        },
         focus_only: p.get("focus_rest").as_deref() == Some("hide"),
         frame: p.get("map_frame").as_deref() == Some("frame"),
         map_font: p.get("map_font").filter(|f| !f.trim().is_empty()).map(|f| ctx.resolve(&f).to_string_lossy().into_owned()).unwrap_or_default(),
@@ -1494,7 +1713,11 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         cell_names: Vec::new(),
         check_contrast: p.flag("check_contrast"),
         faint: Default::default(),
+        dropped: Default::default(),
+        simplify_px: if p.get("simplify").as_deref() == Some("shapes") { 0.5 } else { 0.0 },
+        simplified: Default::default(),
         coords_outside: false,
+        sphere,
     };
     let names: Vec<String> =
         rows_drawn.iter().map(|(part, row)| if row.name.trim().is_empty() { part.label.clone() } else { row.name.trim().to_string() }).collect();
@@ -1668,7 +1891,8 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if (multiples.is_some() || atlas.is_some()) && matches!(chosen.as_str(), "map" | "picture") {
         ctx.notes.warn("The background map is drawn on a single map only, so these maps are drawn without it.");
     }
-    let mut georeferenced = true;
+    // A globe is in metres from its middle, not in a coordinate system of its own.
+    let mut georeferenced = req.furniture.sphere.is_none();
     let image = if let Some(attr) = &multiples {
         let (li, k) = layer_with(attr)?;
         let t = req.layers[li].0;
@@ -1775,6 +1999,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             names.join(", ")
         ));
     }
+    report_checks(p, &req, &rows_drawn, ctx);
     let layers = req.layers.len();
     if placed > 0 {
         ctx.notes.info(format!("{} labels to place", fmt_count(placed as u64)));
@@ -1801,6 +2026,77 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         out_all.push(("Register".into(), register(&req)?));
     }
     Ok(out_all)
+}
+
+/// What the map says of itself once drawn: how much its lines were simplified, the names
+/// left out for want of room, and, when it is to be checked before print, what may not
+/// come out well on paper. Sizes are as they are given, which is their size on paper for
+/// print, and at 96 to the inch for a map in pixels.
+fn report_checks(p: &P, req: &crate::mapdraw::Request, rows: &[(&Part, &MapLayer)], ctx: &mut NodeCtx) {
+    let simplified = req.furniture.simplified.lock().map(|c| *c).unwrap_or_default();
+    if simplified.0 > 0 {
+        ctx.notes.info(format!("lines and outlines simplified to the scale: {} points became {}", fmt_count(simplified.0), fmt_count(simplified.1)));
+    }
+    let check = p.flag("print_check");
+    let listed = |names: &[String]| {
+        let mut out: Vec<String> = names.iter().take(6).map(|n| format!("“{}”", n)).collect();
+        if names.len() > 6 {
+            out.push(format!("and {} more", fmt_count((names.len() - 6) as u64)));
+        }
+        out.join(", ")
+    };
+    let mut dropped = req.furniture.dropped.lock().map(|d| d.clone()).unwrap_or_default();
+    dropped.dedup();
+    if !dropped.is_empty() && (check || rows.iter().any(|(_, r)| r.labels.make_way)) {
+        let say = format!(
+            "{} {} had no room and {} left out: {}. Labels that make way, a smaller size, or fewer labels give them room.",
+            fmt_count(dropped.len() as u64),
+            if dropped.len() == 1 { "name" } else { "names" },
+            if dropped.len() == 1 { "was" } else { "were" },
+            listed(&dropped)
+        );
+        if check {
+            ctx.notes.warn(say);
+        } else {
+            ctx.notes.info(say);
+        }
+    }
+    if !check {
+        return;
+    }
+    let name_of = |part: &Part, row: &MapLayer| if row.name.trim().is_empty() { part.label.clone() } else { row.name.trim().to_string() };
+    // Labels under 6 pt: 8 pixels at 96 to the inch.
+    let small: Vec<String> = rows
+        .iter()
+        .filter(|(_, r)| !r.labels.text.is_empty() && r.labels.size < 8.0)
+        .map(|(part, r)| format!("{} ({:.1} pt)", name_of(part, r), r.labels.size * 0.75))
+        .collect();
+    if !small.is_empty() {
+        ctx.notes.warn(format!("Before print: labels smaller than 6 pt, which are hard to read on paper: {}.", small.join(", ")));
+    }
+    // Lines under 0.1 mm: 0.38 pixels at 96 to the inch.
+    let thin: Vec<String> = rows
+        .iter()
+        .filter(|(_, r)| r.style.stroke.is_some() && r.style.width > 0.0 && r.style.width < 0.378)
+        .map(|(part, r)| format!("{} ({:.2} mm)", name_of(part, r), r.style.width * 25.4 / 96.0))
+        .collect();
+    if !thin.is_empty() {
+        ctx.notes.warn(format!("Before print: lines thinner than 0.1 mm, which may not come out on paper: {}.", thin.join(", ")));
+    }
+    // Classes whose colours are too alike: less than 10 apart as CIE 1976 measures it.
+    let mut alike = Vec::new();
+    for (theme, (part, row)) in req.themes.iter().zip(rows) {
+        let fills: Vec<[u8; 4]> = theme.classes.iter().filter_map(|(_, look)| look.fill).collect();
+        if fills.windows(2).any(|w| crate::mapdraw::colour_distance(w[0], w[1]) < 10.0) {
+            alike.push(name_of(part, row));
+        }
+    }
+    if !alike.is_empty() {
+        ctx.notes.warn(format!(
+            "Before print: classes too alike in colour to tell apart on paper: {}. Fewer classes, or a ramp with more between its ends, set them apart.",
+            alike.join(", ")
+        ));
+    }
 }
 
 /// The labels of a layer: the text, size and priority of each feature that has a text.

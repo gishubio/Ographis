@@ -1,0 +1,44 @@
+{
+  "format": "ographis/1",
+  "name": "The world as a globe",
+  "nodes": [
+    {"id": "land", "type": "Reader", "x": 20, "y": 20,
+     "comment": "The land of the world, coarse, from Natural Earth",
+     "params": {"path": "world_land.geojson"}},
+    {"id": "routes", "type": "Reader", "x": 20, "y": 160,
+     "comment": "The shortest ways from Gothenburg, along great circles",
+     "params": {"path": "world_routes.geojson"}},
+    {"id": "cities", "type": "Reader", "x": 20, "y": 300,
+     "comment": "A few cities, in longitude and latitude",
+     "params": {"path": "world_cities.csv", "x": "lon", "y": "lat", "crs": "EPSG:4326"}},
+    {"id": "globe", "type": "MapRenderer", "x": 340, "y": 140,
+     "comment": "The half of the earth that faces Europe; the far side is cut away along the horizon",
+     "params": {
+       "width": "1200",
+       "background": "#f4f1ea",
+       "projection": "globe",
+       "globe_lat": "52",
+       "globe_lon": "14",
+       "globe_grid": "15",
+       "title": "The world as seen from above Europe",
+       "subtitle": "The shortest ways from Gothenburg are great circles",
+       "source": "Land: Natural Earth",
+       "legend": "bottom-right",
+       "layers": [
+         {"from": "cities:Output", "name": "Cities", "fill": "#b0302a", "stroke": "#ffffff", "width": 1.2, "size": 7,
+          "label": "name", "label_size": 15, "label_colour": "#3a2a28", "label_halo": "#ffffff"},
+         {"from": "routes:Output", "name": "Great circles", "stroke": "#b0302a", "width": 2, "dash": "dash"},
+         {"from": "land:Output", "name": "Land", "fill": "#b5c99a", "stroke": "#5f7a4a", "width": 0.6}
+       ]
+     }},
+    {"id": "png", "type": "Writer", "x": 640, "y": 140,
+     "comment": "The globe as a picture",
+     "params": {"path": "out/globe.png"}}
+  ],
+  "edges": [
+    {"from": ["land", "Output"], "to": ["globe", "Layers"]},
+    {"from": ["routes", "Output"], "to": ["globe", "Layers"]},
+    {"from": ["cities", "Output"], "to": ["globe", "Layers"]},
+    {"from": ["globe", "Map"], "to": ["png", "Input"]}
+  ]
+}

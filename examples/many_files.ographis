@@ -1,0 +1,35 @@
+{
+  "format": "ographis/1",
+  "name": "Many files read as one, by a pattern",
+  "nodes": [
+    {"id": "counts", "type": "Reader", "x": 20, "y": 120,
+     "comment": "Every month's file of counts/2026-*.csv: * stands for any run of characters, ? for one. The draft for July does not match and is left out",
+     "params": {"path": "counts/2026-*.csv", "x": "x", "y": "y", "crs": "EPSG:3006",
+                "filename_attr": "month", "filename_part": "stem"}},
+    {"id": "by_month", "type": "ChartDrawer", "x": 340, "y": 0,
+     "comment": "The months side by side, each the sum of its counters",
+     "params": {"kind": "bars", "category": "month", "value": "cyclists", "combine": "sum", "sort": "name",
+                "title": "Cyclists by month",
+                "subtitle": "All four counters together, January to June 2026",
+                "note": "Source: made-up counts in examples/counts"}},
+    {"id": "chart_png", "type": "Writer", "x": 640, "y": 0,
+     "comment": "The chart as a picture",
+     "params": {"path": "out/cyclists_by_month.png"}},
+    {"id": "by_counter", "type": "StatisticsCalculator", "x": 340, "y": 200,
+     "comment": "For each counter: the months, and the cyclists in all, on average and at most",
+     "params": {"attributes": ["cyclists"], "group_by": ["name"]}},
+    {"id": "summary_csv", "type": "Writer", "x": 640, "y": 200,
+     "comment": "One row for each counter",
+     "params": {"path": "out/cyclists_by_counter.csv"}},
+    {"id": "all_gpkg", "type": "Writer", "x": 340, "y": 360,
+     "comment": "Every count, with the month it came from",
+     "params": {"path": "out/cycle_counts.gpkg", "layer": "counts"}}
+  ],
+  "edges": [
+    {"from": ["counts", "Output"], "to": ["by_month", "Input"]},
+    {"from": ["by_month", "Chart"], "to": ["chart_png", "Input"]},
+    {"from": ["counts", "Output"], "to": ["by_counter", "Input"]},
+    {"from": ["by_counter", "Summary"], "to": ["summary_csv", "Input"]},
+    {"from": ["counts", "Output"], "to": ["all_gpkg", "Input"]}
+  ]
+}

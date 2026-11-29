@@ -37,20 +37,31 @@ fn min_max_filter(values: &[f32], w: usize, h: usize, r: usize, max: bool) -> Ve
             out.push(q.front().map_or(f32::NAN, |&f| get(f)));
         }
     };
-    let mut rows = vec![0f32; w * h];
-    let mut buf = Vec::with_capacity(w.max(h));
-    for y in 0..h {
-        line(&|x| values[y * w + x], w, &mut buf);
-        rows[y * w..(y + 1) * w].copy_from_slice(&buf);
-    }
-    let mut out = vec![0f32; w * h];
-    for x in 0..w {
-        line(&|y| rows[y * w + x], h, &mut buf);
-        for (y, v) in buf.iter().enumerate() {
-            out[y * w + x] = *v;
-        }
-    }
-    out
+    use rayon::prelude::*;
+    // The rows on every core, then the columns, as the rows of the grid turned.
+    let along_rows = |src: &[f32], w: usize, h: usize| -> Vec<f32> {
+        let mut out = vec![0f32; w * h];
+        out.par_chunks_mut(w).enumerate().for_each_init(
+            || Vec::with_capacity(w),
+            |buf, (y, row)| {
+                line(&|x| src[y * w + x], w, buf);
+                row.copy_from_slice(buf);
+            },
+        );
+        out
+    };
+    let turn = |src: &[f32], w: usize, h: usize| -> Vec<f32> {
+        let mut out = vec![0f32; w * h];
+        out.par_chunks_mut(h).enumerate().for_each(|(x, col)| {
+            for (y, v) in col.iter_mut().enumerate() {
+                *v = src[y * w + x];
+            }
+        });
+        out
+    };
+    let rows = along_rows(values, w, h);
+    let cols = along_rows(&turn(&rows, w, h), h, w);
+    turn(&cols, h, w)
 }
 
 /// The ground under a point cloud by a simple morphological filter (after Pingel and others,
@@ -137,7 +148,10 @@ fn run_ground(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     }
     let ground = ground_surface(&pts, cell, slope, window, t.crs)?;
     drop(pts);
+    use rayon::prelude::*;
     let classes: Vec<Value> = (0..c.len())
+        .into_par_iter()
+        .with_min_len(16_384)
         .map(|i| {
             let is_ground = !c.z[i].is_nan() && ground.bilinear(c.x[i], c.y[i]).is_some_and(|g| (c.z[i] - g as f64).abs() <= threshold);
             Value::Int(if is_ground { 2 } else { 1 })
@@ -300,9 +314,10 @@ pub(super) fn points_on_buildings(p: &P, buildings: &Table, cloud: &Table, groun
     let class_of = |i: usize| classified.then_some(c.class[i] as i64);
     // The footprints, made smaller by the edge left out.
     use geo::Buffer;
+    use rayon::prelude::*;
     let shrunk: Vec<Option<Geometry<f64>>> = buildings
         .features
-        .iter()
+        .par_iter()
         .map(|f| {
             let g = f.geom.as_ref()?;
             let polys = geom::polygons_of(g);
@@ -317,28 +332,50 @@ pub(super) fn points_on_buildings(p: &P, buildings: &Table, cloud: &Table, groun
     let index = AreaIndex::new(shrunk.iter().map(|g| g.as_ref()));
     let mut roofs: Vec<Vec<(f64, f64, f64)>> = vec![Vec::new(); buildings.len()];
     let mut ground_pts: Vec<rstar::primitives::GeomWithData<[f64; 2], f64>> = Vec::new();
-    for i in 0..c.len() {
+    // Which footprint each point is on, looked up on every core in runs of points; then the
+    // points go to their buildings in their order.
+    enum On {
+        Ground,
+        Roofs(Vec<usize>),
+    }
+    let runs: Vec<Vec<(usize, On)>> = (0..c.len())
+        .into_par_iter()
+        .chunks(65_536)
+        .map(|run| {
+            run.into_iter()
+                .filter_map(|i| {
+                    if c.z[i].is_nan() {
+                        return None;
+                    }
+                    let k = class_of(i);
+                    if k.is_some_and(|k| ground_classes.contains(&k)) {
+                        return Some((i, On::Ground));
+                    }
+                    if !roof_classes.is_empty() && !k.is_some_and(|k| roof_classes.contains(&k)) {
+                        return None;
+                    }
+                    let on = index.containing(geo::Coord { x: c.x[i], y: c.y[i] });
+                    (!on.is_empty()).then_some((i, On::Roofs(on)))
+                })
+                .collect()
+        })
+        .collect();
+    for (i, on) in runs.into_iter().flatten() {
         let (x, y, z) = (c.x[i], c.y[i], c.z[i]);
-        if z.is_nan() {
-            continue;
-        }
-        let c = class_of(i);
-        if c.is_some_and(|c| ground_classes.contains(&c)) {
-            ground_pts.push(rstar::primitives::GeomWithData::new([x, y], z));
-            continue;
-        }
-        if !roof_classes.is_empty() && !c.is_some_and(|c| roof_classes.contains(&c)) {
-            continue;
-        }
-        for b in index.containing(geo::Coord { x, y }) {
-            roofs[b].push((x, y, z));
+        match on {
+            On::Ground => ground_pts.push(rstar::primitives::GeomWithData::new([x, y], z)),
+            On::Roofs(bs) => {
+                for b in bs {
+                    roofs[b].push((x, y, z));
+                }
+            }
         }
     }
     let ground_tree = rstar::RTree::bulk_load(ground_pts);
     use geo::BoundingRect;
     let ground = buildings
         .features
-        .iter()
+        .par_iter()
         .map(|f| {
             let g = f.geom.as_ref()?;
             match ground_grid {
@@ -371,15 +408,51 @@ fn run_buildings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let slots: Vec<usize> = names.iter().zip(types).map(|(n, t)| column(&mut out, &format!("{}{}", prefix, n), t)).collect();
     let round = |v: f64, d: i32| (v * 10f64.powi(d)).round() / 10f64.powi(d);
     let (mut measured, mut without) = (0usize, 0usize);
-    for (k, f) in out.features.iter_mut().enumerate() {
-        let Some(g) = &buildings.features[k].geom else { continue };
-        let mut pts = std::mem::take(&mut roofs[k]);
-        if pts.len() < 3 {
-            without += 1;
-            f.attrs[slots[4]] = Value::Int(pts.len() as i64);
-            continue;
+    // Each building measured on a core of its own: its values, or how few points it has.
+    use rayon::prelude::*;
+    let measures: Vec<Option<std::result::Result<[Value; 8], usize>>> = roofs
+        .par_iter_mut()
+        .enumerate()
+        .map(|(k, roof_pts)| {
+            let g = buildings.features[k].geom.as_ref()?;
+            let pts = std::mem::take(roof_pts);
+            Some(measure_building(g, pts, grounds[k], &round))
+        })
+        .collect();
+    for (f, m) in out.features.iter_mut().zip(measures) {
+        match m {
+            None => {}
+            Some(Err(n)) => {
+                without += 1;
+                f.attrs[slots[4]] = Value::Int(n as i64);
+            }
+            Some(Ok(values)) => {
+                for (slot, v) in slots.iter().zip(values) {
+                    f.attrs[*slot] = v;
+                }
+                measured += 1;
+            }
         }
-        let ground = grounds[k];
+    }
+    ctx.notes.info(format!("{} buildings measured", fmt_count(measured as u64)));
+    if without > 0 {
+        ctx.notes.warn(format!("{} buildings have fewer than three points on them, and were not measured.", fmt_count(without as u64)));
+    }
+    Ok(vec![("Buildings".into(), out)])
+}
+
+/// The measures of a building from the points on its footprint, in the order of the
+/// attributes of Building heights, or how few points it has when they are under three.
+fn measure_building(
+    g: &Geometry<f64>,
+    mut pts: Vec<(f64, f64, f64)>,
+    ground: Option<f64>,
+    round: &dyn Fn(f64, i32) -> f64,
+) -> std::result::Result<[Value; 8], usize> {
+    {
+        if pts.len() < 3 {
+            return Err(pts.len());
+        }
         pts.sort_by(|a, b| a.2.total_cmp(&b.2));
         let zs: Vec<f64> = pts.iter().map(|p| p.2).collect();
         let base = ground.unwrap_or(zs[0]);
@@ -387,21 +460,17 @@ fn run_buildings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let roof: Vec<(f64, f64, f64)> = pts.iter().copied().filter(|p| p.2 > base + 1.5).collect();
         let (shape, slope, ridge) = if roof.len() >= 6 { roof_shape(&roof, long_axis(g)) } else { ("unknown".into(), None, None) };
         let r_zs: Vec<f64> = if roof.is_empty() { zs.clone() } else { roof.iter().map(|p| p.2).collect() };
-        f.attrs[slots[0]] = ground.map_or(Value::Null, |v| Value::Real(round(v, 2)));
-        f.attrs[slots[1]] = Value::Real(round(percentile(&r_zs, 90.0) - base, 2));
-        f.attrs[slots[2]] = Value::Real(round(r_zs[r_zs.len() - 1] - base, 2));
-        f.attrs[slots[3]] = Value::Real(round(percentile(&r_zs, 10.0) - base, 2));
-        f.attrs[slots[4]] = Value::Int(pts.len() as i64);
-        f.attrs[slots[5]] = Value::Text(shape);
-        f.attrs[slots[6]] = slope.map_or(Value::Null, |s| Value::Real(round(s, 1)));
-        f.attrs[slots[7]] = ridge.map_or(Value::Null, |d| Value::Real(round(d, 0)));
-        measured += 1;
+        Ok([
+            ground.map_or(Value::Null, |v| Value::Real(round(v, 2))),
+            Value::Real(round(percentile(&r_zs, 90.0) - base, 2)),
+            Value::Real(round(r_zs[r_zs.len() - 1] - base, 2)),
+            Value::Real(round(percentile(&r_zs, 10.0) - base, 2)),
+            Value::Int(pts.len() as i64),
+            Value::Text(shape),
+            slope.map_or(Value::Null, |s| Value::Real(round(s, 1))),
+            ridge.map_or(Value::Null, |d| Value::Real(round(d, 0))),
+        ])
     }
-    ctx.notes.info(format!("{} buildings measured", fmt_count(measured as u64)));
-    if without > 0 {
-        ctx.notes.warn(format!("{} buildings have fewer than three points on them, and were not measured.", fmt_count(without as u64)));
-    }
-    Ok(vec![("Buildings".into(), out)])
 }
 
 /// The tools of this module, for the registry in mod.rs.

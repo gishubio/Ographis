@@ -21,6 +21,8 @@ umya-spreadsheet = "3.1"
 spreadsheet-ods = "1.0"
 icu_locale_core = "2"
 serde_json.workspace = true
+# Coordinates and geometries are worked on, on every core.
+rayon = "1.12"
 
 [dev-dependencies]
 serde_json.workspace = true

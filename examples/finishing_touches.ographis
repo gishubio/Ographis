@@ -1,0 +1,254 @@
+{
+  "format": "ographis/1",
+  "name": "Finishing touches for print",
+  "description": "Cliffs along the steepest slopes and the heights of the tops; depths written over the water as on a sea chart; the names of districts along every border they share; long names that make way rather than being left out; and the shapes simplified to the scale and the map checked before print. All on made-up data.",
+  "nodes": [
+    {
+      "id": "dem",
+      "type": "Reader",
+      "x": 40,
+      "y": 40,
+      "comment": "The made-up terrain",
+      "params": {
+        "path": "terrain.tif",
+        "raster_as": "grid"
+      }
+    },
+    {
+      "id": "terrain_map",
+      "type": "MapRenderer",
+      "x": 320,
+      "y": 40,
+      "comment": "Swiss relief with its cliffs and the heights of its tops, checked before print",
+      "params": {
+        "width": "1600",
+        "title": "Cliffs and tops",
+        "subtitle": "Slopes steeper than 20° as cliffs, and the heights of the twelve most marked tops",
+        "title_place": "top-left",
+        "scale_bar": "bottom-right",
+        "print_check": "true",
+        "layers": [
+          {
+            "from": "dem:Output",
+            "name": "Heights",
+            "raster": "swiss",
+            "raster_cliffs": 20,
+            "raster_spot_heights": 12
+          }
+        ]
+      }
+    },
+    {
+      "id": "terrain_png",
+      "type": "Writer",
+      "x": 600,
+      "y": 40,
+      "params": {
+        "path": "out/finishing/cliffs_and_tops.png"
+      }
+    },
+    {
+      "id": "sea",
+      "type": "Reader",
+      "x": 40,
+      "y": 200,
+      "comment": "The made-up sea floor",
+      "params": {
+        "path": "made_up_sea_floor.tif",
+        "raster_as": "grid"
+      }
+    },
+    {
+      "id": "sea_map",
+      "type": "MapRenderer",
+      "x": 320,
+      "y": 200,
+      "comment": "Depths written over the water, as on a sea chart",
+      "params": {
+        "width": "1600",
+        "title": "Depths as on a sea chart",
+        "subtitle": "The shallowest depth in each square of about 70 pixels, rounded down",
+        "title_place": "top-left",
+        "scale_bar": "bottom-right",
+        "layers": [
+          {
+            "from": "sea:Output",
+            "name": "Sea floor",
+            "raster": "depths",
+            "raster_spot_depths": 70
+          }
+        ]
+      }
+    },
+    {
+      "id": "sea_png",
+      "type": "Writer",
+      "x": 600,
+      "y": 200,
+      "params": {
+        "path": "out/finishing/sea_chart_depths.png"
+      }
+    },
+    {
+      "id": "districts",
+      "type": "Reader",
+      "x": 40,
+      "y": 360,
+      "comment": "The made-up districts",
+      "params": {
+        "path": "made_up_districts.geojson"
+      }
+    },
+    {
+      "id": "border_map",
+      "type": "MapRenderer",
+      "x": 320,
+      "y": 360,
+      "comment": "The names of the districts in their middles and along each border they share",
+      "params": {
+        "width": "1400",
+        "title": "Names along the borders",
+        "subtitle": "Each border has the names of both its sides, as on a printed map of parishes",
+        "title_place": "top-left",
+        "simplify": "shapes",
+        "layers": [
+          {
+            "from": "districts:Output",
+            "name": "Districts",
+            "fill": "#f1efe8",
+            "stroke": "#8a8a8a",
+            "width": 1,
+            "label": "name",
+            "label_size": 13,
+            "label_border": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "border_png",
+      "type": "Writer",
+      "x": 600,
+      "y": 360,
+      "params": {
+        "path": "out/finishing/names_along_borders.png"
+      }
+    },
+    {
+      "id": "long_names",
+      "type": "MapRenderer",
+      "x": 320,
+      "y": 520,
+      "comment": "Long names that make way: on two lines, smaller or shortened before they are left out. The log names those left out",
+      "params": {
+        "width": "900",
+        "title": "Names that make way",
+        "title_place": "top-left",
+        "layers": [
+          {
+            "from": "districts:Output",
+            "name": "Districts",
+            "fill": "#f1efe8",
+            "stroke": "#8a8a8a",
+            "width": 1,
+            "label": "'North ' || name || ' Upper Valley'",
+            "label_size": 32,
+            "label_make_way": true,
+            "label_abbreviations": "North=N., Upper=Up."
+          }
+        ]
+      }
+    },
+    {
+      "id": "long_png",
+      "type": "Writer",
+      "x": 600,
+      "y": 520,
+      "params": {
+        "path": "out/finishing/names_that_make_way.png"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "terrain_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "terrain_map",
+        "Map"
+      ],
+      "to": [
+        "terrain_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sea",
+        "Output"
+      ],
+      "to": [
+        "sea_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sea_map",
+        "Map"
+      ],
+      "to": [
+        "sea_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "border_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "border_map",
+        "Map"
+      ],
+      "to": [
+        "border_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "long_names",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "long_names",
+        "Map"
+      ],
+      "to": [
+        "long_png",
+        "Input"
+      ]
+    }
+  ]
+}

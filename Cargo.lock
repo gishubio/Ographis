@@ -3781,7 +3781,7 @@ dependencies = [
 
 [[package]]
 name = "og-cli"
-version = "0.96.8"
+version = "0.96.9"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -3794,7 +3794,7 @@ dependencies = [
 
 [[package]]
 name = "og-engine"
-version = "0.96.8"
+version = "0.96.9"
 dependencies = [
  "ab_glyph",
  "acadrust",
@@ -3832,7 +3832,7 @@ dependencies = [
 
 [[package]]
 name = "og-gdal"
-version = "0.96.8"
+version = "0.96.9"
 dependencies = [
  "flate2",
  "gdal",
@@ -3841,6 +3841,7 @@ dependencies = [
  "icu_locale_core",
  "image",
  "og-engine",
+ "rayon",
  "serde_json",
  "spreadsheet-ods",
  "umya-spreadsheet",
@@ -3850,7 +3851,7 @@ dependencies = [
 
 [[package]]
 name = "og-gui"
-version = "0.96.8"
+version = "0.96.9"
 dependencies = [
  "arboard",
  "chrono",

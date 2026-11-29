@@ -366,23 +366,28 @@ fn run_thin(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             }
         }
     } else {
-        // The point nearest the middle of each cube.
-        let mut best: std::collections::HashMap<(i64, i64, i64, i64), (f64, usize)> = std::collections::HashMap::new();
-        for i in 0..c.len() {
-            let p3 = xyz(i);
-            let cell = |v: f64| (v / size).floor();
-            let (cx, cy, cz) = (cell(p3[0]), cell(p3[1]), cell(p3[2]));
-            let d = (p3[0] - (cx + 0.5) * size).powi(2) + (p3[1] - (cy + 0.5) * size).powi(2) + (p3[2] - (cz + 0.5) * size).powi(2);
-            let key = (class_of(i), cx as i64, cy as i64, cz as i64);
-            match best.get(&key) {
-                Some((bd, _)) if *bd <= d => {}
-                _ => {
-                    best.insert(key, (d, i));
-                }
+        // The point nearest the middle of each cube: every point with its cube and how far
+        // from the middle it is, on every core, sorted by cube, nearest first and, as near,
+        // the first; the first of each cube is kept.
+        use rayon::prelude::*;
+        // The cube, how far from its middle, and the point.
+        type InCube = ((i64, i64, i64, i64), f64, usize);
+        let mut cubes: Vec<InCube> = (0..c.len())
+            .into_par_iter()
+            .with_min_len(16_384)
+            .map(|i| {
+                let p3 = xyz(i);
+                let cell = |v: f64| (v / size).floor();
+                let (cx, cy, cz) = (cell(p3[0]), cell(p3[1]), cell(p3[2]));
+                let d = (p3[0] - (cx + 0.5) * size).powi(2) + (p3[1] - (cy + 0.5) * size).powi(2) + (p3[2] - (cz + 0.5) * size).powi(2);
+                ((class_of(i), cx as i64, cy as i64, cz as i64), d, i)
+            })
+            .collect();
+        cubes.par_sort_unstable_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)));
+        for (k, cube) in cubes.iter().enumerate() {
+            if k == 0 || cubes[k - 1].0 != cube.0 {
+                keep[cube.2] = true;
             }
-        }
-        for (_, i) in best.values() {
-            keep[*i] = true;
         }
     }
     let (kept, _) = pts.split(|i| keep[i]);

@@ -33,7 +33,7 @@ pub fn kind_of(kind: &ParamKind) -> Kind {
         ParamKind::Code(p) => k("code", "text over several lines, such as SQL, with {attribute} put in from the stream on the port", Some(p)),
         ParamKind::FileOpen | ParamKind::Source => k("path", "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model", None),
         ParamKind::FileSave => k("path", "a file to write; relative paths start at the folder of the model", None),
-        ParamKind::Layers => k("layers", "names of layers of the file in path, separated by commas; empty reads the first, * all", None),
+        ParamKind::Layers => k("layers", "names of layers of the file in path, separated by commas or as a list of strings; empty reads the first, * all", None),
         ParamKind::OptionalName(_) => k("optional_name", "the name of an attribute to add, or empty for none", None),
         ParamKind::AttributeTable(p) => k("list", "a list of {\"name\": attribute, \"action\": \"keep\" | \"rename\" | \"remove\", \"to\": new name}", Some(p)),
         ParamKind::NewAttributes(p) => k("list", "a list of {\"name\": attribute, \"value\": expression}", Some(p)),
@@ -151,8 +151,13 @@ pub fn model_schema() -> Value {
                     let hint = if p.hint.is_empty() { String::new() } else { format!(" {}", p.hint) };
                     s.insert("description".into(), json!(format!("{}.{}", k.shape, hint)));
                     if let ParamKind::Choice(list) = p.kind {
-                        // A $(variable) may stand for a choice.
-                        s.insert("anyOf".into(), json!([{"enum": list.iter().map(|c| c.0).collect::<Vec<_>>()}, {"type": "string", "pattern": "\\$\\("}]));
+                        // A $(variable) may stand for a choice, and some choices of colours take
+                        // any colour as its code too.
+                        let mut any = vec![json!({"enum": list.iter().map(|c| c.0).collect::<Vec<_>>()}), json!({"type": "string", "pattern": "\\$\\("})];
+                        if takes_colour_code(list) {
+                            any.push(json!({"type": "string", "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"}));
+                        }
+                        s.insert("anyOf".into(), json!(any));
                     }
                     if !p.default.is_empty() {
                         s.insert("default".into(), json!(p.default));
@@ -482,7 +487,8 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
                     return;
                 }
             };
-            if !v.contains("$(") && !list.iter().any(|c| c.0 == v) {
+            let code = takes_colour_code(list) && crate::mapdraw::parse_color(&v).is_ok_and(|c| c.is_some());
+            if !v.contains("$(") && !code && !list.iter().any(|c| c.0 == v) {
                 let values: Vec<&str> = list.iter().map(|c| c.0).collect();
                 out.push(bad(format!("is \"{}\", which is not one of its choices: {}.{}", v, values.join(", "), nearest(&v, values.iter().copied()))));
             }
@@ -568,7 +574,8 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
                 out.push(bad(format!("must be {}.", k.shape)));
             }
         }
-        ParamKind::Values(..) | ParamKind::Attributes(_) | ParamKind::Files => {
+        // Layers too, as the program saves several as a list.
+        ParamKind::Values(..) | ParamKind::Attributes(_) | ParamKind::Files | ParamKind::Layers => {
             let ok = match value {
                 Value::Array(a) => a.iter().all(|x| x.is_string()),
                 _ => scalar,
@@ -583,6 +590,12 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
             }
         }
     }
+}
+
+/// Whether a choice also takes any colour written as its code, such as #2a78d6: the colours
+/// and the background of a chart.
+fn takes_colour_code(list: &[(&str, &str)]) -> bool {
+    list == crate::nodes::CHART_COLOURS || list == crate::nodes::CHART_BACKGROUNDS
 }
 
 #[cfg(test)]
@@ -671,6 +684,14 @@ mod tests {
         has("The node \"json\" (JsonExploder) has no output port \"Output\"; it has Exploded and Other.");
         has("A connection comes from \"nobody\", which is not in the model.");
         assert!(!found.iter().any(|f| f.message.contains("$(min)")), "min is defined");
+        // The colours and the background of a chart take a code as well as a name.
+        let own = check(r##"{"nodes": [{"id": "c", "type": "ChartDrawer", "params": {"colour": "#6a3d9a", "accent": "grey", "background": "#e8eef2"}}]}"##);
+        assert!(own.iter().all(|f| !f.message.contains("choices")), "{:?}", own);
+        let wrong = check(r##"{"nodes": [{"id": "c", "type": "ChartDrawer", "params": {"colour": "purple"}}]}"##);
+        assert!(wrong.iter().any(|f| f.message.contains("choices")), "{:?}", wrong);
+        // The layers of a Reader as a list, as the program saves several.
+        let listed = check(r#"{"nodes": [{"id": "r", "type": "Reader", "params": {"path": "a.gpkg", "layer": ["kommun", "lan"]}}]}"#);
+        assert!(listed.iter().all(|f| !f.message.contains("\"layer\"")), "{:?}", listed);
         // A model that cannot be read says so, and nothing more.
         let twice = check(r#"{"nodes": [{"id": "a", "type": "Tester"}, {"id": "a", "type": "Sorter"}]}"#);
         assert_eq!(twice.len(), 1);

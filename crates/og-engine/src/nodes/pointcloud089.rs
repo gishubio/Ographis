@@ -8,40 +8,55 @@ use crate::model::{err, fmt_count, fmt_real, Grid};
 use geo::Geometry;
 
 /// Empty cells filled from their neighbours with values, a ring at a time, at most `rings`
-/// times: holes under buildings and in water, where no ground point is.
+/// times: holes under buildings and in water, where no ground point is. Only the empty cells
+/// are looked at, on every core, so that a few holes in a large grid are quick to fill.
 pub fn fill_holes(g: &mut Grid, rings: usize) {
+    use rayon::prelude::*;
     let (w, h) = (g.width, g.height);
+    let mut empty: Vec<usize> = (0..w * h).filter(|i| g.values[*i].is_nan()).collect();
     for _ in 0..rings {
-        let before = g.values.clone();
-        let mut changed = false;
-        for r in 0..h {
-            for c in 0..w {
-                if !before[r * w + c].is_nan() {
-                    continue;
-                }
+        if empty.is_empty() {
+            break;
+        }
+        // The mean of the neighbours with values, from the grid as it was before this ring.
+        let values = &g.values;
+        let filled: Vec<Option<f32>> = empty
+            .par_iter()
+            .with_min_len(1024)
+            .map(|&i| {
+                let (r, c) = ((i / w) as isize, (i % w) as isize);
                 let (mut sum, mut n) = (0f64, 0u32);
                 for dr in -1isize..=1 {
                     for dc in -1isize..=1 {
-                        let (cc, rr) = (c as isize + dc, r as isize + dr);
+                        let (cc, rr) = (c + dc, r + dr);
                         if cc < 0 || rr < 0 || cc as usize >= w || rr as usize >= h {
                             continue;
                         }
-                        let v = before[rr as usize * w + cc as usize];
+                        let v = values[rr as usize * w + cc as usize];
                         if !v.is_nan() {
                             sum += v as f64;
                             n += 1;
                         }
                     }
                 }
-                if n > 0 {
-                    g.values[r * w + c] = (sum / n as f64) as f32;
+                (n > 0).then(|| (sum / n as f64) as f32)
+            })
+            .collect();
+        let mut still = Vec::with_capacity(empty.len());
+        let mut changed = false;
+        for (i, v) in empty.iter().zip(filled) {
+            match v {
+                Some(v) => {
+                    g.values[*i] = v;
                     changed = true;
                 }
+                None => still.push(*i),
             }
         }
         if !changed {
             break;
         }
+        empty = still;
     }
 }
 
@@ -294,23 +309,35 @@ fn run_hag(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let replace = p.get("replace").as_deref() == Some("heights");
     let c = &pts.cloud;
     let (mut done, mut outside, mut flat) = (0usize, 0usize, pts.left);
+    // Each point measured on a core of its own: None for a point without a height, NaN for
+    // one outside the ground.
+    let above: Vec<Option<f64>> = {
+        use rayon::prelude::*;
+        (0..c.len())
+            .into_par_iter()
+            .with_min_len(16_384)
+            .map(|i| {
+                if c.z[i].is_nan() {
+                    return None;
+                }
+                Some(ground.bilinear(c.x[i], c.y[i]).map_or(f64::NAN, |gz| ((c.z[i] - gz as f64) * 1000.0).round() / 1000.0))
+            })
+            .collect()
+    };
     let mut values = vec![Value::Null; c.len()];
     let mut heights = if replace { c.z.clone() } else { Vec::new() };
-    for i in 0..c.len() {
-        if c.z[i].is_nan() {
-            flat += 1;
-            continue;
+    for (i, a) in above.into_iter().enumerate() {
+        match a {
+            None => flat += 1,
+            Some(a) if a.is_nan() => outside += 1,
+            Some(a) => {
+                values[i] = Value::Real(a);
+                if replace {
+                    heights[i] = a;
+                }
+                done += 1;
+            }
         }
-        let Some(gz) = ground.bilinear(c.x[i], c.y[i]) else {
-            outside += 1;
-            continue;
-        };
-        let above = ((c.z[i] - gz as f64) * 1000.0).round() / 1000.0;
-        values[i] = Value::Real(above);
-        if replace {
-            heights[i] = above;
-        }
-        done += 1;
     }
     let out = pts.with_values(&name, FieldType::Real, &values, replace.then_some(heights.as_slice()));
     ctx.notes.info(format!("{} points measured from the ground", fmt_count(done as u64)));
@@ -430,6 +457,12 @@ fn run_pc_filter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         }
         true
     };
+    // Which points are kept, on every core: the test of an area is the slow part.
+    let kept_flags: Vec<bool> = {
+        use rayon::prelude::*;
+        (0..c.len()).into_par_iter().with_min_len(16_384).map(keep).collect()
+    };
+    let keep = |i: usize| kept_flags[i];
     if p.get("class_ports").as_deref() == Some("yes") && !classes.is_empty() {
         // A port for each class, in the order they are given; what no class takes, on Other.
         let mut outs: Outputs = Vec::new();

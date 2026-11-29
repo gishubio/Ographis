@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.96.8. Written by og schema.",
+  "description": "A model of Ographis 0.96.9. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -430,7 +430,7 @@
                   },
                   "layer": {
                     "title": "Layers",
-                    "description": "names of layers of the file in path, separated by commas; empty reads the first, * all. Tables in a GeoPackage, sheets in Excel. Empty reads the first one, * reads all"
+                    "description": "names of layers of the file in path, separated by commas or as a list of strings; empty reads the first, * all. Tables in a GeoPackage, sheets in Excel. Empty reads the first one, * reads all"
                   },
                   "header": {
                     "title": "First row has names (Excel)",
@@ -2599,7 +2599,7 @@
                   },
                   "tables": {
                     "title": "Tables",
-                    "description": "names of layers of the file in path, separated by commas; empty reads the first, * all. As schema.table. Several tables become one stream, with the name of each in the attribute table"
+                    "description": "names of layers of the file in path, separated by commas or as a list of strings; empty reads the first, * all. As schema.table. Several tables become one stream, with the name of each in the attribute table"
                   },
                   "where": {
                     "title": "Only rows where",
@@ -6620,6 +6620,23 @@
                     ],
                     "default": "false"
                   },
+                  "print_check": {
+                    "title": "Check before print",
+                    "description": "one of the values in choices, as a string. Warns of what may not come out well on paper: labels smaller than 6 pt, lines thinner than 0.1 mm, classes too alike in colour to tell apart, and names left out for want of room. Sizes as they are on paper for print, and at 96 to the inch for a map in pixels",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "false"
+                  },
                   "map_frame": {
                     "title": "Frame",
                     "description": "one of the values in choices, as a string. A line around the map with a white margin, where the coordinates of the grid are written, as on a printed map",
@@ -6962,8 +6979,12 @@
                   },
                   "focus_fade": {
                     "title": "The rest paler by %",
-                    "description": "a string. 0 keeps it as it is",
+                    "description": "a string. 0 keeps it as it is. The names of the rest too",
                     "default": "60"
+                  },
+                  "focus_colour": {
+                    "title": "The rest veiled in",
+                    "description": "a string. The colour laid over the rest, such as #2b2f36 to darken it rather than make it paler. Empty: the background of the map"
                   },
                   "focus_effect": {
                     "title": "Around the areas",
@@ -6985,12 +7006,13 @@
                   },
                   "simplify": {
                     "title": "Simplify to the scale",
-                    "description": "one of the values in choices, as a string. Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen",
+                    "description": "one of the values in choices, as a string. Points of lines and outlines closer than a pixel are left out: calmer lines and smaller files, with no change that can be seen. With the shapes too, a coast or border is simplified to the detail the scale can show, which makes the PDF and SVG of a large area much smaller",
                     "anyOf": [
                       {
                         "enum": [
                           "no",
-                          "yes"
+                          "yes",
+                          "shapes"
                         ]
                       },
                       {
@@ -7011,6 +7033,58 @@
                   "crs": {
                     "title": "Coordinate system",
                     "description": "a coordinate system, such as \"EPSG:3006\". Of the map. Empty uses that of the bottom layer. Other layers are reprojected to it"
+                  },
+                  "projection": {
+                    "title": "Drawn as",
+                    "description": "one of the values in choices, as a string. A globe shows the half of the earth that faces a place, with the far side cut away along the horizon. It has no scale bar, north arrow, grid of its own or background map, as the scale and north change across it",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "flat",
+                          "globe"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "flat"
+                  },
+                  "globe_lat": {
+                    "title": "Seen from above latitude",
+                    "description": "a string. In degrees, north positive, such as 58. Empty: the middle of the layers"
+                  },
+                  "globe_lon": {
+                    "title": "Seen from above longitude",
+                    "description": "a string. In degrees, east positive, such as 12. Empty: the middle of the layers"
+                  },
+                  "globe_grid": {
+                    "title": "Lines of longitude and latitude every",
+                    "description": "a string. In degrees. 0 draws none",
+                    "default": "15"
+                  },
+                  "globe_sea": {
+                    "title": "Sea",
+                    "description": "a string. The colour of the globe under the layers, such as #c6d9e8",
+                    "default": "#c6d9e8"
+                  },
+                  "globe_shade": {
+                    "title": "Shaded",
+                    "description": "one of the values in choices, as a string. Lighter towards the upper left and darker along the edge, so that it looks round",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "true"
                   }
                 }
               }
@@ -7319,7 +7393,7 @@
                   },
                   "colour": {
                     "title": "Colour",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. Or a colour of your own, as its code, such as #2a78d6",
                     "anyOf": [
                       {
                         "enum": [
@@ -7332,6 +7406,28 @@
                           "violet",
                           "red",
                           "grey"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
+                      }
+                    ],
+                    "default": "blue"
+                  },
+                  "parts_colours": {
+                    "title": "Colours of the parts",
+                    "description": "one of the values in choices, as a string. Of the lines, the parts of the bars, the groups of points or the two sides of a pyramid",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "different",
+                          "shades",
+                          "own"
                         ]
                       },
                       {
@@ -7339,7 +7435,11 @@
                         "pattern": "\\$\\("
                       }
                     ],
-                    "default": "blue"
+                    "default": "different"
+                  },
+                  "own_colours": {
+                    "title": "Colours of my own",
+                    "description": "a string. In the order of the parts, separated by commas, such as #9ecae1, #4292c6, #08519c. Parts beyond them take the other colours"
                   },
                   "highlight": {
                     "title": "Bars to point out",
@@ -7347,7 +7447,7 @@
                   },
                   "accent": {
                     "title": "Second colour",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. Or a colour of your own, as its code, such as #eb6834",
                     "anyOf": [
                       {
                         "enum": [
@@ -7365,6 +7465,10 @@
                       {
                         "type": "string",
                         "pattern": "\\$\\("
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
                       }
                     ],
                     "default": "orange"
@@ -7380,7 +7484,7 @@
                   },
                   "background": {
                     "title": "Background",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. Or a colour of your own, as its code, such as #f4f1ea",
                     "anyOf": [
                       {
                         "enum": [
@@ -7392,6 +7496,10 @@
                       {
                         "type": "string",
                         "pattern": "\\$\\("
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$"
                       }
                     ],
                     "default": "paper"
@@ -9083,12 +9191,13 @@
                   },
                   "cost": {
                     "title": "By",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is",
                     "anyOf": [
                       {
                         "enum": [
                           "length",
-                          "time"
+                          "time",
+                          "own"
                         ]
                       },
                       {
@@ -9111,6 +9220,18 @@
                     "description": "a string. In km/h, where the speed is empty or 0",
                     "default": "50"
                   },
+                  "own_cost": {
+                    "title": "Cost of the whole line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+                  },
+                  "own_cost_against": {
+                    "title": "Cost against the line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+                  },
+                  "extra": {
+                    "title": "Added to each line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+                  },
                   "along": {
                     "title": "May be travelled along the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". A condition for one-way roads, such as F_ForbjudenFardriktning is null. Empty: always"
@@ -9118,6 +9239,11 @@
                   "against": {
                     "title": "May be travelled against the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Such as B_ForbjudenFardriktning is null. Empty: always"
+                  },
+                  "barrier_within": {
+                    "title": "Barriers close lines within, in metres",
+                    "description": "a string. A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed",
+                    "default": "5"
                   },
                   "snap": {
                     "title": "Farthest from the network, in metres",
@@ -9215,12 +9341,13 @@
                   },
                   "cost": {
                     "title": "By",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is",
                     "anyOf": [
                       {
                         "enum": [
                           "length",
-                          "time"
+                          "time",
+                          "own"
                         ]
                       },
                       {
@@ -9243,6 +9370,18 @@
                     "description": "a string. In km/h, where the speed is empty or 0",
                     "default": "50"
                   },
+                  "own_cost": {
+                    "title": "Cost of the whole line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+                  },
+                  "own_cost_against": {
+                    "title": "Cost against the line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+                  },
+                  "extra": {
+                    "title": "Added to each line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+                  },
                   "along": {
                     "title": "May be travelled along the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". A condition for one-way roads, such as F_ForbjudenFardriktning is null. Empty: always"
@@ -9250,6 +9389,11 @@
                   "against": {
                     "title": "May be travelled against the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Such as B_ForbjudenFardriktning is null. Empty: always"
+                  },
+                  "barrier_within": {
+                    "title": "Barriers close lines within, in metres",
+                    "description": "a string. A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed",
+                    "default": "5"
                   },
                   "snap": {
                     "title": "Farthest from the network, in metres",
@@ -9524,6 +9668,22 @@
                       }
                     ],
                     "default": "true"
+                  },
+                  "materials": {
+                    "title": "Materials",
+                    "description": "one of the values in choices, as a string. With one for each look, materials of the same colour, shine and texture become one, whatever their names: fewer draw calls, and one orange to change in Blender rather than six. Without the atlas, each keeps its colour to change. Materials by in Output makes them again for each value, so leave it empty",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "look"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ]
                   }
                 }
               }
@@ -11847,12 +12007,13 @@
                   },
                   "cost": {
                     "title": "By",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is",
                     "anyOf": [
                       {
                         "enum": [
                           "length",
-                          "time"
+                          "time",
+                          "own"
                         ]
                       },
                       {
@@ -11875,6 +12036,18 @@
                     "description": "a string. In km/h, where the speed is empty or 0",
                     "default": "50"
                   },
+                  "own_cost": {
+                    "title": "Cost of the whole line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+                  },
+                  "own_cost_against": {
+                    "title": "Cost against the line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+                  },
+                  "extra": {
+                    "title": "Added to each line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+                  },
                   "along": {
                     "title": "May be travelled along the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". A condition for one-way roads, such as F_ForbjudenFardriktning is null. Empty: always"
@@ -11882,6 +12055,11 @@
                   "against": {
                     "title": "May be travelled against the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Such as B_ForbjudenFardriktning is null. Empty: always"
+                  },
+                  "barrier_within": {
+                    "title": "Barriers close lines within, in metres",
+                    "description": "a string. A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed",
+                    "default": "5"
                   },
                   "snap": {
                     "title": "Farthest from the network, in metres",
@@ -13498,12 +13676,13 @@
                   },
                   "cost": {
                     "title": "By",
-                    "description": "one of the values in choices, as a string.",
+                    "description": "one of the values in choices, as a string. A cost of my own: from an attribute of each line, such as a time already worked out, a toll, or the length weighed by how steep or unsafe it is",
                     "anyOf": [
                       {
                         "enum": [
                           "length",
-                          "time"
+                          "time",
+                          "own"
                         ]
                       },
                       {
@@ -13526,6 +13705,18 @@
                     "description": "a string. In km/h, where the speed is empty or 0",
                     "default": "50"
                   },
+                  "own_cost": {
+                    "title": "Cost of the whole line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Along it, for the cheapest route: an attribute such as impedance, or an expression such as $length * (1 + slope / 10). Empty or below 0: not travelled that way"
+                  },
+                  "own_cost_against": {
+                    "title": "Cost against the line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Against the way the line is drawn, such as uphill rather than down. Empty uses the cost along it"
+                  },
+                  "extra": {
+                    "title": "Added to each line",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Beside its length, time or cost: such as the minutes of waiting for a ferry or at a barrier, as an attribute or a number. In minutes for the quickest route, in metres for the shortest"
+                  },
                   "along": {
                     "title": "May be travelled along the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". A condition for one-way roads, such as F_ForbjudenFardriktning is null. Empty: always"
@@ -13533,6 +13724,11 @@
                   "against": {
                     "title": "May be travelled against the line when",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Such as B_ForbjudenFardriktning is null. Empty: always"
+                  },
+                  "barrier_within": {
+                    "title": "Barriers close lines within, in metres",
+                    "description": "a string. A line this close to a point on Barriers, such as a gate, or crossing an area on it, such as a flooded road, is not travelled. The whole line between its junctions is closed",
+                    "default": "5"
                   },
                   "snap": {
                     "title": "Farthest from the network, in metres",

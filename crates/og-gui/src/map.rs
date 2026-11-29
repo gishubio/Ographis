@@ -189,6 +189,8 @@ pub struct MapView {
     pub also: Vec<usize>,
     /// A click with Ctrl or Shift, on a feature or beside: the table decides what it picks.
     pub multi_click: Option<(Option<usize>, egui::Modifiers)>,
+    /// A feature to zoom to, by its row on the map, as asked for from the table.
+    pub zoom_to: Option<usize>,
     center: [f64; 2],
     /// Screen points per unit in the display system.
     scale: f64,
@@ -197,6 +199,8 @@ pub struct MapView {
     prepared: Option<Prepared>,
     preparing: Option<Preparing>,
     fit_pending: bool,
+    /// The extent of the stream let go of before a run, and whether it was in Web Mercator.
+    kept_box: Option<(bool, Option<[f64; 4]>)>,
     /// The area the map was last fitted to. If it changes before the user has touched
     /// the map it is fitted again, so that the map follows when the panels are resized.
     fitted_rect: Rect,
@@ -243,6 +247,7 @@ impl Default for MapView {
             label_fields: Vec::new(),
             also: Vec::new(),
             multi_click: None,
+            zoom_to: None,
             osm: true,
             center: [0.0, 0.0],
             scale: 1.0,
@@ -250,6 +255,7 @@ impl Default for MapView {
             prepared: None,
             preparing: None,
             fit_pending: true,
+            kept_box: None,
             fitted_rect: Rect::NOTHING,
             moved: false,
             tiles: None,
@@ -430,6 +436,24 @@ impl MapView {
     }
 
     /// Forgets the data of the map without freeing it, as the program closes.
+    /// Lets go of the copy of the stream made for the map, and the pictures of it, before a
+    /// run. The extent is kept, so that the map keeps its view when the same data comes back.
+    pub fn release(&mut self, freeing: &crate::app::Freeing) {
+        if let Some(p) = &self.prepared {
+            self.kept_box = Some((p.mercator, p.store.bbox));
+        }
+        if let Some(p) = &self.preparing {
+            p.progress.cancel.store(true, Ordering::Relaxed);
+        }
+        self.generation.fetch_add(1, Ordering::Relaxed);
+        crate::app::drop_counted(self.prepared.take(), freeing);
+        crate::app::drop_counted(self.preparing.take(), freeing);
+        self.picture = None;
+        self.drawing = None;
+        self.triangles.clear();
+        self.last_view = None;
+    }
+
     pub fn let_go_of_data(&mut self) {
         std::mem::forget(self.prepared.take());
         std::mem::forget(self.preparing.take());
@@ -441,6 +465,11 @@ impl MapView {
     /// fitted to.
     pub fn world_at(&self, p: Pos2) -> [f64; 2] {
         self.to_world(self.fitted_rect, p)
+    }
+
+    /// The middle of the map, in the system it is drawn in.
+    pub fn view_center(&self) -> [f64; 2] {
+        self.center
     }
 
     pub fn fitted_rect(&self) -> Rect {
@@ -471,6 +500,37 @@ impl MapView {
     fn fit_to(&mut self, rect: Rect) {
         let Some(p) = &self.prepared else { return };
         let Some(b) = p.store.bbox else { return };
+        self.fit_box(rect, b);
+    }
+
+    /// Zooms to the features of a row: the box around all their parts. False when the row
+    /// has nothing on the map.
+    fn zoom_to_row(&mut self, rect: Rect, row: usize) -> bool {
+        let Some(p) = &self.prepared else { return false };
+        let o = p.store.origin;
+        let mut b: Option<[f64; 4]> = None;
+        for f in p.store.feats.iter().filter(|f| f.row as usize == row) {
+            let fb = [o[0] + f.bbox[0] as f64, o[1] + f.bbox[1] as f64, o[0] + f.bbox[2] as f64, o[1] + f.bbox[3] as f64];
+            b = Some(match b {
+                Some(a) => [a[0].min(fb[0]), a[1].min(fb[1]), a[2].max(fb[2]), a[3].max(fb[3])],
+                None => fb,
+            });
+        }
+        let Some(b) = b else { return false };
+        // A little room around the feature, so that it does not touch the edges.
+        let (dx, dy) = ((b[2] - b[0]) * 0.1, (b[3] - b[1]) * 0.1);
+        let before = self.scale;
+        self.fit_box(rect, [b[0] - dx, b[1] - dy, b[2] + dx, b[3] + dy]);
+        // A point has no size: the map goes to it and zooms in, but never out.
+        if dx <= 0.0 && dy <= 0.0 && before > self.scale {
+            self.scale = before;
+            self.center = [b[0], b[1] - 14.0 / self.scale];
+        }
+        true
+    }
+
+    fn fit_box(&mut self, rect: Rect, b: [f64; 4]) {
+        let Some(p) = &self.prepared else { return };
         self.kx = if p.degrees { ((b[1] + b[3]) / 2.0).to_radians().cos().max(0.05) } else { 1.0 };
         let (w, h) = ((b[2] - b[0]) * self.kx, b[3] - b[1]);
         // More room at the bottom, where the scale bar and the notes are.
@@ -499,7 +559,8 @@ impl MapView {
         self.drawing = None;
         self.triangles.clear();
         self.last_view = None;
-        let old_box = self.prepared.as_ref().filter(|p| p.mercator == want_mercator).and_then(|p| p.store.bbox);
+        let kept = self.kept_box.take().filter(|k| self.prepared.is_none() && k.0 == want_mercator).and_then(|k| k.1);
+        let old_box = self.prepared.as_ref().filter(|p| p.mercator == want_mercator).and_then(|p| p.store.bbox).or(kept);
         let total = table.len();
         if total <= AT_ONCE {
             let new = prepare(table.clone(), want_mercator, &**backend, &Building::default());
@@ -611,6 +672,13 @@ impl MapView {
             self.fit_pending = false;
             self.fitted_rect = rect;
             self.moved = false;
+        }
+        // A feature asked for from the table: the map zooms to it, and stays there.
+        if let Some(row) = self.zoom_to.take() {
+            if self.zoom_to_row(rect, row) {
+                self.fitted_rect = rect;
+                self.moved = true;
+            }
         }
         let Some(prep) = self.prepared.as_ref() else { return };
         if prep.store.bbox.is_none() {

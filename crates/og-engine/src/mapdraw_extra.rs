@@ -928,6 +928,72 @@ pub(super) fn contrast(a: [u8; 3], b: [u8; 3]) -> f32 {
     (x.max(y) + 0.05) / (x.min(y) + 0.05)
 }
 
+/// The globe under the layers: the sea, lighter towards the upper left, where the light
+/// comes from, and the lines of longitude and latitude on it.
+pub(super) fn draw_sphere_under(pixmap: &mut Canvas, sp: &super::Sphere, to_px: &dyn Fn(f64, f64) -> (f32, f32)) {
+    let (cx, cy) = to_px(0.0, 0.0);
+    let r = (to_px(sp.radius, 0.0).0 - cx).abs();
+    if r <= 0.0 {
+        return;
+    }
+    if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
+        pixmap.fill_path(&path, &paint(sp.sea), FillRule::Winding, Transform::identity(), None);
+    }
+    if sp.shaded {
+        // Discs ever smaller and nearer the light, each a little lighter: all within the
+        // globe, as each is as much smaller as it is moved.
+        let light = (-0.35 * r, -0.4 * r);
+        for i in 1..=40 {
+            let t = i as f32 / 41.0;
+            if let Some(path) = PathBuilder::from_circle(cx + light.0 * t, cy + light.1 * t, r * (1.0 - t)) {
+                pixmap.fill_path(&path, &paint([255, 255, 255, 3]), FillRule::Winding, Transform::identity(), None);
+            }
+        }
+    }
+    let width = (r / 400.0).clamp(0.5, 1.5);
+    for l in &sp.lines {
+        let mut pb = PathBuilder::new();
+        for (i, (x, y)) in l.iter().enumerate() {
+            let (u, v) = to_px(*x, *y);
+            if i == 0 {
+                pb.move_to(u, v);
+            } else {
+                pb.line_to(u, v);
+            }
+        }
+        if let Some(path) = pb.finish() {
+            pixmap.stroke_path(&path, &paint(sp.line), &Stroke { width, ..Stroke::default() }, Transform::identity(), None);
+        }
+    }
+}
+
+/// The globe over the layers: darker towards the edge, so that it looks round, and the
+/// edge itself.
+pub(super) fn draw_sphere_over(pixmap: &mut Canvas, sp: &super::Sphere, to_px: &dyn Fn(f64, f64) -> (f32, f32)) {
+    let (cx, cy) = to_px(0.0, 0.0);
+    let r = (to_px(sp.radius, 0.0).0 - cx).abs();
+    if r <= 0.0 {
+        return;
+    }
+    if sp.shaded {
+        // Rings from halfway out to the edge, each a little dark: darker the further out.
+        for i in 0..40 {
+            let inner = r * (0.55 + 0.45 * (i as f32 / 40.0).sqrt());
+            let mut pb = PathBuilder::new();
+            pb.push_circle(cx, cy, r);
+            pb.push_circle(cx, cy, inner);
+            if let Some(path) = pb.finish() {
+                pixmap.fill_path(&path, &paint([20, 30, 45, 2]), FillRule::EvenOdd, Transform::identity(), None);
+            }
+        }
+    }
+    if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
+        let width = (r / 250.0).clamp(1.0, 2.5);
+        pixmap.stroke_path(&path, &paint(sp.edge), &Stroke { width, ..Stroke::default() }, Transform::identity(), None);
+    }
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;

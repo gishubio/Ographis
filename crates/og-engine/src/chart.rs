@@ -27,7 +27,96 @@ pub const COLOURS: &[(&str, &str, [u8; 3])] = &[
 ];
 
 pub fn colour(name: &str) -> [u8; 3] {
-    COLOURS.iter().find(|c| c.0 == name).map_or(COLOURS[0].2, |c| c.2)
+    if let Some(c) = COLOURS.iter().find(|c| c.0 == name) {
+        return c.2;
+    }
+    // Any other colour, written as its code, such as #2a78d6.
+    match crate::mapdraw::parse_color(name) {
+        Ok(Some([r, g, b, _])) => [r, g, b],
+        _ => COLOURS[0].2,
+    }
+}
+
+/// The background of a chart: off-white, white, none for see-through, or any colour written
+/// as its code, such as #f4f1ea.
+pub fn background(name: &str) -> Option<[u8; 3]> {
+    match name {
+        "white" => Some([255, 255, 255]),
+        "none" => None,
+        _ => match crate::mapdraw::parse_color(name) {
+            Ok(Some([r, g, b, _])) => Some([r, g, b]),
+            _ => Some(PAPER),
+        },
+    }
+}
+
+/// How the parts of a chart are coloured: the lines, the parts of stacked or grouped bars,
+/// the groups of points and the two sides of a pyramid.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Parts {
+    /// The colour chosen first, then the other colours of the palette.
+    #[default]
+    Different,
+    /// Shades of the colour chosen, from light to dark, so that the order shows, as for years.
+    Shades,
+    /// Colours of one's own, in the order of the parts; parts beyond them take the palette.
+    Own(Vec<[u8; 3]>),
+}
+
+impl Parts {
+    /// From the settings: "different", "shades" or "own", and the codes of one's own colours,
+    /// separated by commas, spaces or lines.
+    pub fn from_settings(how: &str, own: &str) -> Result<Parts> {
+        Ok(match how {
+            "shades" => Parts::Shades,
+            "own" => {
+                let mut list = Vec::new();
+                for code in own.split(|c: char| c == ',' || c == ';' || c.is_whitespace()).filter(|c| !c.is_empty()) {
+                    match crate::mapdraw::parse_color(code) {
+                        Ok(Some([r, g, b, _])) => list.push([r, g, b]),
+                        Ok(None) => {}
+                        Err(e) => return Err(GbError(format!("Colours of my own: {}", e))),
+                    }
+                }
+                Parts::Own(list)
+            }
+            _ => Parts::Different,
+        })
+    }
+
+    /// The colours of `n` parts, from the palette that follows the colour chosen first.
+    pub fn colours(&self, palette: Vec<[u8; 3]>, n: usize) -> Vec<[u8; 3]> {
+        match self {
+            Parts::Different => palette,
+            Parts::Shades => shades(palette[0], n.max(1)),
+            Parts::Own(list) if list.is_empty() => palette,
+            Parts::Own(list) => {
+                let mut out = list.clone();
+                out.extend(palette.into_iter().filter(|c| !list.contains(c)));
+                out
+            }
+        }
+    }
+}
+
+/// `n` shades of a colour, from light to dark: from it mixed with much white to it mixed with
+/// some black.
+pub fn shades(c: [u8; 3], n: usize) -> Vec<[u8; 3]> {
+    if n == 1 {
+        return vec![c];
+    }
+    let mix = |towards: f32, by: f32| c.map(|x| (x as f32 + (towards - x as f32) * by).round() as u8);
+    (0..n)
+        .map(|i| {
+            // From 0.65 of the way to white to 0.4 of the way to black.
+            let t = i as f32 / (n - 1) as f32 * 1.05 - 0.65;
+            if t < 0.0 {
+                mix(255.0, -t)
+            } else {
+                mix(0.0, t)
+            }
+        })
+        .collect()
 }
 
 pub(crate) const INK: [u8; 3] = [0x0b, 0x0b, 0x0b];
@@ -592,6 +681,8 @@ pub struct LineChart {
     pub markers: bool,
     /// The colour of the first line; the others follow in the order of COLOURS.
     pub colour: [u8; 3],
+    /// How the lines are coloured.
+    pub parts: Parts,
     pub width: u32,
     pub height: Option<u32>,
     pub background: Option<[u8; 3]>,
@@ -711,6 +802,7 @@ pub fn draw_lines(c: &LineChart) -> Result<RasterImage> {
     // The lines, the first in the colour chosen, then the others in turn.
     let mut palette: Vec<[u8; 3]> = vec![c.colour];
     palette.extend(COLOURS.iter().map(|x| x.2).filter(|x| *x != c.colour));
+    let palette = c.parts.colours(palette, c.series.len());
     let stroke = tiny_skia::Stroke { width: 2.5 * k, line_join: tiny_skia::LineJoin::Round, line_cap: tiny_skia::LineCap::Round, ..Default::default() };
     let mut ends: Vec<(f32, String, [u8; 3])> = Vec::new();
     for (i, (name, pts)) in c.series.iter().enumerate() {
@@ -964,6 +1056,35 @@ draw();
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn colours_and_backgrounds_by_name_or_by_code() {
+        assert_eq!(colour("violet"), [0x62, 0x50, 0xd6]);
+        assert_eq!(colour("#6a3d9a"), [0x6a, 0x3d, 0x9a]);
+        assert_eq!(colour("no such"), colour("blue"));
+        assert_eq!(background("white"), Some([255, 255, 255]));
+        assert_eq!(background("none"), None);
+        assert_eq!(background("#e8eef2"), Some([0xe8, 0xee, 0xf2]));
+        assert_eq!(background("paper"), Some(PAPER));
+        assert_eq!(background(""), Some(PAPER));
+    }
+
+    #[test]
+    fn the_parts_in_other_colours_shades_or_ones_own() {
+        let palette = vec![[0x2a, 0x78, 0xd6], [0xeb, 0x68, 0x34], [0x1b, 0xaf, 0x7a]];
+        assert_eq!(Parts::Different.colours(palette.clone(), 3), palette);
+        // Shades go from light to dark, the colour itself among them when they are odd.
+        let s = Parts::Shades.colours(palette.clone(), 3);
+        assert_eq!(s.len(), 3);
+        let light = |c: [u8; 3]| c.iter().map(|x| *x as u32).sum::<u32>();
+        assert!(light(s[0]) > light(s[1]) && light(s[1]) > light(s[2]), "{:?}", s);
+        assert_eq!(Parts::Shades.colours(palette.clone(), 1), vec![palette[0]]);
+        // One's own first, then the palette without them.
+        let own = Parts::from_settings("own", "#9ecae1, #eb6834").unwrap();
+        assert_eq!(own.colours(palette.clone(), 3), vec![[0x9e, 0xca, 0xe1], [0xeb, 0x68, 0x34], [0x2a, 0x78, 0xd6], [0x1b, 0xaf, 0x7a]]);
+        assert!(Parts::from_settings("own", "#9ecae1 grönt").is_err());
+        assert_eq!(Parts::from_settings("own", "").unwrap().colours(palette.clone(), 2), palette);
+    }
 
     #[test]
     fn numbers_are_written_the_swedish_way_or_the_english() {

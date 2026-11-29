@@ -7,7 +7,8 @@
 use super::geom_inspect::column;
 use super::geom_transform::number_param;
 use super::network::{
-    network_crs, network_from, P_AGAINST, P_ALONG, P_AVOID, P_COST, P_DEFAULT_SPEED, P_MODE, P_RULES, P_SNAP, P_SPEED, P_SPEED_AGAINST, P_TOLERANCE,
+    network_crs, network_from, P_AGAINST, P_ALONG, P_AVOID, P_BARRIER_WITHIN, P_COST, P_DEFAULT_SPEED, P_EXTRA, P_MODE, P_OWN_COST, P_OWN_COST_AGAINST,
+    P_RULES, P_SNAP, P_SPEED, P_SPEED_AGAINST, P_TOLERANCE,
 };
 use super::network091::{in_crs, places_of};
 use super::*;
@@ -62,8 +63,12 @@ const LOCATE_PARAMS: &[ParamSpec] = &[
     P_SPEED,
     P_SPEED_AGAINST,
     P_DEFAULT_SPEED,
+    P_OWN_COST,
+    P_OWN_COST_AGAINST,
+    P_EXTRA,
     P_ALONG,
     P_AGAINST,
+    P_BARRIER_WITHIN,
     P_SNAP,
     P_TOLERANCE,
 ];
@@ -111,8 +116,9 @@ fn run_locate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             "Connect the places that could be chosen to Candidates, and those to be served, such as addresses or the squares of a population grid, to Demand.",
         );
     }
-    let (net, time) = network_from(p, net_t, ctx)?;
-    let unit = if time { "minutes" } else { "metres" };
+    let barriers = in_crs(input(inp, "Barriers"), crs, "Barriers", ctx)?;
+    let (net, cost) = network_from(p, net_t, &barriers, ctx)?;
+    let unit = cost.unit();
     let snap = number_param(p, "snap", "The farthest from the network")?.unwrap_or(500.0).max(0.0);
     let k = number_param(p, "count", "How many to choose")?.unwrap_or(1.0).max(1.0) as usize;
     let cover = if p.get("goal").as_deref() == Some("cover") { Some(number_param(p, "within", "Within")?.unwrap_or(10.0)) } else { None };
@@ -301,7 +307,7 @@ pub(super) const TYPES: &[NodeType] = &[NodeType {
     group: Group::Transformer,
     category: "Network",
     desc: "Chooses the best places for one or more facilities among candidates, along the network: those that give the least travel in all for those on Demand, weighed such as by the people in each square, or that reach the most within some minutes. Facilities that are there already can be kept. Each chosen place gets its rank, how many it serves and their mean travel, and each on Demand its facility and travel. Where to put a new health centre, fire station or store.",
-    inputs: &["Network", "Candidates", "Demand"],
+    inputs: &["Network", "Candidates", "Demand", "Barriers"],
     outputs: &["Chosen", "Demand"],
     ports: None,
     params: LOCATE_PARAMS,

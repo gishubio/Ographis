@@ -737,7 +737,8 @@ impl SettingsWindow {
                     if ui.add_enabled(sel.is_some(), egui::Button::new("Copy")).clicked() {
                         if let Some(i) = sel {
                             let mut c = settings.connections[i].clone();
-                            c.name = format!("{} copy", c.name);
+                            let taken: Vec<String> = settings.connections.iter().map(|c| c.name.clone()).collect();
+                            c.name = crate::graph::copy_name(&c.name, &taken);
                             settings.connections.insert(i + 1, c);
                             self.selected = Some(i + 1);
                             changed = true;

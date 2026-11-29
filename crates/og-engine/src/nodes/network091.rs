@@ -5,8 +5,8 @@
 
 use super::geom_transform::number_param;
 use super::network::{
-    lines_of, network_crs, network_from, point_of, P_AGAINST, P_ALONG, P_AVOID, P_COST, P_DEFAULT_SPEED, P_MODE, P_RULES, P_SNAP, P_SPEED, P_SPEED_AGAINST,
-    P_TOLERANCE,
+    lines_of, network_crs, network_from, point_of, Cost, P_AGAINST, P_ALONG, P_AVOID, P_BARRIER_WITHIN, P_COST, P_DEFAULT_SPEED, P_EXTRA, P_MODE, P_OWN_COST,
+    P_OWN_COST_AGAINST, P_RULES, P_SNAP, P_SPEED, P_SPEED_AGAINST, P_TOLERANCE,
 };
 use super::*;
 use crate::model::{err, fmt_count, fmt_real};
@@ -452,13 +452,35 @@ const SERVICE_PARAMS: &[ParamSpec] = &[
     P_SPEED,
     P_SPEED_AGAINST,
     P_DEFAULT_SPEED,
+    P_OWN_COST,
+    P_OWN_COST_AGAINST,
+    P_EXTRA,
     P_ALONG,
     P_AGAINST,
+    P_BARRIER_WITHIN,
     P_SNAP,
     P_TOLERANCE,
 ];
-const ALLOCATE_PARAMS: &[ParamSpec] =
-    &[P_DIRECTION, P_REACH, P_WIDTH, P_RULES, P_MODE, P_AVOID, P_COST, P_SPEED, P_SPEED_AGAINST, P_DEFAULT_SPEED, P_ALONG, P_AGAINST, P_SNAP, P_TOLERANCE];
+const ALLOCATE_PARAMS: &[ParamSpec] = &[
+    P_DIRECTION,
+    P_REACH,
+    P_WIDTH,
+    P_RULES,
+    P_MODE,
+    P_AVOID,
+    P_COST,
+    P_SPEED,
+    P_SPEED_AGAINST,
+    P_DEFAULT_SPEED,
+    P_OWN_COST,
+    P_OWN_COST_AGAINST,
+    P_EXTRA,
+    P_ALONG,
+    P_AGAINST,
+    P_BARRIER_WITHIN,
+    P_SNAP,
+    P_TOLERANCE,
+];
 
 /// A table in the coordinate system of the network.
 pub(super) fn in_crs(t: &Table, crs: u32, what: &str, ctx: &NodeCtx) -> Result<Table> {
@@ -585,7 +607,8 @@ fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if fac.is_empty() {
         return err("Nothing came in on Facilities. Connect the shops, schools or stations to reach.");
     }
-    let (net, time) = network_from(p, net_t, ctx)?;
+    let barriers = in_crs(input(inp, "Barriers"), crs, "Barriers", ctx)?;
+    let (net, cost) = network_from(p, net_t, &barriers, ctx)?;
     let snap = number_param(p, "snap", "The farthest from the network")?.unwrap_or(500.0).max(0.0);
     let mut breaks: Vec<f64> = p.list("breaks").iter().filter_map(|b| crate::model::parse_number(b)).filter(|b| *b > 0.0).collect();
     if breaks.is_empty() {
@@ -604,9 +627,9 @@ fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if starts.is_empty() {
         return err("No facility is near the network. Are they in the same area and coordinate system?");
     }
-    let unit = if time { "minutes" } else { "metres" };
+    let unit = cost.unit();
     // Limits that look like minutes, while the cost is the length in metres, reach a few steps.
-    if !time && breaks.iter().all(|b| *b < 100.0) {
+    if cost == Cost::Length && breaks.iter().all(|b| *b < 100.0) {
         ctx.notes.warn(format!(
             "The limits {} are metres, since By is the length, and reach only a few steps along the roads. For minutes, set By to the quickest, with a speed such as 5 for walking.",
             breaks.iter().map(|b| fmt_real(*b)).collect::<Vec<_>>().join(", ")
@@ -623,31 +646,51 @@ fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     }
     let gate = ctx.gate;
     let groups: Vec<Vec<(Place, usize)>> = if each { starts.iter().map(|s| vec![*s]).collect() } else { vec![starts.clone()] };
-    for (g, group) in groups.iter().enumerate() {
-        (ctx.progress)("facilities", g as u64, Some(groups.len() as u64));
-        let s = net.search(group, backwards, &|| gate.going());
-        if !gate.going() {
-            return err(crate::model::STOPPED);
-        }
-        // The largest first, so that the smaller lie on top when drawn.
-        for b in breaks.iter().rev() {
-            let parts = reached(&net, &s, group, backwards, *b);
-            let ls: Vec<LineString<f64>> = parts.iter().map(|(e, a, c)| LineString::new(cut(&net.edges[*e].line, *a, *c))).filter(|l| l.0.len() >= 2).collect();
-            let mut attrs = vec![Value::Real(*b)];
-            if each {
-                attrs.extend(fac.features[group[0].1].attrs.iter().cloned());
+    // The facilities a few at a time on every core: a search through the network for each,
+    // and the roads and the area it reaches within each limit. The limits too are made on
+    // every core, which counts when all facilities are searched together.
+    let batch = rayon::current_num_threads() * 2;
+    let mut done = 0;
+    for chunk in groups.chunks(batch) {
+        (ctx.progress)("facilities", done as u64, Some(groups.len() as u64));
+        let made = gate.each(chunk.len(), |g| {
+            let group = &chunk[g];
+            let s = net.search(group, backwards, &|| gate.going());
+            if !gate.going() {
+                return err(crate::model::STOPPED);
             }
-            for l in &ls {
-                if Some(b) == breaks.last() {
-                    road_reached += geo::Euclidean.length(l);
+            use rayon::prelude::*;
+            // The largest first, so that the smaller lie on top when drawn.
+            Ok(breaks
+                .par_iter()
+                .rev()
+                .map(|b| {
+                    let parts = reached(&net, &s, group, backwards, *b);
+                    let ls: Vec<LineString<f64>> =
+                        parts.iter().map(|(e, a, c)| LineString::new(cut(&net.edges[*e].line, *a, *c))).filter(|l| l.0.len() >= 2).collect();
+                    let area = area_around(&ls, width).map(|a| if outline { without_holes(a) } else { a });
+                    (*b, ls, area)
+                })
+                .collect::<Vec<_>>())
+        })?;
+        for (group, limits) in chunk.iter().zip(made) {
+            for (b, ls, area) in limits {
+                let mut attrs = vec![Value::Real(b)];
+                if each {
+                    attrs.extend(fac.features[group[0].1].attrs.iter().cloned());
                 }
-                lines.features.push(Feature::new(attrs.clone(), Some(Geometry::LineString(l.clone()))));
-            }
-            if let Some(a) = area_around(&ls, width) {
-                let a = if outline { without_holes(a) } else { a };
-                areas.features.push(Feature::new(attrs, Some(a)));
+                for l in ls {
+                    if Some(&b) == breaks.last() {
+                        road_reached += geo::Euclidean.length(&l);
+                    }
+                    lines.features.push(Feature::new(attrs.clone(), Some(Geometry::LineString(l))));
+                }
+                if let Some(a) = area {
+                    areas.features.push(Feature::new(attrs, Some(a)));
+                }
             }
         }
+        done += chunk.len();
     }
     let within = breaks.iter().map(|b| fmt_real(*b)).collect::<Vec<_>>().join(", ");
     if areas.is_empty() {
@@ -678,7 +721,8 @@ fn run_allocate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         return err("Nothing came in on Facilities. Connect the shops, schools or stations.");
     }
     let demand = in_crs(input(inp, "Demand"), crs, "Demand", ctx)?;
-    let (net, time) = network_from(p, net_t, ctx)?;
+    let barriers = in_crs(input(inp, "Barriers"), crs, "Barriers", ctx)?;
+    let (net, cost) = network_from(p, net_t, &barriers, ctx)?;
     let snap = number_param(p, "snap", "The farthest from the network")?.unwrap_or(500.0).max(0.0);
     let reach = number_param(p, "reach", "At most")?.filter(|r| *r > 0.0).unwrap_or(f64::INFINITY);
     let width = number_param(p, "width", "Area around the roads")?.unwrap_or(100.0).max(1.0);
@@ -692,7 +736,7 @@ fn run_allocate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     }
     let gate = ctx.gate;
     let s = net.search(&starts, backwards, &|| gate.going());
-    let unit = if time { "minutes" } else { "metres" };
+    let unit = cost.unit();
     let fac_fields: Vec<Field> = fac.fields.iter().map(|f| Field::new(format!("facility_{}", f.name), f.ty)).collect();
     // Each piece of the network to the facility nearest its middle.
     let mut roads = Table { fields: vec![Field::new(unit, FieldType::Real)], crs: Some(crs), ..Default::default() };
@@ -729,9 +773,10 @@ fn run_allocate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let mut areas = Table { fields: fac_fields.clone(), crs: Some(crs), ..Default::default() };
     let mut keys: Vec<usize> = by_fac.keys().copied().collect();
     keys.sort();
-    for k in keys {
-        if let Some(a) = area_around(&by_fac[&k], width) {
-            areas.features.push(Feature::new(fac.features[k].attrs.clone(), Some(a)));
+    let around = gate.each(keys.len(), |i| Ok(area_around(&by_fac[&keys[i]], width)))?;
+    for (k, a) in keys.iter().zip(around) {
+        if let Some(a) = a {
+            areas.features.push(Feature::new(fac.features[*k].attrs.clone(), Some(a)));
         }
     }
     // Each customer to the facility nearest along the network.
@@ -740,9 +785,13 @@ fn run_allocate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     out.fields.push(Field::new(unit, FieldType::Real));
     out.fields.extend(fac_fields.iter().cloned());
     let mut missed = 0usize;
-    for f in &demand.features {
+    // The way from each feature to its facility, sought on every core.
+    let routes = gate.each(demand.len(), |i| {
+        let f = &demand.features[i];
+        Ok(f.geom.as_ref().and_then(point_of).and_then(|c| net.place(c, snap)).and_then(|pl| net.route(&s, &pl, &starts)).filter(|r| r.0 <= reach))
+    })?;
+    for (f, found) in demand.features.iter().zip(routes) {
         let mut attrs = f.attrs.clone();
-        let found = f.geom.as_ref().and_then(point_of).and_then(|c| net.place(c, snap)).and_then(|pl| net.route(&s, &pl, &starts)).filter(|r| r.0 <= reach);
         match found {
             Some((c, k, _)) => {
                 attrs.push(Value::Real((c * 100.0).round() / 100.0));
@@ -791,7 +840,7 @@ pub(super) const TYPES: &[NodeType] = &[
         group: Group::Transformer,
         category: "Network",
         desc: "What can be reached along the network from the facilities, or to them, within some minutes or metres: an area for each limit, around the roads reached, and the roads themselves. For all the facilities together, or each on its own: how many live within ten minutes of a store, where a new one would reach the most.",
-        inputs: &["Network", "Facilities"],
+        inputs: &["Network", "Facilities", "Barriers"],
         outputs: &["Areas", "Roads"],
         ports: None,
         params: SERVICE_PARAMS,
@@ -805,7 +854,7 @@ pub(super) const TYPES: &[NodeType] = &[
         group: Group::Transformer,
         category: "Network",
         desc: "Gives each piece of the network, and each feature on Demand such as the addresses or the people of a population grid, the facility nearest along the network, with the time or distance to it. With the areas of each facility around its roads: the catchment of each store, school or health centre, to count the customers of each with Statistics.",
-        inputs: &["Network", "Facilities", "Demand"],
+        inputs: &["Network", "Facilities", "Demand", "Barriers"],
         outputs: &["Demand", "Roads", "Areas"],
         ports: None,
         params: ALLOCATE_PARAMS,

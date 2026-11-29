@@ -124,6 +124,7 @@ impl App {
             }
         }
         self.node_rects = std::mem::take(&mut events.rects);
+        self.comment_rects = std::mem::take(&mut events.comment_rects);
         if background_clicked {
             self.selected_group = None;
             self.selected_wire = None;

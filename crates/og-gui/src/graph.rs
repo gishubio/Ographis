@@ -353,6 +353,18 @@ pub fn new_node(snarl: &Snarl<GNode>, kind: &str) -> GNode {
     }
 }
 
+/// The name of a copy: the name with the first free number after it, such as Large towns 2,
+/// or Large towns 3 for a copy of Large towns 2 when Large towns is there too.
+pub fn copy_name(name: &str, taken: &[String]) -> String {
+    // A number at the end counts as that of a copy only when the name without it is there,
+    // so that Population 2025 is copied as Population 2025 2.
+    let base = match name.rsplit_once(' ') {
+        Some((b, n)) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) && taken.iter().any(|t| t == b) => b,
+        _ => name,
+    };
+    (2..).map(|k| format!("{} {}", base, k)).find(|n| !taken.contains(n)).expect("a free number")
+}
+
 /// Copies the nodes, a little down and to the right of the originals, and returns the
 /// copies. Connections between two copied nodes are copied too. Connections to nodes
 /// outside the set are not, so that the copies do not feed the same ports twice.
@@ -361,9 +373,10 @@ pub fn duplicate(snarl: &mut Snarl<GNode>, nodes: &[NodeId]) -> Vec<NodeId> {
     for &n in nodes {
         let Some((pos, src)) = snarl.get_node_info(n).map(|i| (i.pos, i.value.clone())) else { continue };
         let mut copy = new_node(snarl, &src.kind);
-        // A node the user has named keeps its name, marked as a copy.
+        // A node the user has named keeps its name, with the next free number.
         if !src.is_note() && !has_default_name(&src) {
-            copy.name = format!("{} copy", src.name);
+            let taken: Vec<String> = snarl.nodes().map(|n| n.name.clone()).collect();
+            copy.name = copy_name(&src.name, &taken);
         }
         copy.params = src.params;
         copy.comment = src.comment;
@@ -689,6 +702,8 @@ pub struct CanvasEvents {
     pub message: Option<String>,
     /// The rectangle of every node in graph coordinates, as it was drawn.
     pub rects: Vec<(NodeId, Rect)>,
+    /// The box of every comment in graph coordinates, as it was drawn.
+    pub comment_rects: Vec<(NodeId, Rect)>,
 }
 
 /// The attributes at a node after the latest run: one list when every port has the same
@@ -888,8 +903,7 @@ impl Viewer<'_> {
         self.result
             .and_then(|r| r.nodes.get(&n.id))
             .filter(|r| r.status == Status::Ok || r.status == Status::Warn)
-            .and_then(|r| r.outputs.get(port))
-            .map(|t| t.count())
+            .and_then(|r| r.outputs.get(port).map(|t| t.count()).or_else(|| r.let_go.get(port).copied()))
     }
 
     /// The group boxes: drawn under the nodes, moved by the strip with the name and
@@ -972,6 +986,7 @@ impl Viewer<'_> {
             }
             let node = self.sizes.iter().find(|s| s.0 == id).map_or(Rect::from_min_size(pos, egui::vec2(170.0, 80.0)), |s| s.1);
             let rect = comment_rect(ui.ctx(), n, node.min, node.size());
+            self.events.comment_rects.push((id, rect));
             let selected = self.selected.contains(&id);
             let line = if selected { self.pal.accent } else { self.pal.note_line };
             // The line goes from the nearest point of the box to the nearest point of the node.
@@ -1785,7 +1800,7 @@ pub fn paste_json(snarl: &mut Snarl<GNode>, text: &str, at: Pos2, base: &Path) -
     let min_x = ws.nodes.iter().map(|n| n.x).chain(ws.notes.iter().map(|n| n.x)).chain(ws.groups.iter().map(|g| g.x)).fold(f64::INFINITY, f64::min);
     let min_y = ws.nodes.iter().map(|n| n.y).chain(ws.notes.iter().map(|n| n.y)).chain(ws.groups.iter().map(|g| g.y)).fold(f64::INFINITY, f64::min);
     let place = |x: f64, y: f64| at + egui::vec2((x - min_x) as f32, (y - min_y) as f32);
-    let taken: Vec<String> = snarl.nodes().map(|n| n.name.clone()).collect();
+    let mut taken: Vec<String> = snarl.nodes().map(|n| n.name.clone()).collect();
     let mut ids: HashMap<String, (NodeId, Vec<String>, Vec<String>)> = HashMap::new();
     let mut added = Vec::new();
     for n in &ws.nodes {
@@ -1795,7 +1810,8 @@ pub fn paste_json(snarl: &mut Snarl<GNode>, text: &str, at: Pos2, base: &Path) -
         let mut node = new_node(snarl, &n.kind);
         let name = n.label().to_string();
         if !name.is_empty() && name != node.name {
-            node.name = if taken.contains(&name) { format!("{} copy", name) } else { name };
+            node.name = if taken.contains(&name) { copy_name(&name, &taken) } else { name };
+            taken.push(node.name.clone());
         }
         node.params = n.params.clone();
         if let Some(p) = node.params.get("path").and_then(|v| v.as_str()).map(str::to_string) {
@@ -2019,7 +2035,13 @@ mod tests {
         assert_eq!(snarl.wires().count(), 4);
         assert!(snarl.wires().any(|(o, i)| o.node == copies[0] && i.node == copies[1]));
         let (a, b) = (&snarl[copies[0]], &snarl[copies[1]]);
-        assert_eq!((a.id.as_str(), a.name.as_str()), ("tester_3", "Large towns copy"));
+        assert_eq!((a.id.as_str(), a.name.as_str()), ("tester_3", "Large towns 2"));
+        // A copy of the copy takes the next number, not one after the other.
+        let taken = vec!["Large towns".to_string(), "Large towns 2".to_string()];
+        assert_eq!(copy_name("Large towns 2", &taken), "Large towns 3");
+        assert_eq!(copy_name("Large towns", &taken), "Large towns 3");
+        assert_eq!(copy_name("Route 66", &["Route 66".to_string()]), "Route 66 2");
+        assert_eq!(copy_name("2024", &["2024".to_string()]), "2024 2");
         assert_eq!(a.params.get("test").and_then(|v| v.as_str()), Some("population > 10000"));
         // The second copy takes the first free default name, which is "Tester" now that the
         // first tester has a name of its own.

@@ -58,6 +58,8 @@ pub struct Plot {
     /// Each panel has a scale of its own, rather than all one.
     pub free_scales: bool,
     pub colour: [u8; 3],
+    /// How the parts are coloured: the lines, the parts of the bars, the groups of points.
+    pub parts: crate::chart::Parts,
     pub width: u32,
     pub height: Option<u32>,
     pub background: Option<[u8; 3]>,
@@ -84,6 +86,7 @@ impl Default for Plot {
             markers: false,
             free_scales: false,
             colour: COLOURS[0].2,
+            parts: crate::chart::Parts::Different,
             width: 1200,
             height: None,
             background: Some(crate::chart::PAPER),
@@ -601,7 +604,7 @@ pub fn draw(p: &Plot) -> Result<RasterImage> {
     if let Some(bg) = p.background {
         pm.fill(Color::from_rgba8(bg[0], bg[1], bg[2], 255));
     }
-    let colours = palette(p.colour);
+    let colours = p.parts.colours(palette(p.colour), p.series.len());
 
     // The bins of histograms, the same for every panel.
     let all: Vec<f64> = p.panels.iter().flat_map(|x| if let Panel::Histogram(v) = &x.1 { v.clone() } else { Vec::new() }).collect();

@@ -81,6 +81,8 @@ pub enum RunMsg {
     Finished(String, Box<NodeResult>),
     /// A line was written in the log.
     Log(og_engine::run::LogEntry),
+    /// Memory ran short, and the run let go of what came out of these nodes.
+    LetGo(Vec<String>),
     /// The whole run is done.
     Done(Box<RunResult>),
 }
@@ -259,6 +261,8 @@ pub struct App {
     pub show_stats: bool,
     /// The statistics of the table last shown, by the address of the table.
     stats_cache: Option<(usize, Vec<crate::stats::ColumnStats>)>,
+    /// The data of the last run, and what was made of it, being freed beside the window.
+    freeing: Freeing,
     /// What a View shows in the map and in 3D: all its streams together, made once for the
     /// streams it has.
     together: Option<Together>,
@@ -370,6 +374,8 @@ pub struct App {
     canvas_rect: Rect,
     /// The rectangles of the nodes in graph coordinates, from the latest frame.
     node_rects: Vec<(NodeId, Rect)>,
+    /// The box of each comment, as it was drawn, so that a group can hold it too.
+    comment_rects: Vec<(NodeId, Rect)>,
     /// What is typed in the search box above the list of node types.
     pub filter: String,
     flash: Option<(String, Instant)>,
@@ -403,6 +409,22 @@ pub fn drop_later<T: Send + 'static>(thing: Option<T>) {
         std::thread::spawn(move || drop(t));
     }
 }
+
+/// As drop_later, counted while it is freed, so that a run can wait for the data of the
+/// one before it to be gone.
+pub fn drop_counted<T: Send + 'static>(thing: Option<T>, count: &Freeing) {
+    if let Some(t) = thing {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let count = count.clone();
+        std::thread::spawn(move || {
+            drop(t);
+            count.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        });
+    }
+}
+
+/// How many things of a window are being freed beside it.
+pub type Freeing = Arc<std::sync::atomic::AtomicUsize>;
 
 /// A search field with a × at its end that empties it, shown when there is something in it.
 pub fn search_field(ui: &mut Ui, text: &mut String, hint: &str, width: f32) -> egui::Response {
@@ -503,6 +525,7 @@ impl App {
             sort_of: (None, None),
             show_stats: false,
             stats_cache: None,
+            freeing: Freeing::default(),
             together: None,
             crs_list: Arc::new(Vec::new()),
             keeper: crate::recovery::Keeper::default(),
@@ -558,6 +581,7 @@ impl App {
             fit_frames: 0,
             canvas_rect: Rect::NOTHING,
             node_rects: Vec::new(),
+            comment_rects: Vec::new(),
             filter: String::new(),
             flash: None,
             pending: None,
@@ -686,6 +710,7 @@ impl App {
 
     fn reset_session(&mut self) {
         self.node_rects.clear();
+        self.comment_rects.clear();
         self.dirty = false;
         self.stale = false;
         drop_later(self.result.take());

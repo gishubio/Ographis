@@ -679,6 +679,17 @@ pub struct NodeResult {
     pub key: u64,
     /// The result was taken from the cache of an earlier run.
     pub cached: bool,
+    /// Outputs let go to make room in memory, by port, with how many features each had.
+    pub let_go: HashMap<String, usize>,
+}
+
+impl NodeResult {
+    /// Lets go of what came out of the node, keeping how many features each port had.
+    pub fn let_go_of_outputs(&mut self) {
+        for (port, t) in self.outputs.drain() {
+            self.let_go.insert(port, t.count());
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -789,6 +800,9 @@ pub enum Progress<'a> {
     /// A line was written in the log. Lines come as they are written, also while a node is
     /// at work, such as how far a large file has been read.
     Log { entry: &'a LogEntry },
+    /// Memory ran short, and what came out of these nodes was let go to make room: their
+    /// results keep their counts, but not their data.
+    LetGo { ids: &'a [String] },
 }
 
 /// Runs a workspace. An error in a node only stops what is downstream of it.
@@ -841,16 +855,20 @@ pub struct RunOptions<'a> {
 
 /// Lets go of the outputs that every node they feed has used, and of what came in to the
 /// nodes that have run.
-fn let_go(results: &mut HashMap<String, NodeResult>, live: &[&Edge], done: &HashSet<String>) {
+/// Gives the nodes whose outputs were let go.
+fn let_go(results: &mut HashMap<String, NodeResult>, live: &[&Edge], done: &HashSet<String>) -> Vec<String> {
+    let mut gone = Vec::new();
     for (id, r) in results.iter_mut() {
         if !done.contains(id) {
             continue;
         }
         r.inputs.clear();
         if !r.outputs.is_empty() && live.iter().filter(|e| &e.from.0 == id).all(|e| done.contains(&e.to.0)) {
-            r.outputs.clear();
+            r.let_go_of_outputs();
+            gone.push(id.clone());
         }
     }
+    gone
 }
 
 /// The model with every input set to read at most `n` features: a trial run. An input set
@@ -967,7 +985,9 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
     let still = std::sync::atomic::AtomicBool::new(false);
     let stop = opts.stop.unwrap_or(&never);
     let gate = nodes::Gate { stop, pause: opts.pause.unwrap_or(&still) };
-    let stopped = || !gate.going();
+    // Set when memory is too short to go on: the run ends as if stopped.
+    let short = std::cell::Cell::new(false);
+    let stopped = || short.get() || !gate.going();
     let owned;
     let ws = match opts.sample {
         Some(n) => {
@@ -1091,9 +1111,53 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
     // The nodes that are switched off, and those that rest because of them.
     let mut idle: std::collections::HashSet<&str> = std::collections::HashSet::new();
     let mut done: HashSet<String> = HashSet::new();
+    // The results stay to be looked at, unless memory runs short: then what is done is let
+    // go, as on the command line, rather than the program being taken down.
+    let mut lean = opts.lean;
     for &i in &order {
-        if opts.lean {
-            let_go(&mut results, &live, &done);
+        let memory = if stopped() { None } else { crate::memory::now() };
+        if !lean && memory.is_some_and(|m| m.low()) {
+            lean = true;
+            log.push(LogEntry {
+                level: Level::Warn,
+                node: None,
+                msg: format!(
+                    "Memory is short, {} left: what came out of the nodes that are done is let go as the run goes on, to make room. Their counts stay; a node run again shows its data.",
+                    memory.map(|m| m.describe()).unwrap_or_default()
+                ),
+            });
+            warnings += 1;
+            flush(&log, &mut sent, report);
+        }
+        if lean {
+            let gone = let_go(&mut results, &live, &done);
+            if !gone.is_empty() && !opts.lean {
+                (report.borrow_mut())(Progress::LetGo { ids: &gone });
+            }
+        }
+        if memory.is_some_and(|m| m.too_low()) {
+            // What was let go is freed by the one who follows the run too, a moment later.
+            let mut left = memory;
+            for _ in 0..30 {
+                if left.is_none_or(|m| !m.too_low()) {
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(100));
+                left = crate::memory::now();
+            }
+            if let Some(m) = left.filter(|m| m.too_low()) {
+                short.set(true);
+                log.push(LogEntry {
+                    level: Level::Error,
+                    node: None,
+                    msg: format!(
+                        "Stopped: only {} of memory is left, and the next node would likely take the program down. Close other programs, or run the model with og run, which keeps less.",
+                        m.describe()
+                    ),
+                });
+                errors += 1;
+                flush(&log, &mut sent, report);
+            }
         }
         done.insert(ws.nodes[i].id.clone());
         let n = &ws.nodes[i];

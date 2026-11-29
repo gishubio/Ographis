@@ -144,9 +144,27 @@ impl App {
 
     /// The rectangle that holds these nodes with room for the name of the group above them.
     pub(super) fn frame_around(&self, nodes: &[NodeId]) -> Option<Rect> {
+        // The comments are held too, unless the box would then take in other nodes.
+        let with = self.frame_with(nodes, true)?;
+        let others = self.snarl.nodes_pos_ids().filter(|(id, _, _)| !nodes.contains(id)).any(|(id, pos, _)| {
+            let rect = self.node_rects.iter().find(|r| r.0 == id).map_or(Rect::from_min_size(pos, egui::vec2(190.0, 110.0)), |r| r.1);
+            with.contains(rect.center())
+        });
+        if others {
+            self.frame_with(nodes, false)
+        } else {
+            Some(with)
+        }
+    }
+
+    fn frame_with(&self, nodes: &[NodeId], comments: bool) -> Option<Rect> {
         let mut bounds: Option<Rect> = None;
         for (id, pos, _) in self.snarl.nodes_pos_ids().filter(|(id, _, _)| nodes.contains(id)) {
-            let rect = self.node_rects.iter().find(|r| r.0 == id).map_or(Rect::from_min_size(pos, egui::vec2(190.0, 110.0)), |r| r.1);
+            let mut rect = self.node_rects.iter().find(|r| r.0 == id).map_or(Rect::from_min_size(pos, egui::vec2(190.0, 110.0)), |r| r.1);
+            // The comment of the node, as it was drawn, is held too.
+            if let Some(c) = self.comment_rects.iter().find(|r| r.0 == id).filter(|_| comments) {
+                rect = rect.union(c.1);
+            }
             bounds = Some(bounds.map_or(rect, |b| b.union(rect)));
         }
         bounds.map(|b| Rect::from_min_max(b.min - egui::vec2(18.0, GROUP_TITLE + 16.0), b.max + egui::vec2(18.0, 18.0)))

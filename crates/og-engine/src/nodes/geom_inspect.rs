@@ -268,11 +268,14 @@ pub(super) fn run_geometry_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resu
     let at = column(&mut invalid, &name, FieldType::Text);
     let mut repaired = invalid.like();
     let mut broken: Vec<(Feature, String)> = Vec::new();
-    for f in &table.features {
-        let problem = match &f.geom {
+    // Each geometry checked on a core of its own.
+    let problems = ctx.gate.each(table.features.len(), |i| {
+        Ok(match &table.features[i].geom {
             None => Some("no geometry".to_string()),
             Some(g) => geometry_problem(g),
-        };
+        })
+    })?;
+    for (f, problem) in table.features.iter().zip(problems) {
         match problem {
             None => valid.features.push(f.clone()),
             Some(why) => broken.push((f.clone(), why)),
