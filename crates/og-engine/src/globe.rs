@@ -235,7 +235,13 @@ mod tests {
         let v = View::new(52.0, 14.0);
         let (lon, lat) = v.antipode();
         let sq = Polygon::new(
-            LineString::from(vec![(lon - 100.0, lat - 35.0), (lon + 100.0, lat - 35.0), (lon + 100.0, lat + 60.0), (lon - 100.0, lat + 60.0), (lon - 100.0, lat - 35.0)]),
+            LineString::from(vec![
+                (lon - 100.0, lat - 35.0),
+                (lon + 100.0, lat - 35.0),
+                (lon + 100.0, lat + 60.0),
+                (lon - 100.0, lat + 60.0),
+                (lon - 100.0, lat - 35.0),
+            ]),
             vec![],
         );
         let g = v.project(&Geometry::Polygon(sq)).expect("its rim shows");
@@ -246,10 +252,8 @@ mod tests {
     #[test]
     fn land_along_180_degrees_seen_from_above_a_pole_is_not_turned_inside_out() {
         // As Natural Earth gives Antarctica: a ring along 180 degrees down to the pole.
-        let south = Polygon::new(
-            LineString::from(vec![(-180.0, -90.0), (-180.0, -70.0), (0.0, -65.0), (180.0, -70.0), (180.0, -90.0), (-180.0, -90.0)]),
-            vec![],
-        );
+        let south =
+            Polygon::new(LineString::from(vec![(-180.0, -90.0), (-180.0, -70.0), (0.0, -65.0), (180.0, -70.0), (180.0, -90.0), (-180.0, -90.0)]), vec![]);
         // From above the north pole none of it shows; from above the south pole all of it.
         assert!(View::new(90.0, 0.0).project(&Geometry::Polygon(south.clone())).is_none());
         let g = View::new(-90.0, 0.0).project(&Geometry::Polygon(south)).expect("it faces us");

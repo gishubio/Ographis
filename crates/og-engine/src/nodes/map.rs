@@ -1060,7 +1060,12 @@ fn globe_or_flat(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
 
 /// The layers as they are seen on a globe, and the globe itself: the layers come in
 /// longitudes and latitudes, and go out in metres from the middle of the globe.
-fn onto_globe(p: &P, tables: &mut [(std::borrow::Cow<Table>, crate::mapdraw::LayerStyle)], names: &[String], ctx: &mut NodeCtx) -> Result<crate::mapdraw::Sphere> {
+fn onto_globe(
+    p: &P,
+    tables: &mut [(std::borrow::Cow<Table>, crate::mapdraw::LayerStyle)],
+    names: &[String],
+    ctx: &mut NodeCtx,
+) -> Result<crate::mapdraw::Sphere> {
     let degrees = |key: &str, label: &str| -> Result<Option<f64>> {
         match p.get(key) {
             None => Ok(None),
@@ -1082,7 +1087,13 @@ fn onto_globe(p: &P, tables: &mut [(std::borrow::Cow<Table>, crate::mapdraw::Lay
             let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
             let e = crate::mapdraw::extent_of(&layers).unwrap_or([-180.0, -90.0, 180.0, 90.0]);
             let (a, o) = (a.unwrap_or((e[1] + e[3]) / 2.0), o.unwrap_or((e[0] + e[2]) / 2.0));
-            ctx.notes.info(format!("the globe is seen from above {:.1}° {}, {:.1}° {}, the middle of the layers", a.abs(), if a < 0.0 { "S" } else { "N" }, o.abs(), if o < 0.0 { "W" } else { "E" }));
+            ctx.notes.info(format!(
+                "the globe is seen from above {:.1}° {}, {:.1}° {}, the middle of the layers",
+                a.abs(),
+                if a < 0.0 { "S" } else { "N" },
+                o.abs(),
+                if o < 0.0 { "W" } else { "E" }
+            ));
             (a, o)
         }
     };
@@ -1132,11 +1143,7 @@ fn onto_globe(p: &P, tables: &mut [(std::borrow::Cow<Table>, crate::mapdraw::Lay
         }
     };
     let every = degrees("globe_grid", "Lines of longitude and latitude every")?.unwrap_or(15.0);
-    let lines = if every > 0.0 {
-        view.graticule(every).into_iter().map(|l| l.0.into_iter().map(|c| (c.x, c.y)).collect()).collect()
-    } else {
-        Vec::new()
-    };
+    let lines = if every > 0.0 { view.graticule(every).into_iter().map(|l| l.0.into_iter().map(|c| (c.x, c.y)).collect()).collect() } else { Vec::new() };
     Ok(crate::mapdraw::Sphere {
         radius: crate::globe::RADIUS,
         sea: colour("globe_sea", "Sea", [0xc6, 0xd9, 0xe8, 255])?,

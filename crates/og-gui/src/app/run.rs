@@ -334,7 +334,6 @@ impl App {
         drop_counted(Some(std::mem::take(&mut *self.splat_sources.borrow_mut())), &f);
     }
 
-
     /// Takes in what a run reports.
     pub fn on_run_msg(&mut self, msg: RunMsg) {
         match msg {

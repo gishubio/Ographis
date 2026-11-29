@@ -993,7 +993,6 @@ pub(super) fn draw_sphere_over(pixmap: &mut Canvas, sp: &super::Sphere, to_px: &
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
