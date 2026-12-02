@@ -49,7 +49,7 @@ which are worth a look when you change something that is drawn.
 
 The example IFC files are made by `tools/make_hospital_ifc.py` and `tools/make_ifc_example.py`.
 After a change to them, check the files against the schema and all its rules, as strict
-readers such as FME do: `pip install ifcopenshell`, then `python3 tools/check_ifc.py`. The
+readers such as FME do: `pip install ifcopenshell pytest`, then `python3 tools/check_ifc.py`. The
 check on GitHub runs it too, and the tests hold the files to a few of the rules without Python.
 
 A pull request should leave every test passing, `cargo fmt` without changes and clippy

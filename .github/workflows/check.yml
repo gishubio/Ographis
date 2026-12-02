@@ -31,5 +31,6 @@ jobs:
       # as FME read them. The tests check a few of the rules too, without Python.
       - name: IFC files
         run: |
-          pip install --break-system-packages ifcopenshell
+          # pytest too: ifcopenshell checks the rules of the schema with it.
+          pip install --break-system-packages ifcopenshell pytest
           python3 tools/check_ifc.py

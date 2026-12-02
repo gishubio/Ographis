@@ -2,7 +2,7 @@
 """Checks IFC files against the schema and its rules with ifcopenshell, as FME and other
 programs read them strictly.
 
-    pip install ifcopenshell
+    pip install ifcopenshell pytest
     python3 tools/check_ifc.py                          # every .ifc under examples
     python3 tools/check_ifc.py some/file.ifc folder     # files, and every .ifc in folders
     python3 tools/check_ifc.py folder --csv report.csv  # a row for each remark, too
@@ -51,6 +51,9 @@ for n, path in enumerate(files, 1):
     logger = ifcopenshell.validate.json_logger()
     try:
         ifcopenshell.validate.validate(str(path), logger, express_rules=True)
+    except ModuleNotFoundError as e:
+        # Not the file: a module that ifcopenshell needs for the rules, such as pytest.
+        sys.exit(f"ifcopenshell needs the module {e.name}: pip install {e.name.lstrip('_')}")
     except Exception as e:  # a file that cannot be read at all
         bad += 1
         print(f"[{n}/{len(files)}] {name}: could not be read: {e}")
