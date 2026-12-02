@@ -77,6 +77,7 @@ impl Drop for HeadersFor {
 }
 
 fn open(name: &str, shown: &str) -> Result<Dataset> {
+    og_engine::web::check_offline(name)?;
     Dataset::open_ex(name, DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_VECTOR | GdalOpenFlags::GDAL_OF_READONLY, ..Default::default() })
         .map_err(|e| GbError(format!("Cannot read {} as a web service: {}", shown, crate::last_gdal_error().unwrap_or_else(|| e.to_string()))))
 }

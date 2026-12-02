@@ -47,6 +47,11 @@ The tests of the program need a graphics driver; Mesa's software renderer will d
 (`sudo apt install mesa-vulkan-drivers`). They save screenshots in `target/screenshots`,
 which are worth a look when you change something that is drawn.
 
+The example IFC files are made by `tools/make_hospital_ifc.py` and `tools/make_ifc_example.py`.
+After a change to them, check the files against the schema and all its rules, as strict
+readers such as FME do: `pip install ifcopenshell`, then `python3 tools/check_ifc.py`. The
+check on GitHub runs it too, and the tests hold the files to a few of the rules without Python.
+
 A pull request should leave every test passing, `cargo fmt` without changes and clippy
 without warnings. A new tool or a fixed bug comes with a test.
 

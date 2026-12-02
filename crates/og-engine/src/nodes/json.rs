@@ -151,6 +151,39 @@ pub(super) const EXPLODE_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "keep", label: "Keep the JSON attribute", kind: ParamKind::Choice(YES_NO), default: "false", hint: "" },
 ];
 
+pub(super) const EXPLODE_XML_PARAMS: &[ParamSpec] = &[
+    ParamSpec { key: "attribute", label: "XML in", kind: ParamKind::Attribute("Input"), default: "", hint: "The attribute with the XML, such as the answer of a web service" },
+    ParamSpec {
+        key: "path",
+        label: "Elements at",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The path of element names to the elements to make features of, from the outermost element, such as svar.mottagning: a feature for each mottagning in svar. Empty: the elements within the outermost",
+    },
+    ParamSpec {
+        key: "prefix",
+        label: "Prefix",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Put before the names of the values of each element. Empty uses the names in the XML, and a name the stream has already gets the name of the element in front",
+    },
+    ParamSpec {
+        key: "index_attr",
+        label: "Number the elements",
+        kind: ParamKind::OptionalName("element"),
+        default: "",
+        hint: "The place of each element among the others, from 0, in an attribute",
+    },
+    ParamSpec {
+        key: "prefixes",
+        label: "Prefixes of names",
+        kind: ParamKind::Choice(PREFIXES),
+        default: "drop",
+        hint: "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The path then has them too",
+    },
+    ParamSpec { key: "keep", label: "Keep the XML attribute", kind: ParamKind::Choice(YES_NO), default: "false", hint: "" },
+];
+
 /// What becomes of an object in an element of a list.
 const OBJECTS: &[(&str, &str)] = &[
     ("flatten", "An attribute per value: adress.ort"),
@@ -191,14 +224,35 @@ fn top_level(v: &Json, prefix: &str, out: &mut Vec<(String, Value)>) {
 }
 
 pub(super) fn run_explode(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    explode(p, inp, ctx, &|v| json_of(v).ok().flatten(), "JSON")
+}
+
+/// Explode XML list: the elements of the same name at a place in XML, a feature for each, as
+/// Explode JSON list does with a list. One element alone is a list of one.
+pub(super) fn run_explode_xml(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let keep = p.get("prefixes").as_deref() == Some("keep");
+    explode(
+        p,
+        inp,
+        ctx,
+        &|v| match v {
+            Value::Text(t) => crate::xml::to_json_with(t, keep).ok(),
+            _ => None,
+        },
+        "XML",
+    )
+}
+
+fn explode(p: &P, inp: &Inputs, ctx: &mut NodeCtx, read: &dyn Fn(&Value) -> Option<Json>, what: &str) -> Result<Outputs> {
     let table = input(inp, "Input");
-    let attr = p.need("attribute", "Choose the attribute that holds the JSON with the list.")?;
+    let attr = p.need("attribute", &format!("Choose the attribute that holds the {} with the list.", what))?;
     let at = table.need_field(&attr)?;
     let path_text = p.get("path").unwrap_or_default();
     // Several lists in step, as the time series of SMHI and Open-Meteo: a row for each place.
     if path_text.contains(',') {
-        return explode_in_step(p, table, at, &path_text, ctx);
+        return explode_in_step(p, table, at, &path_text, ctx, read);
     }
+    let xml = what == "XML";
     let path = json::parse_path(&path_text)?;
     // The name the values of a list of plain values get: the last name in the path, or the attribute.
     let list_name = path.iter().rev().find_map(|s| if let Step::Key(k) = s { Some(k.clone()) } else { None }).unwrap_or_else(|| attr.clone());
@@ -210,10 +264,11 @@ pub(super) fn run_explode(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     let mut rows = Vec::new();
     let mut other = table.like();
     for f in &table.features {
-        let list = match json_of(&f.attrs[at]) {
-            Ok(Some(v)) => json::get(&v, &path).cloned(),
-            _ => None,
-        };
+        let list = read(&f.attrs[at]).and_then(|v| json::get(&v, &path).cloned()).map(|l| match l {
+            // In XML an element that comes once is no list, but a list of one.
+            Json::Object(_) if xml => Json::Array(vec![l]),
+            l => l,
+        });
         let Some(Json::Array(items)) = list.filter(|l| matches!(l, Json::Array(a) if !a.is_empty())) else {
             other.features.push(f.clone());
             continue;
@@ -244,7 +299,7 @@ pub(super) fn run_explode(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
 
 /// Explodes several lists side by side: element 0 of each in the first row, 1 in the next.
 /// A shorter list gives empty values at the end.
-pub(super) fn explode_in_step(p: &P, table: &Table, at: usize, paths_text: &str, ctx: &mut NodeCtx) -> Result<Outputs> {
+pub(super) fn explode_in_step(p: &P, table: &Table, at: usize, paths_text: &str, ctx: &mut NodeCtx, read: &dyn Fn(&Value) -> Option<Json>) -> Result<Outputs> {
     let paths: Vec<(String, Vec<Step>)> =
         paths_text.split(',').map(|t| t.trim()).filter(|t| !t.is_empty()).map(|t| Ok((name_of_path(t), json::parse_path(t)?))).collect::<Result<_>>()?;
     let prefix = p.get("prefix").unwrap_or_default();
@@ -254,9 +309,9 @@ pub(super) fn explode_in_step(p: &P, table: &Table, at: usize, paths_text: &str,
     let attr = table.fields[at].name.clone();
     let (mut rows, mut other) = (Vec::new(), table.like());
     for f in &table.features {
-        let v = match json_of(&f.attrs[at]) {
-            Ok(Some(v)) => v,
-            _ => {
+        let v = match read(&f.attrs[at]) {
+            Some(v) => v,
+            None => {
                 other.features.push(f.clone());
                 continue;
             }
@@ -416,7 +471,16 @@ pub(super) const XML_EXTRACT_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "A path of element names and the attribute it goes to, such as Fastighet.Adress.Ort or Fastighet.Tel[1], from the outermost element. An XML attribute is taken by its name, as Fastighet.id. An empty name takes the last part of the path",
     },
+    ParamSpec {
+        key: "prefixes",
+        label: "Prefixes of names",
+        kind: ParamKind::Choice(PREFIXES),
+        default: "drop",
+        hint: "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The paths then have them too",
+    },
 ];
+
+pub(super) const PREFIXES: &[(&str, &str)] = &[("drop", "Left off, as Fastighet"), ("keep", "Kept, as reg:Fastighet")];
 
 /// The rows of path and name, as they are stored: a JSON list of [path, name].
 pub fn json_paths_of(params: &Params, key: &str) -> Vec<(String, String)> {
@@ -455,12 +519,13 @@ pub(super) fn run_xml_extract(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
     let table = input(inp, "Input");
     let attr = p.need("attribute", "Choose the attribute that holds the XML.")?;
     let at = table.need_field(&attr)?;
+    let keep = p.get("prefixes").as_deref() == Some("keep");
     let parse = |v: &Value| -> std::result::Result<Option<Json>, String> {
         let text = v.to_text();
         if v.is_null() || text.trim().is_empty() {
             return Ok(None);
         }
-        crate::xml::to_json(&text).map(Some).map_err(|e| e.0)
+        crate::xml::to_json_with(&text, keep).map(Some).map_err(|e| e.0)
     };
     extract_values(p, table, at, &parse, "xml_error", ctx)
 }
@@ -705,6 +770,112 @@ pub(super) fn run_build(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
     Ok(vec![("Output".into(), out)])
 }
 
+pub(super) const BUILD_XML_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "attributes",
+        label: "Attributes",
+        kind: ParamKind::Attributes("Input"),
+        default: "",
+        hint: "The attributes to put in. Names with a dot become elements within elements, as adress.ort; a name starting with @ an XML attribute, as @id or adress.@typ; #text the text of an element. Empty puts in all of them",
+    },
+    ParamSpec { key: "result", label: "Write to", kind: ParamKind::Text, default: "xml", hint: "The attribute that gets the XML text" },
+    ParamSpec { key: "element", label: "Element of a feature", kind: ParamKind::Text, default: "feature", hint: "Such as Fastighet, or soap:Body with a namespace" },
+    ParamSpec {
+        key: "gather",
+        label: "Make",
+        kind: ParamKind::Choice(&[("each", "An element for each feature"), ("all", "One document of all the features"), ("group", "A document for each value of an attribute")]),
+        default: "each",
+        hint: "",
+    },
+    ParamSpec { key: "gather_by", label: "Documents by", kind: ParamKind::Attribute("Input"), default: "", hint: "The attribute whose values each get a document. Its feature keeps the value" },
+    ParamSpec { key: "outer", label: "Outer element", kind: ParamKind::Text, default: "features", hint: "Around the elements of the features, when they are gathered" },
+    ParamSpec {
+        key: "namespaces",
+        label: "Namespaces",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Such as soap=http://schemas.xmlsoap.org/soap/envelope/, one by one with ;, and an address alone for names without a prefix. On the outermost element",
+    },
+    ParamSpec {
+        key: "geometry",
+        label: "Geometry",
+        kind: ParamKind::Choice(&[("none", "Left out"), ("wkt", "As WKT, in geometry")]),
+        default: "none",
+        hint: "In the coordinates of the stream",
+    },
+    ParamSpec { key: "declaration", label: "With <?xml ...?> first", kind: ParamKind::Choice(YES_NO), default: "false", hint: "Some services want it, most do without" },
+    ParamSpec { key: "pretty", label: "Over several lines", kind: ParamKind::Choice(YES_NO), default: "false", hint: "Easier to read, longer" },
+];
+
+/// Build XML: the attributes as an XML element in an attribute, as Build JSON makes JSON, or
+/// gathered into documents.
+pub(super) fn run_build_xml(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let table = input(inp, "Input");
+    let chosen = p.list("attributes");
+    let idx: Vec<usize> =
+        if chosen.is_empty() { (0..table.fields.len()).collect() } else { chosen.iter().map(|n| table.need_field(n)).collect::<Result<_>>()? };
+    let result = p.get("result").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "xml".into());
+    let element = p.get("element").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "feature".into());
+    let outer = p.get("outer").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "features".into());
+    let ns = crate::xml::namespaces(&p.get("namespaces").unwrap_or_default())?;
+    let (declaration, pretty) = (p.flag("declaration"), p.flag("pretty"));
+    let geometry = p.get("geometry").unwrap_or_else(|| "none".into());
+    let gather = p.get("gather").unwrap_or_else(|| "each".into());
+    let object = |f: &crate::model::Feature| feature_object(table, f, &idx, true, true, &geometry);
+    if gather == "each" {
+        let mut out = table.clone();
+        let at = match out.field_index(&result) {
+            Some(i) => {
+                out.fields[i].ty = crate::model::FieldType::Text;
+                i
+            }
+            None => {
+                out.fields.push(Field::new(result.clone(), crate::model::FieldType::Text));
+                out.features.iter_mut().for_each(|f| f.attrs.push(Value::Null));
+                out.fields.len() - 1
+            }
+        };
+        for (f, src) in out.features.iter_mut().zip(&table.features) {
+            f.attrs[at] = Value::Text(crate::xml::document(None, &element, &[object(src)], &ns, declaration, pretty));
+        }
+        ctx.notes.info(format!("{} attributes in {}", idx.len(), result));
+        return Ok(vec![("Output".into(), out)]);
+    }
+    let by = if gather == "group" {
+        let a = p.need("gather_by", "Choose the attribute whose values each get a document.")?;
+        Some(table.need_field(&a)?)
+    } else {
+        None
+    };
+    let mut groups: Vec<(Value, Vec<usize>)> = Vec::new();
+    for (row, f) in table.features.iter().enumerate() {
+        let key = by.map_or(Value::Null, |i| f.attrs[i].clone());
+        match groups.iter_mut().find(|g| g.0 == key) {
+            Some(g) => g.1.push(row),
+            None => groups.push((key, vec![row])),
+        }
+    }
+    let mut out = table.like();
+    out.fields = Vec::new();
+    if let Some(i) = by {
+        out.fields.push(table.fields[i].clone());
+    }
+    out.fields.push(Field::new(result.clone(), crate::model::FieldType::Text));
+    out.fields.push(Field::new("count", crate::model::FieldType::Int));
+    for (key, rows) in &groups {
+        let items: Vec<Json> = rows.iter().map(|r| object(&table.features[*r])).collect();
+        let mut attrs = Vec::new();
+        if by.is_some() {
+            attrs.push(key.clone());
+        }
+        attrs.push(Value::Text(crate::xml::document(Some(&outer), &element, &items, &ns, declaration, pretty)));
+        attrs.push(Value::Int(rows.len() as i64));
+        out.features.push(crate::model::Feature { attrs, geom: None, z: None });
+    }
+    ctx.notes.info(format!("{} documents", fmt_count(out.len() as u64)));
+    Ok(vec![("Output".into(), out)])
+}
+
 /// Build JSON as lists: one feature with all the objects, or one for each value of an
 /// attribute, which keeps the value.
 fn gather_build(p: &P, table: &crate::model::Table, gather: &str, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -805,7 +976,7 @@ pub(super) const TYPES: &[NodeType] = &[
         title: "Extract XML values",
         hidden: false,
         group: Group::Transformer,
-        category: "JSON",
+        category: "XML",
         desc: "Takes chosen values out of the XML in an attribute, such as the answer of a web service, each by its path of element names, such as Fastighet.Adress.Ort or Fastighet.Tel[1], into attributes. An XML attribute is taken by its name. A value that is not there is left empty. Features whose attribute is not XML go to Failed.",
         inputs: &["Input"],
         outputs: &["Output", "Failed"],
@@ -836,6 +1007,40 @@ pub(super) const TYPES: &[NodeType] = &[
         summary: |p| match p.get("columns_from").filter(|c| !c.trim().is_empty()) {
             Some(c) => format!("columns from {}", c),
             None => "a row per value".into(),
+        },
+    },
+    NodeType {
+        name: "XmlExploder",
+        title: "Explode XML list",
+        hidden: false,
+        group: Group::Transformer,
+        category: "XML",
+        desc: "Makes a feature of each element of the same name at a place in XML in an attribute, such as each mottagning in the answer of a web service, with the elements within it and its XML attributes as attributes. Those without such elements go to Other.",
+        inputs: &["Input"],
+        outputs: &["Exploded", "Other"],
+        ports: None,
+        params: EXPLODE_XML_PARAMS,
+        run: run_explode_xml,
+        summary: |p| p.get("path").unwrap_or_default(),
+    },
+    NodeType {
+        name: "XmlBuilder",
+        title: "Build XML",
+        hidden: false,
+        group: Group::Transformer,
+        category: "XML",
+        desc: "Writes attributes as XML in an attribute of its own, as Build JSON writes JSON: names with a dot as elements within elements, names starting with @ as XML attributes, lists in JSON as the element again, and namespaces on the outermost element. For a web service that wants XML, such as the body of a SOAP request to HTTP request, or a document for each value.",
+        inputs: &["Input"],
+        outputs: &["Output"],
+        ports: None,
+        params: BUILD_XML_PARAMS,
+        run: run_build_xml,
+        summary: |p| {
+            let e = p.get("element").unwrap_or_else(|| "feature".into());
+            match p.list("attributes").len() {
+                0 => format!("<{}>, all attributes", e),
+                n => format!("<{}>, {} attributes", e, n),
+            }
         },
     },
     NodeType {

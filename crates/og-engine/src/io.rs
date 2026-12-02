@@ -93,13 +93,15 @@ pub enum RasterMode {
 
 /// The file extensions that are read as rasters. `dem`, `bil` and their kin are grids with
 /// a `.hdr` beside them, as GTOPO30, SRTM30 and GMTED are given; `dem` alone is also the
-/// ASCII format of the USGS.
+/// ASCII format of the USGS. `xyz` is heights as text, a point per line, as Lantmäteriet
+/// gives Markhöjdmodell grid 50+.
 pub fn is_raster(ext: &str) -> bool {
     matches!(
         ext,
         "tif"
             | "tiff"
             | "asc"
+            | "xyz"
             | "img"
             | "vrt"
             | "jp2"
@@ -605,6 +607,21 @@ pub trait Backend: Sync {
         Err(crate::model::GbError(format!("This build cannot read from the web: {}", url)))
     }
     /// Sends a request with a method, such as POST, and a body to send. GET sends no body.
+    /// As http_send, with a client certificate for a service that asks for one (mTLS): the
+    /// file, a .pem with the certificate and its key or a .pfx or .p12, and its password.
+    fn http_send_with_certificate(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(String, String)],
+        body: Option<&str>,
+        timeout_s: u64,
+        certificate: (&str, &str),
+    ) -> Result<HttpAnswer> {
+        let _ = (method, url, headers, body, timeout_s, certificate);
+        Err(crate::model::GbError("Client certificates need the GDAL support.".into()))
+    }
+
     fn http_send(&self, method: &str, url: &str, headers: &[(String, String)], body: Option<&str>, timeout_s: u64) -> Result<HttpAnswer> {
         let _ = body;
         if method == "GET" {

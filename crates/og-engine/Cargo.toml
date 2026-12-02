@@ -16,6 +16,7 @@ serde_json.workspace = true
 encoding_rs = "0.8"
 wkt = "0.15"
 rstar = "0.12"
+i_overlay = { version = "4.5", default-features = false }
 bytes = "1"
 # DWG drawings. Released often, so held at one version until the next is tried.
 acadrust = "=0.6.8"
@@ -26,6 +27,10 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 # Spreads the shading and rendering of terrain over the cores.
 rayon = "1.12"
+# The cells of H3, the grid of hexagons over the whole earth, in Rust.
+h3o = "0.11"
+# Descriptions of web APIs (OpenAPI) are often written in YAML.
+serde_yaml_ng = "0.10"
 e57 = "0.11"
 # Signs the token of a Google service account (RS256), for Google Sheets. Already in the
 # build through rustls, as is base64, which reads its key.

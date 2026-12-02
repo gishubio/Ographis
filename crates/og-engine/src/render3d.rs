@@ -439,6 +439,10 @@ pub struct Settings {
     pub clouds: f32,
     /// How hazy the air is, 0 to 1: far things fade into the colour of the horizon.
     pub haze: f32,
+    /// The haze of rain and falling snow, 0 to 1. Unlike `haze` it is measured against the
+    /// size of the scene, so that a little rain over a whole region, seen from far off, does
+    /// not hide it.
+    pub weather_haze: f32,
     /// How many times light bounces between surfaces before it reaches the eye: 1 is quick,
     /// 3 lights courtyards and arcades as they are.
     pub bounces: u32,
@@ -563,6 +567,7 @@ impl Default for Settings {
             ground: true,
             clouds: 0.0,
             haze: 0.0,
+            weather_haze: 0.0,
             bounces: 1,
             reflections: false,
             look: Look::Materials,
@@ -1112,7 +1117,7 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
     let (sa, salt) = ((s.sun_azimuth as f32).to_radians(), (s.sun_altitude.clamp(-20.0, 90.0) as f32).to_radians());
     let sun_dir = norm([sa.sin() * salt.cos(), sa.cos() * salt.cos(), salt.sin()]);
     let clouds = s.clouds.clamp(0.0, 1.0);
-    let haze = s.haze.clamp(0.0, 1.0);
+    let haze = s.haze.max(s.weather_haze).clamp(0.0, 1.0);
     let through_air = sun_colour(salt.max(0.0), haze);
     let above = ((salt.to_degrees() + 1.0) / 3.0).clamp(0.0, 1.0);
     let sun_col = if s.night {
@@ -1157,7 +1162,16 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         let waves = (w.waves + s.wind.clamp(0.0, 1.0) * 0.8).clamp(0.0, 1.0) * (1.0 - s.ice.clamp(0.0, 1.0));
         WaterIn { z, areas, waves }
     });
-    let haze_len = (haze > 0.0).then(|| 40_000.0 * (1.0 - haze).powi(2) + 300.0);
+    // The distance over which haze takes half the colour: in metres for haze of the air,
+    // and for the haze of rain and snow as much longer as the scene is larger than a few
+    // kilometres, so that it veils a region seen from far off as it veils a town.
+    let len = |h: f32| 40_000.0 * (1.0 - h.clamp(0.0, 1.0)).powi(2) + 300.0;
+    let air_len = (s.haze > 0.0).then(|| len(s.haze));
+    let weather_len = (s.weather_haze > 0.0).then(|| len(s.weather_haze) * (reach / 4_000.0).max(1.0));
+    let haze_len = match (air_len, weather_len) {
+        (Some(a), Some(w)) => Some(a.min(w)),
+        (a, w) => a.or(w),
+    };
     // The lights: a street lamp lights the ground a few metres around it, and is seen as far
     // as it is weaker than a hundredth of what it gives under it.
     let lights: Vec<LightIn> = s
@@ -2259,6 +2273,59 @@ mod tests {
         };
         assert!(bow(8.0, 1.0).rgba != bow(8.0, 0.0).rgba, "a rainbow with the sun low");
         assert!(bow(60.0, 1.0).rgba == bow(60.0, 0.0).rgba, "no rainbow with the sun high");
+    }
+
+    /// A region of 300 × 200 km, 10 km thick, as a diorama of a county.
+    fn region() -> Mesh {
+        let mut m = cube();
+        for p in m.positions.iter_mut() {
+            *p = [p[0] * 75_000.0, p[1] * 50_000.0, p[2] * 3_333.0];
+        }
+        m
+    }
+
+    #[test]
+    fn a_little_rain_or_snow_does_not_hide_a_region_seen_from_far_off() {
+        let m = region();
+        // From 400 km, 45° down, as a picture of a whole county.
+        let far = |weather: f32, snow: bool| {
+            shot(&m, |s| {
+                s.elevation = 45.0;
+                s.distance = Some(400_000.0);
+                if snow {
+                    s.snow_fall = weather;
+                } else {
+                    s.rain = weather;
+                }
+                // As Render 3D scene sets it.
+                s.weather_haze = if snow { 0.5 } else { 0.4 } * weather.sqrt();
+            })
+        };
+        let red = |img: &RasterImage| img.rgba.chunks(4).filter(|p| p[0] as i32 > p[1] as i32 + 40).count();
+        let clear = red(&far(0.0, false));
+        assert!(clear > 1000, "{}", clear);
+        for snow in [false, true] {
+            let wet = red(&far(0.01, snow));
+            assert!(wet * 10 > clear * 9, "1% {}: {} of {} red pixels left", if snow { "snow" } else { "rain" }, wet, clear);
+            // A downpour veils it more, but still does not hide it.
+            assert!(red(&far(1.0, snow)) * 4 > clear, "a downpour");
+        }
+    }
+
+    #[test]
+    fn bolts_of_lightning_are_seen_when_the_camera_looks_down() {
+        let m = region();
+        let white = |img: &RasterImage| img.rgba.chunks(4).filter(|p| p[0] > 240 && p[1] > 240 && p[2] > 240).count();
+        let look = |bolts: u32| {
+            shot(&m, |s| {
+                s.elevation = 45.0;
+                s.distance = Some(400_000.0);
+                s.clouds = 0.9;
+                s.lightning = bolts;
+            })
+        };
+        let (calm, storm) = (white(&look(0)), white(&look(3)));
+        assert!(storm > calm + 20, "white-hot bolts in the picture: {} against {}", storm, calm);
     }
 
     #[test]

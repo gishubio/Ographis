@@ -50,6 +50,20 @@ pub struct ApiConnection {
     /// Empty asks the address the connection is for.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub test_url: String,
+    /// Where the browser goes to log in, for "oauth2_browser".
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub authorize_url: String,
+    /// What the service gave at the login in the browser, to fetch new tokens with until it
+    /// runs out or is taken back.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub refresh: String,
+    /// A client certificate for services that ask for one (mTLS): a .pem with the
+    /// certificate and its key, or a .pfx or .p12 with its password.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub certificate: String,
+    /// The password of a .pfx or .p12 certificate.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub certificate_password: String,
 }
 
 pub const AUTH_KINDS: &[(&str, &str)] = &[
@@ -59,6 +73,7 @@ pub const AUTH_KINDS: &[(&str, &str)] = &[
     ("bearer", "A token: Authorization: Bearer"),
     ("basic", "A user and a password"),
     ("oauth2", "OAuth2: a client id and a secret"),
+    ("oauth2_browser", "OAuth2: log in in the browser"),
     ("google", "A Google service account: its key, as JSON"),
 ];
 
@@ -123,6 +138,15 @@ pub struct Client<'a> {
     pub timeout_s: u64,
     /// How many times a request is sent again when the service is busy or away.
     pub retries: u32,
+    /// The wait before the first try again; it is doubled for each try after it, unless the
+    /// service says how long to wait.
+    pub first_wait: Duration,
+    /// Also sent again when the service fails within itself, 500 and the other errors of
+    /// 5xx, as some do now and then; not only when it is busy or briefly away.
+    pub on_server_error: bool,
+    /// At most this long for a request with all its tries: then the last answer or error
+    /// stands. None: as long as the tries take.
+    pub give_up: Option<Duration>,
     /// The least time between two requests.
     pub gap: Duration,
     last: Option<Instant>,
@@ -196,9 +220,279 @@ impl RequestLog {
 
 static TOKENS: Mutex<Option<HashMap<String, (String, Instant)>>> = Mutex::new(None);
 
+// ---------- Logging in in the browser (OAuth2 with PKCE) ----------
+
+/// Known services to log in to, with where the browser goes and where tokens are fetched,
+/// and the scope that gives a token to fetch new ones with.
+pub const LOGIN_SERVICES: &[(&str, &str, &str, &str)] = &[
+    ("ArcGIS Online", "https://www.arcgis.com/sharing/rest/oauth2/authorize", "https://www.arcgis.com/sharing/rest/oauth2/token", ""),
+    (
+        "Microsoft",
+        "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+        "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+        "offline_access",
+    ),
+    ("Google", "https://accounts.google.com/o/oauth2/v2/auth", "https://oauth2.googleapis.com/token", ""),
+];
+
+/// Keeps the access token of a token answer for the connection, and gives it and the
+/// token to fetch new ones with, if the service gave one.
+fn keep_token(c: &ApiConnection, body: &str) -> Result<(String, Option<String>)> {
+    let v = json::parse(body).map_err(|_| GbError(format!("The answer with the token for {} is not JSON.", c.name)))?;
+    let token = v.get("access_token").and_then(|t| t.as_str()).ok_or_else(|| GbError(format!("The answer for {} has no access_token.", c.name)))?.to_string();
+    let life = v.get("expires_in").and_then(|e| e.as_f64().or_else(|| e.as_str().and_then(|s| s.parse().ok()))).unwrap_or(3600.0);
+    if let Ok(mut g) = TOKENS.lock() {
+        g.get_or_insert_with(HashMap::new).insert(c.name.clone(), (token.clone(), Instant::now() + Duration::from_secs_f64(life.max(1.0))));
+    }
+    let refresh = v.get("refresh_token").and_then(|t| t.as_str()).map(str::to_string);
+    Ok((token, refresh))
+}
+
+/// Random letters and digits, as a verifier or a state.
+fn random_text(n: usize) -> String {
+    use ring::rand::SecureRandom;
+    let mut bytes = vec![0u8; n];
+    let _ = ring::rand::SystemRandom::new().fill(&mut bytes);
+    const SET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+    bytes.iter().map(|b| SET[*b as usize % SET.len()] as char).collect()
+}
+
+/// The challenge of PKCE for a verifier: its SHA-256, in base64 for addresses.
+fn challenge(verifier: &str) -> String {
+    use base64::Engine;
+    let d = ring::digest::digest(&ring::digest::SHA256, verifier.as_bytes());
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(d.as_ref())
+}
+
+/// Logs in to the service of a connection in the browser: `open` opens the address where
+/// the user logs in, and the service sends the browser back to a port on this computer,
+/// where Ographis waits at most `wait`. Gives the token to fetch new tokens with, to keep in
+/// the connection, or nothing if the service gives none.
+pub fn login_in_browser(
+    backend: &dyn Backend,
+    c: &ApiConnection,
+    open: &dyn Fn(&str) -> std::result::Result<(), String>,
+    wait: Duration,
+) -> Result<Option<String>> {
+    if c.authorize_url.trim().is_empty() || c.token_url.trim().is_empty() {
+        return err("Write where the browser logs in and where tokens are fetched, or choose a known service.");
+    }
+    if c.user.trim().is_empty() {
+        return err("Write the client id that the service gave when the application was registered.");
+    }
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").map_err(|e| GbError(format!("Cannot wait for the answer of the login: {}", e)))?;
+    let port = listener.local_addr().map_err(|e| GbError(e.to_string()))?.port();
+    let redirect = format!("http://127.0.0.1:{}/", port);
+    let (verifier, state) = (random_text(64), random_text(24));
+    let mut url = c.authorize_url.trim().to_string();
+    for (k, v) in [
+        ("response_type", "code".to_string()),
+        ("client_id", c.user.trim().to_string()),
+        ("redirect_uri", redirect.clone()),
+        ("state", state.clone()),
+        ("code_challenge", challenge(&verifier)),
+        ("code_challenge_method", "S256".to_string()),
+    ] {
+        url = set_query(&url, k, &v);
+    }
+    if !c.scope.trim().is_empty() {
+        url = set_query(&url, "scope", c.scope.trim());
+    }
+    if url.contains("accounts.google.com") {
+        // Google gives a token to fetch new ones with only when asked so.
+        url = set_query(&set_query(&url, "access_type", "offline"), "prompt", "consent");
+    }
+    open(&url).map_err(|e| GbError(format!("Cannot open the browser: {}", e)))?;
+    // The browser comes back with the code, or with an error.
+    listener.set_nonblocking(true).map_err(|e| GbError(e.to_string()))?;
+    let until = Instant::now() + wait;
+    let (mut stream, line) = loop {
+        match listener.accept() {
+            Ok((stream, _)) => {
+                use std::io::BufRead;
+                let _ = stream.set_nonblocking(false);
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
+                let mut reader = std::io::BufReader::new(stream.try_clone().map_err(|e| GbError(e.to_string()))?);
+                let mut first = String::new();
+                let _ = reader.read_line(&mut first);
+                // A browser may ask for an icon first.
+                if first.contains("favicon") {
+                    continue;
+                }
+                break (stream, first);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                if Instant::now() > until {
+                    return err("No login came back from the browser in time. Try again.");
+                }
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(e) => return err(format!("The answer of the login could not be read: {}", e)),
+        }
+    };
+    let query = line.split_whitespace().nth(1).and_then(|p| p.split_once('?')).map(|x| x.1.to_string()).unwrap_or_default();
+    let value = |k: &str| -> Option<String> {
+        query.split('&').find_map(|kv| {
+            let (a, b) = kv.split_once('=')?;
+            (a == k).then(|| decode(b))
+        })
+    };
+    let ok = value("code").is_some() && value("state").as_deref() == Some(state.as_str());
+    let page = if ok {
+        "<html><body style='font-family:sans-serif'><h2>Logged in</h2><p>Ographis has the login. This page can be closed.</p></body></html>"
+    } else {
+        "<html><body style='font-family:sans-serif'><h2>Not logged in</h2><p>Go back to Ographis and try again.</p></body></html>"
+    };
+    {
+        use std::io::Write;
+        let _ =
+            write!(stream, "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}", page.len(), page);
+    }
+    if let Some(e) = value("error") {
+        return err(format!("The service did not log in: {} {}", e, value("error_description").unwrap_or_default()));
+    }
+    if value("state").as_deref() != Some(state.as_str()) {
+        return err("The answer of the login was not the one asked for, so it is not used.");
+    }
+    let code = value("code").ok_or_else(|| GbError("The service sent no code back.".into()))?;
+    let mut form = format!(
+        "grant_type=authorization_code&code={}&redirect_uri={}&client_id={}&code_verifier={}",
+        encode(&code),
+        encode(&redirect),
+        encode(c.user.trim()),
+        encode(&verifier)
+    );
+    if !c.secret.trim().is_empty() {
+        form.push_str(&format!("&client_secret={}", encode(c.secret.trim())));
+    }
+    let headers = vec![("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string()), ("Accept".to_string(), "application/json".to_string())];
+    check_offline(c.token_url.trim())?;
+    let a = backend.http_send("POST", c.token_url.trim(), &headers, Some(&form), 30)?;
+    if a.status >= 400 {
+        return err(format!(
+            "The token could not be fetched after the login: the service answered {}. {}",
+            a.status,
+            a.body.chars().take(200).collect::<String>()
+        ));
+    }
+    let (_, refresh) = keep_token(c, &a.body)?;
+    Ok(refresh)
+}
+
+/// A part of an address with %xx and + turned back into what they stand for.
+fn decode(s: &str) -> String {
+    let bytes = s.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => match u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                Ok(b) => {
+                    out.push(b);
+                    i += 3;
+                    continue;
+                }
+                Err(_) => out.push(b'%'),
+            },
+            b'+' => out.push(b' '),
+            b => out.push(b),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+// ---------- Running offline ----------
+
+static OFFLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Runs from now on with no request leaving the computer, or as usual again.
+pub fn set_offline(on: bool) {
+    OFFLINE.store(on, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Whether runs are offline: no request leaves the computer.
+pub fn offline() -> bool {
+    OFFLINE.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// The host a path, address or connection reaches beyond this computer, if it does: a web
+/// address, a file on the web as GDAL reads it (/vsicurl/, /vsis3/ and the like), a web
+/// service (WMS:, WFS:) or a database on another computer (PG:, MSSQL:).
+pub fn leaves_computer(source: &str) -> Option<String> {
+    let s = source.trim();
+    let lower = s.to_lowercase();
+    let local = |h: &str| {
+        let h = h.trim().trim_matches(|c| c == '\'' || c == '"' || c == '[' || c == ']').to_lowercase();
+        h.is_empty() || h == "localhost" || h == "::1" || h.starts_with("127.") || h == "." || h == "(local)" || h.starts_with("/")
+    };
+    if let Some(at) = lower.find("://").filter(|_| lower.contains("http://") || lower.contains("https://")) {
+        let rest = &s[at + 3..];
+        let host = rest.split(['/', '?', '#', ' ', '\'', '"']).next().unwrap_or("");
+        let host = host.rsplit('@').next().unwrap_or(host);
+        let host = host.split(':').next().unwrap_or(host);
+        return (!local(host)).then(|| host.to_lowercase());
+    }
+    for (prefix, host) in [
+        ("/vsis3/", "s3.amazonaws.com"),
+        ("/vsigs/", "storage.googleapis.com"),
+        ("/vsiaz/", "blob.core.windows.net"),
+        ("/vsiadls/", "dfs.core.windows.net"),
+        ("/vsioss/", "aliyuncs.com"),
+        ("/vsiswift/", "swift"),
+    ] {
+        if lower.contains(prefix) {
+            return Some(host.to_string());
+        }
+    }
+    let value = |key: &str| -> Option<String> {
+        let at = lower.find(key)? + key.len();
+        let rest = &s[at..];
+        let v: String = if let Some(stripped) = rest.strip_prefix('\'') {
+            stripped.split('\'').next().unwrap_or("").to_string()
+        } else {
+            rest.split([' ', ';']).next().unwrap_or("").to_string()
+        };
+        Some(v)
+    };
+    if lower.starts_with("pg:") || lower.starts_with("postgresql:") {
+        let host = value("host=").unwrap_or_default();
+        return (!local(&host)).then(|| host.to_lowercase());
+    }
+    if lower.starts_with("mssql:") {
+        let server = value("server=").unwrap_or_default();
+        let host = server.split([',', '\\']).next().unwrap_or("").to_string();
+        return (!local(&host)).then(|| host.to_lowercase());
+    }
+    None
+}
+
+/// Refuses what would leave the computer while running offline.
+pub fn check_offline(source: &str) -> Result<()> {
+    if offline() {
+        if let Some(host) = leaves_computer(source) {
+            return err(format!("Running offline: nothing is sent to {}. Turn off Run offline in the Model menu to reach it.", host));
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Client<'a> {
     pub fn new(backend: &'a dyn Backend, auth: Option<ApiConnection>, stopped: &'a dyn Fn() -> bool) -> Self {
-        Client { backend, auth, timeout_s: 30, retries: 3, gap: Duration::ZERO, last: None, stopped, resent: 0, log: None }
+        Client {
+            backend,
+            auth,
+            timeout_s: 30,
+            retries: 3,
+            first_wait: Duration::from_secs(1),
+            on_server_error: true,
+            give_up: None,
+            gap: Duration::ZERO,
+            last: None,
+            stopped,
+            resent: 0,
+            log: None,
+        }
     }
 
     /// At most this many requests a second. 0 or less is as fast as the service answers.
@@ -220,11 +514,21 @@ impl<'a> Client<'a> {
     pub fn send(&mut self, method: &str, url: &str, headers: &[(String, String)], body: Option<&str>) -> Result<HttpAnswer> {
         let mut tried_token = false;
         let mut attempt = 0u32;
+        let began_all = Instant::now();
+        // Whether there is time for a wait and another try, within the time given.
+        let give_up = self.give_up;
+        let in_time = |wait: Duration| give_up.is_none_or(|g| began_all.elapsed() + wait <= g);
         loop {
             let (u, h, b) = self.prepare(url, headers, body)?;
+            check_offline(&u)?;
             self.wait_turn();
             let began = Instant::now();
-            let answer = self.backend.http_send(method, &u, &h, b.as_deref(), self.timeout_s);
+            let answer = match self.auth.as_ref().filter(|c| !c.certificate.trim().is_empty()) {
+                Some(c) => {
+                    self.backend.http_send_with_certificate(method, &u, &h, b.as_deref(), self.timeout_s, (c.certificate.trim(), &c.certificate_password))
+                }
+                None => self.backend.http_send(method, &u, &h, b.as_deref(), self.timeout_s),
+            };
             if let Some(log) = self.log {
                 // As sent, with the secrets of the connection hidden.
                 let note = if attempt > 0 { format!("sent again, try {}", attempt + 1) } else { String::new() };
@@ -244,21 +548,34 @@ impl<'a> Client<'a> {
             }
             match answer {
                 // A token that has run out is fetched again, once.
-                Ok(a) if a.status == 401 && !tried_token && self.auth.as_ref().is_some_and(|c| c.auth == "oauth2" || c.auth == "google") => {
+                Ok(a)
+                    if a.status == 401
+                        && !tried_token
+                        && self.auth.as_ref().is_some_and(|c| matches!(c.auth.as_str(), "oauth2" | "oauth2_browser" | "google")) =>
+                {
                     tried_token = true;
                     forget_token(self.auth.as_ref().expect("checked"));
                 }
-                Ok(a) if matches!(a.status, 429 | 502 | 503 | 504) && attempt < self.retries => {
+                Ok(a)
+                    if (matches!(a.status, 429 | 502 | 503 | 504) || (self.on_server_error && (500..600).contains(&a.status)))
+                        && attempt < self.retries
+                        && in_time(retry_after(&a).unwrap_or_else(|| backoff(self.first_wait, attempt + 1))) =>
+                {
                     attempt += 1;
                     self.resent += 1;
-                    let wait = retry_after(&a).unwrap_or_else(|| backoff(attempt));
+                    let wait = retry_after(&a).unwrap_or_else(|| backoff(self.first_wait, attempt));
                     self.sleep(wait)?;
                 }
                 Ok(a) => return Ok(a),
-                Err(e) if attempt < self.retries && !(self.stopped)() && (e.0.starts_with("Cannot reach") || e.0.starts_with("No answer")) => {
+                Err(e)
+                    if attempt < self.retries
+                        && !(self.stopped)()
+                        && (e.0.starts_with("Cannot reach") || e.0.starts_with("No answer"))
+                        && in_time(backoff(self.first_wait, attempt + 1)) =>
+                {
                     attempt += 1;
                     self.resent += 1;
-                    self.sleep(backoff(attempt))?;
+                    self.sleep(backoff(self.first_wait, attempt))?;
                 }
                 Err(e) => return Err(GbError(self.hide(&e.0))),
             }
@@ -287,6 +604,7 @@ impl<'a> Client<'a> {
         }
         let key = match c.auth.as_str() {
             "oauth2" => self.token(&c)?,
+            "oauth2_browser" => self.refreshed_token(&c)?,
             "google" => self.google_token(&c)?,
             _ => c.key().to_string(),
         };
@@ -296,11 +614,40 @@ impl<'a> Client<'a> {
         match c.auth.as_str() {
             "key_header" => h.push((if param.is_empty() { "X-Api-Key".into() } else { param.to_string() }, key)),
             "key_query" => u = set_query(&u, if param.is_empty() { "key" } else { param }, &key),
-            "bearer" | "oauth2" | "google" => h.push(("Authorization".into(), format!("Bearer {}", key))),
+            "bearer" | "oauth2" | "oauth2_browser" | "google" => h.push(("Authorization".into(), format!("Bearer {}", key))),
             "basic" => h.push(("Authorization".into(), format!("Basic {}", base64(&format!("{}:{}", c.user, c.secret))))),
             _ => {}
         }
         Ok((u, h, b))
+    }
+
+    /// A token for a connection logged in in the browser: kept while it lasts, then fetched
+    /// again with what the login gave.
+    fn refreshed_token(&mut self, c: &ApiConnection) -> Result<String> {
+        if let Some((t, until)) = TOKENS.lock().ok().and_then(|g| g.as_ref().and_then(|m| m.get(&c.name).cloned())) {
+            if Instant::now() + Duration::from_secs(60) < until {
+                return Ok(t);
+            }
+        }
+        if c.refresh.trim().is_empty() {
+            return err(format!("The API connection {} is not logged in. Log in under Edit → Settings → API connections.", c.name));
+        }
+        let mut form = format!("grant_type=refresh_token&refresh_token={}&client_id={}", encode(c.refresh.trim()), encode(c.user.trim()));
+        if !c.secret.trim().is_empty() {
+            form.push_str(&format!("&client_secret={}", encode(c.secret.trim())));
+        }
+        self.wait_turn();
+        let headers =
+            vec![("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string()), ("Accept".to_string(), "application/json".to_string())];
+        let a = self.backend.http_send("POST", c.token_url.trim(), &headers, Some(&form), self.timeout_s).map_err(|e| GbError(self.hide(&e.0)))?;
+        if a.status >= 400 {
+            return err(format!(
+                "The login of {} has run out or was taken back: the service answered {}. Log in again under Edit → Settings → API connections.",
+                c.name, a.status
+            ));
+        }
+        let (token, _) = keep_token(c, &a.body)?;
+        Ok(token)
     }
 
     /// A token for an OAuth2 connection, fetched again a minute before it runs out.
@@ -510,13 +857,13 @@ pub fn try_connection(backend: &dyn Backend, c: &ApiConnection) -> std::result::
     client.retries = 0;
     client.timeout_s = 20;
     let mut said = Vec::new();
-    if matches!(c.auth.as_str(), "oauth2" | "google") {
+    if matches!(c.auth.as_str(), "oauth2" | "oauth2_browser" | "google") {
         forget_token(c);
-        if c.auth == "oauth2" {
-            client.token(c).map_err(|e| e.0)?;
-        } else {
-            client.google_token(c).map_err(|e| e.0)?;
-        }
+        match c.auth.as_str() {
+            "oauth2" => client.token(c).map_err(|e| e.0)?,
+            "oauth2_browser" => client.refreshed_token(c).map_err(|e| e.0)?,
+            _ => client.google_token(c).map_err(|e| e.0)?,
+        };
         said.push("A token was fetched.".to_string());
     }
     let address = if c.test_url.trim().is_empty() { c.base_url.trim() } else { c.test_url.trim() };
@@ -542,7 +889,7 @@ pub fn try_connection(backend: &dyn Backend, c: &ApiConnection) -> std::result::
             a.status,
             match c.auth.as_str() {
                 "basic" => "user or password",
-                "oauth2" | "google" => "token",
+                "oauth2" | "oauth2_browser" | "google" => "token",
                 _ => "key",
             },
             text
@@ -574,8 +921,74 @@ fn retry_after(a: &HttpAnswer) -> Option<Duration> {
 }
 
 /// 1, 2, 4, 8 … seconds, at most 30.
-fn backoff(attempt: u32) -> Duration {
-    Duration::from_secs((1u64 << attempt.saturating_sub(1).min(5)).min(30))
+/// The wait before a try again: the first wait, doubled for each try after the first, at
+/// most two minutes.
+fn backoff(first: Duration, attempt: u32) -> Duration {
+    (first * (1u32 << attempt.saturating_sub(1).min(10))).min(Duration::from_secs(120))
+}
+
+/// The settings of patience that tools calling the web have alike, for their lists of
+/// settings: how long to wait for an answer, and when and how often to try again. Each
+/// list names all five, in this order.
+pub const P_TIMEOUT: crate::nodes::ParamSpec = crate::nodes::ParamSpec {
+    key: "timeout",
+    label: "Timeout in seconds",
+    kind: crate::nodes::ParamKind::Text,
+    default: "30",
+    hint: "How long to wait for each answer",
+};
+pub const P_RETRIES: crate::nodes::ParamSpec = crate::nodes::ParamSpec {
+    key: "retries",
+    label: "Tries again",
+    kind: crate::nodes::ParamKind::Text,
+    default: "3",
+    hint: "When the service is busy (429), briefly away (502, 503, 504), fails within itself (500, if chosen below) or cannot be reached. 0 tries once",
+};
+pub const P_RETRY_WAIT: crate::nodes::ParamSpec = crate::nodes::ParamSpec {
+    key: "retry_wait",
+    label: "First wait in seconds",
+    kind: crate::nodes::ParamKind::Text,
+    default: "1",
+    hint: "Before the first try again, doubled for each try after it: 1, 2, 4… A service that says how long to wait (Retry-After) is waited for as it says",
+};
+pub const P_RETRY_500: crate::nodes::ParamSpec = crate::nodes::ParamSpec {
+    key: "retry_500",
+    label: "Also when the service fails (500)",
+    kind: crate::nodes::ParamKind::Choice(crate::nodes::YES_NO),
+    default: "true",
+    hint: "Tries again also on 500 and the other server errors, which some services give now and then, such as SCB's",
+};
+pub const P_GIVE_UP: crate::nodes::ParamSpec = crate::nodes::ParamSpec {
+    key: "give_up",
+    label: "Give up after seconds",
+    kind: crate::nodes::ParamKind::Text,
+    default: "",
+    hint: "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take",
+};
+
+/// The patience of a tool's settings, given to its client.
+pub fn patience(p: &crate::nodes::P, c: &mut Client) -> Result<()> {
+    let number = |key: &str, label: &str| -> Result<Option<f64>> {
+        match p.get(key).filter(|t| !t.trim().is_empty()) {
+            None => Ok(None),
+            Some(t) => match t.trim().replace(',', ".").parse::<f64>() {
+                Ok(v) if v >= 0.0 && v.is_finite() => Ok(Some(v)),
+                _ => err(format!("{}: a number of 0 or more, not \"{}\".", label, t)),
+            },
+        }
+    };
+    if let Some(t) = number("timeout", "Timeout in seconds")? {
+        c.timeout_s = (t.round() as u64).max(1);
+    }
+    if let Some(n) = number("retries", "Tries again")? {
+        c.retries = (n.round() as u32).min(10);
+    }
+    if let Some(w) = number("retry_wait", "First wait in seconds")? {
+        c.first_wait = Duration::from_secs_f64(w.min(120.0));
+    }
+    c.on_server_error = p.get("retry_500").is_none_or(|v| v == "true");
+    c.give_up = number("give_up", "Give up after seconds")?.filter(|g| *g > 0.0).map(Duration::from_secs_f64);
+    Ok(())
 }
 
 /// The address of the next page in a Link header: <https://…>; rel="next".
@@ -739,8 +1152,26 @@ mod tests {
             headers: vec![("Link".into(), r#"<https://a.se/p?page=1>; rel="prev", <https://a.se/p?page=3>; rel="next""#.into())],
         };
         assert_eq!(link_next(&a).as_deref(), Some("https://a.se/p?page=3"));
-        assert_eq!(backoff(1), Duration::from_secs(1));
-        assert_eq!(backoff(3), Duration::from_secs(4));
+        assert_eq!(backoff(Duration::from_secs(1), 1), Duration::from_secs(1));
+        assert_eq!(backoff(Duration::from_secs(1), 3), Duration::from_secs(4));
+        assert_eq!(backoff(Duration::from_millis(500), 2), Duration::from_secs(1));
+        assert_eq!(backoff(Duration::from_secs(10), 9), Duration::from_secs(120));
+    }
+
+    #[test]
+    fn what_leaves_the_computer_is_told() {
+        assert_eq!(leaves_computer("https://api.lantmateriet.se/x?y=1").as_deref(), Some("api.lantmateriet.se"));
+        assert_eq!(leaves_computer("/vsicurl/https://data.example.org:8080/a.tif").as_deref(), Some("data.example.org"));
+        assert_eq!(leaves_computer("WFS:https://user@karta.se/wfs").as_deref(), Some("karta.se"));
+        assert_eq!(leaves_computer("/vsis3/bucket/a.laz").as_deref(), Some("s3.amazonaws.com"));
+        assert_eq!(leaves_computer("PG:host='db.vgr.se' port='5432' dbname='gis'").as_deref(), Some("db.vgr.se"));
+        assert_eq!(leaves_computer("PG:host=localhost dbname=gis"), None);
+        assert_eq!(leaves_computer("PG:dbname=gis"), None, "a local socket");
+        assert_eq!(leaves_computer("MSSQL:server=sql01,14330;database=GIS").as_deref(), Some("sql01"));
+        assert_eq!(leaves_computer("MSSQL:server=.\\SQLEXPRESS;database=GIS"), None);
+        assert_eq!(leaves_computer("http://127.0.0.1:8000/a"), None);
+        assert_eq!(leaves_computer("C:\\Dev\\data.gpkg"), None);
+        assert_eq!(leaves_computer("data/roads.shp"), None);
     }
 }
 

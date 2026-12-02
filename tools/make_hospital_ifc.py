@@ -45,6 +45,11 @@ def d3(x, y, z):
 
 
 def place3(x, y, z, axis=None, ref=None):
+    # IFC wants both directions or neither (rule AxisAndRefDirProvision): the one not given is the default.
+    if ref and not axis:
+        axis = d3(0, 0, 1)
+    if axis and not ref:
+        ref = d3(1, 0, 0)
     return e(f"IFCAXIS2PLACEMENT3D({pt(x, y, z)},{axis or '$'},{ref or '$'})")
 
 

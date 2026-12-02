@@ -628,6 +628,7 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         ground: p.get("floor").as_deref() != Some("false"),
         clouds: (num("clouds", "The cloud cover", 0.0)?.clamp(0.0, 100.0) / 100.0) as f32,
         haze: (num("haze", "The haze", 0.0)?.clamp(0.0, 100.0) / 100.0) as f32,
+        weather_haze: 0.0,
         bounces: p.get("bounces").and_then(|v| v.parse().ok()).unwrap_or(1),
         reflections: p.flag("reflections"),
         look: match p.get("look").as_deref() {
@@ -711,14 +712,15 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         Some(v) => (v.clamp(0.0, 100.0) / 100.0) as f32,
         None => s.rain,
     };
-    // Weather clouds the sky over, and a storm darkens it.
+    // Weather clouds the sky over, more the more it rains or snows, and a storm darkens it.
+    // Its haze is measured against the size of the scene.
     if s.rain > 0.0 {
-        s.clouds = s.clouds.max(0.7 + 0.3 * s.rain);
-        s.haze = s.haze.max(0.15 + 0.25 * s.rain);
+        s.clouds = s.clouds.max(0.3 + 0.7 * s.rain.sqrt());
+        s.weather_haze = s.weather_haze.max(0.4 * s.rain.sqrt());
     }
     if s.snow_fall > 0.0 {
-        s.clouds = s.clouds.max(0.65 + 0.35 * s.snow_fall);
-        s.haze = s.haze.max(0.1 + 0.4 * s.snow_fall);
+        s.clouds = s.clouds.max(0.3 + 0.65 * s.snow_fall.sqrt());
+        s.weather_haze = s.weather_haze.max(0.5 * s.snow_fall.sqrt());
     }
     if s.lightning >= 3 {
         s.clouds = s.clouds.max(0.92);

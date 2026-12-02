@@ -294,6 +294,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("MapRenderer", "background_picture" | "background_crs") => param("background").as_deref() == Some("picture"),
             ("MapRenderer", "background_fade") => matches!(param("background").as_deref(), Some("map" | "picture")),
             ("SceneRenderer", "water_level" | "waves") => param("water").is_some_and(|w| w != "none"),
+            ("DioramaMaker", k) if k.starts_with("colour_") => param("theme").as_deref() == Some("own"),
             ("PostgisWriter", "key_name") => param("mode").as_deref() != Some("update") && param("key").as_deref() != Some("attribute"),
             ("PostgisWriter", "key_attribute") => param("mode").as_deref() != Some("update") && param("key").as_deref() == Some("attribute"),
             ("PostgisWriter", "commit_rows") => param("mode").as_deref() != Some("update") && param("commit").as_deref() == Some("every"),
@@ -441,6 +442,9 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
     }
     let ext = format_of(node, folder);
     let text = matches!(ext.as_str(), "csv" | "txt" | "tsv");
+    // A raster, or rasters in a zip file chosen by File in the zip.
+    let zipped = node.params.get("zip_file").and_then(|v| v.as_str()).unwrap_or("");
+    let raster = og_engine::io::is_raster(&ext) || (ext == "zip" && og_engine::io::is_raster(&og_engine::nodes::source_ext(zipped)));
     // A Google sheet has sheets, as a workbook does.
     let google = og_engine::gsheets::is_sheet(path) || node.params.get("format").and_then(|v| v.as_str()) == Some("gsheet");
     let sheets = is_spreadsheet(&ext) || google;
@@ -453,8 +457,10 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
     let tiles_file = matches!(ext.as_str(), "mbtiles" | "pmtiles") || (reader && og_engine::nodes::vector_tiles::is_tile_folder(&full));
     match spec.key {
         "vt_zoom" | "vt_pieces" => reader && tiles_file,
-        "duckdb_sql" => reader && matches!(ext.as_str(), "duckdb" | "ddb"),
-        "zip_file" => reader && (path.to_lowercase().ends_with(".zip") || og_engine::nodes::source_ext(path) == "zip"),
+        "duckdb_sql" => reader && matches!(ext.as_str(), "duckdb" | "ddb" | "parquet" | "geoparquet"),
+        // Also for a folder of zip files, with a filter such as *.zip.
+        "zip_file" => reader && (ext == "zip" || path.to_lowercase().ends_with(".zip") || og_engine::nodes::source_ext(path) == "zip"),
+        "mode" if writer => true,
         "mode" | "fields" => {
             !image && !matches!(ext.as_str(), "obj" | "glb" | "gml") && !matches!(node.params.get("format").and_then(|v| v.as_str()), Some("3dtiles" | "walk"))
         }
@@ -466,7 +472,9 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "gpkg_version" => writer && ext == "gpkg",
         "geojson_crs" => writer && (ext == "geojson" || (ext == "json" && node.params.get("format").and_then(|v| v.as_str()) != Some("json"))),
         "json_shape" | "json_geometry" => writer && node.params.get("format").and_then(|v| v.as_str()) == Some("json"),
-        "xml_root" | "xml_row" | "xml_geometry" => writer && ext == "xml" && node.params.get("format").and_then(|v| v.as_str()) != Some("landxml"),
+        "xml_root" | "xml_row" | "xml_geometry" | "xml_namespaces" => {
+            writer && ext == "xml" && node.params.get("format").and_then(|v| v.as_str()) != Some("landxml")
+        }
         "schema_files" => writer && matches!(ext.as_str(), "geojson" | "json"),
         "connection" if writer => node.params.get("format").and_then(|v| v.as_str()) == Some("gsheet") || og_engine::gsheets::is_sheet(path),
         "json_list_name" => {
@@ -499,16 +507,17 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "pdf_title_align" => writer && ext == "pdf" && filled("pdf_title"),
         "pdf_bleed" | "pdf_marks" | "pdf_colours" | "pdf_icc" | "pdf_sheets" | "pdf_folds" => writer && ext == "pdf",
         "x" | "y" | "wkt" | "delimiter" | "decimal_comma" => text,
+        "decimals" | "skip_lines" | "quote" | "date_format" => reader && text,
         "geometry" => text || sheets,
         "font" | "bold_header" | "freeze" | "colors" => writer && sheets,
-        "raster_as" => reader && og_engine::io::is_raster(&ext),
+        "raster_as" => reader && raster,
         // A rectangle is for features, not for the cells of a raster.
         // For a raster, a rectangle is read as a part of the picture or the grid.
         "within" => {
             reader
                 && !sheets
                 && !matches!(ext.as_str(), "obj" | "gltf" | "glb" | "ifc")
-                && (!og_engine::io::is_raster(&ext) || matches!(node.params.get("raster_as").and_then(|v| v.as_str()), Some("image" | "grid")))
+                && (!raster || matches!(node.params.get("raster_as").and_then(|v| v.as_str()), Some("image" | "grid")))
         }
         "min_x" | "min_y" | "max_x" | "max_y" | "within_crs" => reader && node.params.get("within").and_then(|v| v.as_str()) == Some("rectangle"),
         "osm_tags" => reader && matches!(ext.as_str(), "pbf" | "osm"),
@@ -527,7 +536,8 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         }
         // A file on the web may say what it is only when it has been fetched.
         "json_records" | "json_nested" => reader && (matches!(ext.as_str(), "json" | "ndjson" | "jsonl" | "xml") || web),
-        "cell_size" => reader && og_engine::io::is_raster(&ext) && node.params.get("raster_as").and_then(|v| v.as_str()) == Some("grid"),
+        "xml_prefixes" => reader && (ext == "xml" || web),
+        "cell_size" => reader && raster && node.params.get("raster_as").and_then(|v| v.as_str()) == Some("grid"),
         "step" => reader && og_engine::io::is_cube(&ext) && matches!(node.params.get("raster_as").and_then(|v| v.as_str()), Some("grid" | "image")),
         "layer" => layered || (writer && ext == "pmtiles") || (reader && (og_engine::io::is_cube(&ext) || ext == "xml")),
         "layer_attr" => layered,
@@ -1922,6 +1932,16 @@ mod tests {
         let folder = Sources { files: Vec::new(), folder: Some((PathBuf::from("data"), vec!["*.csv".to_string()])), url: None };
         let shown = |n: &GNode, key: &str| relevant(n, spec(key), Some(&folder), false, Path::new(""));
         assert!(shown(&n, "pattern") && shown(&n, "recursive") && shown(&n, "x") && !shown(&n, "layer"));
+        // A folder of zip files of heights, as Lantmäteriet gives grid 50+: the file in each
+        // zip, and with *.xyz there, how the cells are read.
+        n.params.insert("pattern".into(), Json::String("*.zip".into()));
+        let zips = Sources { files: Vec::new(), folder: Some((PathBuf::from("data"), vec!["*.zip".to_string()])), url: None };
+        let in_zips = |n: &GNode, key: &str| relevant(n, spec(key), Some(&zips), false, Path::new(""));
+        assert!(in_zips(&n, "zip_file") && !in_zips(&n, "raster_as"));
+        n.params.insert("zip_file".into(), Json::String("*.xyz".into()));
+        assert!(in_zips(&n, "raster_as"));
+        n.params.remove("zip_file");
+        n.params.insert("pattern".into(), Json::String("*.csv".into()));
         // A path with a * in it is its own filter.
         n.params.insert("path".into(), Json::String("data/roads_*.shp".into()));
         let folder = Sources { files: Vec::new(), folder: Some((PathBuf::from("data"), vec!["roads_*.shp".to_string()])), url: None };

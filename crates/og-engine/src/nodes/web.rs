@@ -51,7 +51,6 @@ pub(super) const HTTP_PARAMS: &[ParamSpec] = &[
         default: "_status",
         hint: "The status code of the answer, such as 200 or 404",
     },
-    ParamSpec { key: "timeout", label: "Timeout in seconds", kind: ParamKind::Text, default: "30", hint: "How long to wait for each answer" },
     ParamSpec {
         key: "connection",
         label: "API connection",
@@ -159,13 +158,11 @@ pub(super) const HTTP_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "A text file, such as requests.log, with a line for each request: when, the method, the address, the status, the size and time of the answer, and the body sent. Added to in each run. Secrets of the API connection are hidden. Empty: none",
     },
-    ParamSpec {
-        key: "retries",
-        label: "Tries again",
-        kind: ParamKind::Text,
-        default: "3",
-        hint: "When the service is busy (429), briefly away (502, 503, 504) or cannot be reached: waits as the service says, or 1, 2, 4… seconds",
-    },
+    crate::web::P_TIMEOUT,
+    crate::web::P_RETRIES,
+    crate::web::P_RETRY_WAIT,
+    crate::web::P_RETRY_500,
+    crate::web::P_GIVE_UP,
 ];
 
 pub(crate) const PAGINGS: &[(&str, &str)] = &[
@@ -280,7 +277,12 @@ pub(super) fn run_http(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             Some(t) => t.trim().parse::<u64>().map_err(|_| GbError(format!("{} must be a whole number, not \"{}\".", what, t))),
         }
     };
-    let timeout = whole("timeout", 30, "The timeout")?.max(1);
+    // The settings of patience are read once here, so that a wrong one is said before any
+    // request is sent.
+    {
+        let never = || false;
+        crate::web::patience(p, &mut crate::web::Client::new(b, None, &never))?;
+    }
     let method = p.get("method").unwrap_or_else(|| "GET".into()).to_uppercase();
     let sends = matches!(method.as_str(), "POST" | "PUT" | "PATCH");
     let body = match p.get("body").filter(|b| sends && !b.trim().is_empty()) {
@@ -375,7 +377,6 @@ pub(super) fn run_http(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             Err(e) => Err(e.0),
         })
     };
-    let retries = whole("retries", 3, "Tries again")?.min(10) as u32;
     let log = request_log(p, ctx)?;
     if let (Some(log), Some(_)) = (&log, &cache_dir) {
         for key in answers.keys() {
@@ -390,8 +391,7 @@ pub(super) fn run_http(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
     }
     let new_client = |workers: usize| {
         let mut c = crate::web::Client::new(b, auth.clone(), &stopped).per_second(if per_second > 0.0 { per_second / workers as f64 } else { 0.0 });
-        c.timeout_s = timeout;
-        c.retries = retries;
+        let _ = crate::web::patience(p, &mut c);
         c.log = log.as_ref();
         c
     };
@@ -851,6 +851,11 @@ pub(super) const STAC_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "For a catalogue that needs a login, such as Lantmäteriet's",
     },
+    crate::web::P_TIMEOUT,
+    crate::web::P_RETRIES,
+    crate::web::P_RETRY_WAIT,
+    crate::web::P_RETRY_500,
+    crate::web::P_GIVE_UP,
 ];
 
 pub(super) fn run_stac(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -916,6 +921,7 @@ pub(super) fn run_stac(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
     let gate = ctx.gate;
     let stopped = move || !gate.going();
     let mut client = Client::new(b, auth, &stopped);
+    crate::web::patience(p, &mut client)?;
     let headers = vec![("Accept".to_string(), "application/geo+json, application/json".to_string())];
     let mut items: Vec<serde_json::Value> = Vec::new();
     let mut failure = None;

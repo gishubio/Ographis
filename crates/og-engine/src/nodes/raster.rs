@@ -122,6 +122,13 @@ pub(super) const CONTOUR_PARAMS: &[ParamSpec] = &[
         default: "height",
         hint: "The height of each line. Areas get it with _min and _max after it",
     },
+    ParamSpec {
+        key: "smooth",
+        label: "Smoothing",
+        kind: ParamKind::Choice(&[("none", "None, as the cells are"), ("light", "Light"), ("strong", "Strong"), ("stronger", "Stronger")]),
+        default: "none",
+        hint: "The heights are evened out over the neighbouring cells first, once, three or eight times, so that the lines are calm rather than following each cell, as for a map at a smaller scale. The lines never cross",
+    },
 ];
 
 pub(super) fn run_contours(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -143,6 +150,20 @@ pub(super) fn run_contours(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
     let name = p.get("name").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "height".into());
     let areas = p.get("kind").as_deref() == Some("areas");
     let b = ctx.backend("Contour lines")?;
+    // Smoothed on the grid, so that the lines of different heights cannot cross.
+    let times = match p.get("smooth").as_deref() {
+        Some("light") => 1,
+        Some("strong") => 3,
+        Some("stronger") => 8,
+        _ => 0,
+    };
+    let smoothed;
+    let grid = if times > 0 {
+        smoothed = crate::tanaka::smooth(grid, times);
+        &smoothed
+    } else {
+        grid
+    };
     let t = b.contours(grid, interval, base, areas, &name)?;
     ctx.notes.info(format!("{} {}", fmt_count(t.len() as u64), if areas { "areas" } else { "lines" }));
     Ok(vec![("Contours".into(), t)])

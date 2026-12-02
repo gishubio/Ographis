@@ -6,6 +6,7 @@ puts it on the made-up terrain in SWEREF 99 TM (EPSG:3006).
 
     python3 tools/make_ifc_example.py
 """
+import uuid
 import math
 import os
 
@@ -20,12 +21,12 @@ def e(text):
 
 
 def guid():
+    """A GlobalId of 22 characters, the same in every run of the script: 128 bits, so the first is 0 to 3."""
     chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$"
-    k = n[0] * 7919 + 104729
-    s = ""
-    for _ in range(22):
-        s += chars[k % 64]
-        k = (k * 1103515245 + 12345) % (2**31)
+    v = uuid.uuid5(uuid.NAMESPACE_URL, f"ographis-villa-{n[0]}").int
+    s = chars[v >> 126]
+    for i in range(21):
+        s += chars[(v >> (120 - 6 * i)) & 63]
     return s
 
 
@@ -38,6 +39,11 @@ def d3(x, y, z):
 
 
 def place3(x, y, z, axis=None, ref=None):
+    # IFC wants both directions or neither (rule AxisAndRefDirProvision): the one not given is the default.
+    if ref and not axis:
+        axis = d3(0, 0, 1)
+    if axis and not ref:
+        ref = d3(1, 0, 0)
     return e(f"IFCAXIS2PLACEMENT3D({pt(x, y, z)},{axis or '$'},{ref or '$'})")
 
 

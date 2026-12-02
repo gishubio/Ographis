@@ -600,22 +600,70 @@ pub enum Side {
     Right,
 }
 
+/// How the ends of lines and the corners of a buffer look.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BufferLook {
+    pub ends: Ends,
+    pub corners: Corners,
+    /// Segments in a quarter circle, for round ends and corners; None for the default.
+    pub segments: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ends {
+    Round,
+    Flat,
+    Square,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Corners {
+    Round,
+    Mitre,
+    Bevel,
+}
+
+impl Default for BufferLook {
+    fn default() -> Self {
+        BufferLook { ends: Ends::Round, corners: Corners::Round, segments: None }
+    }
+}
+
 /// A buffer with flat ends if asked, and of lines only on one side if asked: the full buffer
 /// with flat ends, cut along the line, keeping the pieces on that side. Areas and points are
 /// buffered all round.
 pub fn buffer_with(g: &Geometry<f64>, distance: f64, flat: bool, side: Side) -> Option<Geometry<f64>> {
-    use geo::algorithm::buffer::{BufferStyle, LineCap};
+    buffer_look(g, distance, BufferLook { ends: if flat { Ends::Flat } else { Ends::Round }, ..Default::default() }, side)
+}
+
+/// A buffer with the ends and corners asked for, and of lines only on one side if asked.
+pub fn buffer_look(g: &Geometry<f64>, distance: f64, look: BufferLook, side: Side) -> Option<Geometry<f64>> {
+    use geo::algorithm::buffer::{BufferStyle, LineCap, LineJoin};
     use geo::{BooleanOps, Buffer, InteriorPoint};
     if distance == 0.0 {
         return if family(g) == Family::Area { Some(g.clone()) } else { None };
     }
     let one_side = side != Side::Both && family(g) == Family::Line;
-    if !flat && !one_side {
+    if look == BufferLook::default() && !one_side {
         return buffer(g, distance);
     }
+    // The angle of each segment of a round end or corner: a quarter circle in so many.
+    let angle = look.segments.map_or(0.20, |n| std::f64::consts::FRAC_PI_2 / n.max(1) as f64);
+    let join = || match look.corners {
+        Corners::Round => LineJoin::Round(angle),
+        // Corners sharper than about 23° are cut off, as a mitre limit of 5 does.
+        Corners::Mitre => LineJoin::Miter(0.4),
+        Corners::Bevel => LineJoin::Bevel,
+    };
+    let cap = || match look.ends {
+        Ends::Round => LineCap::Round(angle),
+        Ends::Flat => LineCap::Butt,
+        Ends::Square => LineCap::Square,
+    };
     let d = distance.abs();
-    // Only flat ends come here without one side: round ends with both sides go to buffer().
-    let full = g.buffer_with_style(BufferStyle::new(if one_side { d } else { distance }).line_cap(LineCap::Butt));
+    // One side is cut from a buffer with flat ends.
+    let style = if one_side { BufferStyle::new(d).line_cap(LineCap::Butt) } else { BufferStyle::new(distance).line_cap(cap()) };
+    let full = g.buffer_with_style(style.line_join(join()));
     if !one_side {
         return simplify_polygons(full);
     }
@@ -1071,7 +1119,7 @@ pub fn generalize(g: &Geometry<f64>, tolerance: f64) -> Geometry<f64> {
 
 /// The lines and rings of a geometry, each passed through `f` in the same order every time,
 /// and the geometry built again from what `f` gives. `f` is told whether the line is a ring.
-fn map_chains(g: &Geometry<f64>, f: &mut dyn FnMut(&LineString<f64>, bool) -> LineString<f64>) -> Geometry<f64> {
+pub(crate) fn map_chains(g: &Geometry<f64>, f: &mut dyn FnMut(&LineString<f64>, bool) -> LineString<f64>) -> Geometry<f64> {
     let poly = |p: &Polygon<f64>, f: &mut dyn FnMut(&LineString<f64>, bool) -> LineString<f64>| {
         let ext = f(p.exterior(), true);
         let holes = p.interiors().iter().map(|h| f(h, true)).collect();
@@ -1090,112 +1138,44 @@ fn map_chains(g: &Geometry<f64>, f: &mut dyn FnMut(&LineString<f64>, bool) -> Li
 }
 
 /// A coordinate as a key that is the same for the same coordinate, exactly.
-fn coord_key(c: &Coord<f64>) -> (u64, u64) {
+pub(crate) fn coord_key(c: &Coord<f64>) -> (u64, u64) {
     // 0.0 and -0.0 are the same place.
     ((c.x + 0.0).to_bits(), (c.y + 0.0).to_bits())
 }
 
 /// Generalizes many geometries together, so that what they share stays shared: a boundary
 /// between two areas, or a line that runs along one, is simplified once and both get the
-/// same result. No gaps or overlaps arise between neighbours. Neighbours must share their
-/// vertices exactly along what they share; where they do not, each is simplified on its own.
+/// same result, and no simplified boundary crosses or passes over another. No gaps or
+/// overlaps arise between neighbours. See `coverage_simplify`.
 pub fn generalize_shared(geoms: &[Option<Geometry<f64>>], tolerance: f64) -> Vec<Option<Geometry<f64>>> {
-    use std::collections::{HashMap, HashSet};
-    // All lines and rings, in the order map_chains visits them.
-    let mut chains: Vec<(Vec<Coord<f64>>, bool)> = Vec::new();
-    for g in geoms.iter().flatten() {
-        map_chains(g, &mut |ls, ring| {
-            let mut c: Vec<Coord<f64>> = Vec::with_capacity(ls.0.len());
-            for p in &ls.0 {
-                if c.last() != Some(p) {
-                    c.push(*p);
-                }
-            }
-            chains.push((c, ring));
-            ls.clone()
-        });
+    crate::coverage_simplify::simplify(geoms, tolerance)
+}
+
+/// As `generalize_shared`, and then each shared boundary rounded with `rounds` passes of
+/// Chaikin's corner cutting, the same for both neighbours.
+pub fn generalize_shared_round(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: usize) -> Vec<Option<Geometry<f64>>> {
+    crate::coverage_simplify::simplify_round(geoms, tolerance, rounds)
+}
+
+/// A geometry simplified and then rounded with `rounds` passes of Chaikin's corner cutting:
+/// each corner is cut off by a quarter of its sides, so that the shape is soft rather than
+/// angular. The ends of lines stay where they are.
+pub fn generalize_round(g: &Geometry<f64>, tolerance: f64, rounds: usize) -> Geometry<f64> {
+    use geo::ChaikinSmoothing;
+    let g = generalize(g, tolerance);
+    if rounds == 0 {
+        return g;
     }
-    // Which other vertices each vertex is joined to, over all chains.
-    let mut neighbours: HashMap<(u64, u64), HashSet<(u64, u64)>> = HashMap::new();
-    for (c, _) in &chains {
-        for w in c.windows(2) {
-            let (a, b) = (coord_key(&w[0]), coord_key(&w[1]));
-            neighbours.entry(a).or_default().insert(b);
-            neighbours.entry(b).or_default().insert(a);
+    match &g {
+        Geometry::LineString(l) => Geometry::LineString(l.chaikin_smoothing(rounds)),
+        Geometry::MultiLineString(m) => Geometry::MultiLineString(m.chaikin_smoothing(rounds)),
+        Geometry::Polygon(p) => Geometry::Polygon(p.chaikin_smoothing(rounds)),
+        Geometry::MultiPolygon(m) => Geometry::MultiPolygon(m.chaikin_smoothing(rounds)),
+        Geometry::GeometryCollection(c) => {
+            Geometry::GeometryCollection(geo::GeometryCollection::from(c.0.iter().map(|x| generalize_round(x, 0.0, rounds)).collect::<Vec<_>>()))
         }
+        _ => g,
     }
-    // A node is where a chain meets more than one other way: three or more neighbours, or
-    // the end of a line, also where that end lies on another chain. Between nodes run arcs,
-    // which are simplified once each.
-    let ends: HashSet<(u64, u64)> =
-        chains.iter().filter(|(c, ring)| !ring && !c.is_empty()).flat_map(|(c, _)| [coord_key(&c[0]), coord_key(&c[c.len() - 1])]).collect();
-    let is_node = |k: &(u64, u64)| ends.contains(k) || neighbours.get(k).is_none_or(|n| n.len() != 2);
-    let mut done: HashMap<Vec<(u64, u64)>, Vec<Coord<f64>>> = HashMap::new();
-    let mut simplify_arc = |arc: &[Coord<f64>]| -> Vec<Coord<f64>> {
-        let keys: Vec<(u64, u64)> = arc.iter().map(coord_key).collect();
-        let mut rev = keys.clone();
-        rev.reverse();
-        // The same arc seen from the other side is stored once, in one direction.
-        let forward = keys <= rev;
-        let canonical = if forward { keys } else { rev };
-        let simplified = done.entry(canonical).or_insert_with(|| {
-            let mut pts = arc.to_vec();
-            if !forward {
-                pts.reverse();
-            }
-            LineString::new(pts).simplify(tolerance).0
-        });
-        let mut out = simplified.clone();
-        if !forward {
-            out.reverse();
-        }
-        out
-    };
-    let mut results: Vec<LineString<f64>> = Vec::with_capacity(chains.len());
-    for (c, ring) in &chains {
-        if c.len() < 2 {
-            results.push(LineString::new(c.clone()));
-            continue;
-        }
-        let mut pts = c.clone();
-        let mut breaks: Vec<usize>;
-        if *ring {
-            if pts.first() == pts.last() {
-                pts.pop();
-            }
-            let n = pts.len();
-            if n < 3 {
-                results.push(LineString::new(c.clone()));
-                continue;
-            }
-            // A ring starts at a node. One with none starts at its lowest vertex, so that a
-            // ring that is the same as another, such as an island and its hole, starts at the
-            // same place.
-            let start = (0..n).find(|i| is_node(&coord_key(&pts[*i]))).unwrap_or_else(|| (0..n).min_by_key(|i| coord_key(&pts[*i])).unwrap_or(0));
-            pts.rotate_left(start);
-            pts.push(pts[0]);
-            breaks = (0..pts.len()).filter(|i| *i == 0 || *i == pts.len() - 1 || is_node(&coord_key(&pts[*i]))).collect();
-        } else {
-            breaks = (0..pts.len()).filter(|i| *i == 0 || *i == pts.len() - 1 || is_node(&coord_key(&pts[*i]))).collect();
-        }
-        breaks.dedup();
-        let mut out: Vec<Coord<f64>> = Vec::new();
-        for w in breaks.windows(2) {
-            let arc = simplify_arc(&pts[w[0]..=w[1]]);
-            for p in arc {
-                if out.last() != Some(&p) {
-                    out.push(p);
-                }
-            }
-        }
-        // A ring that collapsed keeps its original shape.
-        if *ring && (out.len() < 4 || Polygon::new(LineString::new(out.clone()), vec![]).unsigned_area() == 0.0) {
-            out = c.clone();
-        }
-        results.push(LineString::new(out));
-    }
-    let mut next = results.into_iter();
-    geoms.iter().map(|g| g.as_ref().map(|g| map_chains(g, &mut |ls, _| next.next().unwrap_or_else(|| ls.clone())))).collect()
 }
 
 pub fn vertex_count(g: &Geometry<f64>) -> usize {

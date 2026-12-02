@@ -39,9 +39,11 @@ impl App {
             if !needle.is_empty() {
                 // A search shows the matches as one list, names first and then descriptions.
                 // The names the tools had before are found as well.
-                let named = |t: &NodeType| t.title.to_lowercase().contains(&needle) || t.name.to_lowercase().contains(&needle);
+                // Every word of the search, in any order: raster points finds Interpolate
+                // points to raster.
+                let named = |t: &NodeType| crate::app::palette::has_words(&[t.title, t.name], &needle);
                 let by_name: Vec<&NodeType> = all.iter().copied().filter(|t| named(t)).collect();
-                let by_desc: Vec<&NodeType> = all.iter().copied().filter(|t| !named(t) && t.desc.to_lowercase().contains(&needle)).collect();
+                let by_desc: Vec<&NodeType> = all.iter().copied().filter(|t| !named(t) && has_words(&[t.title, t.desc], &needle)).collect();
                 let notes: Vec<&(&str, &str)> = annotations.iter().filter(|a| a.0.to_lowercase().contains(&needle)).collect();
                 ui.add_space(8.0);
                 if by_name.is_empty() && by_desc.is_empty() && notes.is_empty() {
@@ -123,5 +125,21 @@ impl App {
             }
             None => {}
         }
+    }
+}
+
+/// Whether every word of a search, lower case, is in one of the texts.
+pub(crate) fn has_words(texts: &[&str], needle: &str) -> bool {
+    let hay: Vec<String> = texts.iter().map(|t| t.to_lowercase()).collect();
+    needle.split_whitespace().all(|w| hay.iter().any(|h| h.contains(w)))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_search_finds_the_words_in_any_order() {
+        assert!(super::has_words(&["Interpolate points to raster", "PointInterpolator"], "raster points"));
+        assert!(super::has_words(&["Interpolate points to raster", "PointInterpolator"], "points to raster"));
+        assert!(!super::has_words(&["Interpolate points to raster", "PointInterpolator"], "raster lines"));
     }
 }

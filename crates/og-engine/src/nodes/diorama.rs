@@ -11,7 +11,22 @@ use geo::{Area, BooleanOps, BoundingRect, Geometry, MultiPolygon, Polygon, Trian
 use std::collections::HashMap;
 use std::sync::Arc;
 
-pub(super) const THEMES: &[(&str, &str)] = &[("toy", "Toy: clear, bright colours"), ("pastel", "Pastel: soft and light")];
+pub(super) const THEMES: &[(&str, &str)] =
+    &[("toy", "Toy: clear, bright colours"), ("pastel", "Pastel: soft and light"), ("own", "Own: a colour for each part, as chosen below")];
+
+/// The parts of a diorama that have a colour of their own with the colours Own: (key, label,
+/// the colour of Toy).
+const PARTS: &[(&str, &str, &str)] = &[
+    ("colour_water", "Water", "#4cc3e6"),
+    ("colour_conifer", "Coniferous forest", "#2f8f4e"),
+    ("colour_forest", "Other forest", "#4daa4f"),
+    ("colour_open", "Open land", "#8ed36b"),
+    ("colour_built", "Built-up land", "#f0c9a0"),
+    ("colour_other", "Other land", "#d6dc6a"),
+    ("colour_beach", "Beach", "#f3e2b1"),
+    ("colour_earth", "Edge of the land", "#d08a55"),
+    ("colour_board", "Edge of the board", "#f0dfb8"),
+];
 pub(super) const BOARDS: &[(&str, &str)] = &[
     ("outline", "Following the shape of the land and the water"),
     ("box", "A rounded rectangle around it all"),
@@ -29,12 +44,63 @@ pub(super) const DIORAMA_PARAMS: &[ParamSpec] = &[
     },
     ParamSpec {
         key: "water_values",
-        label: "Water is",
+        label: "Sea is",
         kind: ParamKind::Text,
         default: "",
-        hint: "The values of that attribute that are water, separated by commas. Empty: values with words such as water, lake, sea, vatten, sjö, hav",
+        hint: "Values of that attribute that are the sea, separated by commas, as Hav: the water of the board, where the land ends. Such areas that are smaller than half the land lie in it and are cut out as lakes. Empty: by words such as hav, sea, vatten, water",
+    },
+    ParamSpec {
+        key: "lake_values",
+        label: "Lakes and rivers are",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values cut out of the land as lakes and rivers, as Sjö, Vattendragsyta, rounded less than the land so that they stay. Empty: by words such as sjö, älv, vattendrag, lake, river",
+    },
+    ParamSpec {
+        key: "pine_values",
+        label: "Coniferous forest is",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values with pines, as Barrskog. Empty: by words such as barr, gran, tall, conifer",
+    },
+    ParamSpec {
+        key: "tree_values",
+        label: "Other forest is",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values with round trees, as Lövskog, Skog. Empty: by words such as skog, löv, forest, wood, and a few trees in parks",
+    },
+    ParamSpec {
+        key: "sheep_values",
+        label: "Open land is",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values where farm animals and the large ones graze, as Åker, Öppen mark. Empty: by words such as åker, äng, öppen, field, meadow",
+    },
+    ParamSpec {
+        key: "house_values",
+        label: "Built-up land is",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values with houses, dogs and cats, as Bebyggelse. Empty: by words such as bebyggelse, tätort, urban, town",
+    },
+    ParamSpec {
+        key: "guess",
+        label: "Know the others by their names",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "Kinds that are not in the lists above are known by the words in their names, in Swedish or English, for their colours, trees, houses and animals. No: they are plain land, and only the lists count",
     },
     ParamSpec { key: "theme", label: "Colours", kind: ParamKind::Choice(THEMES), default: "toy", hint: "" },
+    ParamSpec { key: "colour_water", label: "Water", kind: ParamKind::Text, default: "", hint: "The sea and the lakes, such as #4cc3e6. Empty: as Toy" },
+    ParamSpec { key: "colour_conifer", label: "Coniferous forest", kind: ParamKind::Text, default: "", hint: "Such as #2f8f4e. Empty: as Toy" },
+    ParamSpec { key: "colour_forest", label: "Other forest", kind: ParamKind::Text, default: "", hint: "Such as #4daa4f. Empty: as Toy" },
+    ParamSpec { key: "colour_open", label: "Open land", kind: ParamKind::Text, default: "", hint: "Fields, meadows and open land, such as #8ed36b. Empty: as Toy" },
+    ParamSpec { key: "colour_built", label: "Built-up land", kind: ParamKind::Text, default: "", hint: "Such as #f0c9a0. Empty: as Toy" },
+    ParamSpec { key: "colour_other", label: "Other land", kind: ParamKind::Text, default: "", hint: "Kinds that are none of the above, such as wetland or rock. Empty: #d6dc6a" },
+    ParamSpec { key: "colour_beach", label: "Beach", kind: ParamKind::Text, default: "", hint: "The rim of sand along the shore, such as #f3e2b1. Empty: as Toy" },
+    ParamSpec { key: "colour_earth", label: "Edge of the land", kind: ParamKind::Text, default: "", hint: "The side of the land, as the side of a cake, such as #d08a55. Empty: as Toy" },
+    ParamSpec { key: "colour_board", label: "Edge of the board", kind: ParamKind::Text, default: "", hint: "Such as #f0dfb8. Empty: as Toy" },
     ParamSpec {
         key: "colours",
         label: "Own colours",
@@ -70,6 +136,13 @@ pub(super) const DIORAMA_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Text,
         default: "",
         hint: "The edge of the land, as the side of a cake. Empty: 60% of the thickness of the board",
+    },
+    ParamSpec {
+        key: "lake_depth",
+        label: "Lakes below the land in metres",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "How far the water of lakes and rivers lies below the edge of the land, so that it shows also from the side. Empty: a quarter of the land above the water. As much as the land above the water: down at the water of the board",
     },
     ParamSpec {
         key: "beach",
@@ -121,34 +194,6 @@ pub(super) const DIORAMA_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Text,
         default: "",
         hint: "Houses, sheep and boats go with it. Empty: about 2% of the width of the area, large as on a toy",
-    },
-    ParamSpec {
-        key: "pine_values",
-        label: "Pines on",
-        kind: ParamKind::Text,
-        default: "",
-        hint: "Values of the attribute, separated by commas, that get pines, as Barrskog. Empty: by words such as barr, gran, tall, conifer",
-    },
-    ParamSpec {
-        key: "tree_values",
-        label: "Round trees on",
-        kind: ParamKind::Text,
-        default: "",
-        hint: "Values that get round trees, as Lövskog. Empty: by words such as skog, löv, forest, wood",
-    },
-    ParamSpec {
-        key: "house_values",
-        label: "Houses on",
-        kind: ParamKind::Text,
-        default: "",
-        hint: "Values that get houses. Empty: by words such as bebyggelse, tätort, urban, town",
-    },
-    ParamSpec {
-        key: "sheep_values",
-        label: "Grazing animals on",
-        kind: ParamKind::Text,
-        default: "",
-        hint: "Values where farm animals and the large ones graze. Empty: by words such as åker, äng, öppen, field, meadow",
     },
     ParamSpec { key: "seed", label: "Variation", kind: ParamKind::Text, default: "1", hint: "Another whole number puts the objects and clouds elsewhere" },
 ];
@@ -295,7 +340,29 @@ fn hex_of(c: [f32; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", b[0], b[1], b[2])
 }
 
-const WATER_WORDS: &[&str] = &["water", "vatten", "sjö", "hav", "lake", "sea", "river", "älv", "ocean", "pond", "damm", "reservoir", "vattendrag", "fjärd"];
+const SEA_WORDS: &[&str] = &["water", "vatten", "hav", "sea", "ocean", "fjärd", "bay"];
+const LAKE_WORDS: &[&str] = &["sjö", "lake", "river", "älv", "pond", "damm", "reservoir", "vattendrag", "kanal", "canal", "ström", "stream"];
+const WATER_WORDS: &[&str] = &[
+    "water",
+    "vatten",
+    "hav",
+    "sea",
+    "ocean",
+    "fjärd",
+    "bay",
+    "sjö",
+    "lake",
+    "river",
+    "älv",
+    "pond",
+    "damm",
+    "reservoir",
+    "vattendrag",
+    "kanal",
+    "canal",
+    "ström",
+    "stream",
+];
 
 /// Kinds of land by words in their names, in Swedish and English, as in Lantmäteriet's
 /// land cover and OpenStreetMap, and their colours.
@@ -319,6 +386,7 @@ const SAND: &str = "#f3e2b1";
 const WATER: &str = "#4cc3e6";
 const GRASS: &str = "#8ed36b";
 
+#[cfg(test)]
 fn is_water_word(name: &str) -> bool {
     let n = name.to_lowercase();
     WATER_WORDS.iter().any(|w| n.contains(w))
@@ -333,6 +401,12 @@ fn kind_colour(name: &str) -> [f32; 3] {
         }
     }
     let k = n.bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize));
+    hex(OTHERS[k % OTHERS.len()])
+}
+
+/// One of a few colours, the same for the same name, for a kind not known by its name.
+fn other_colour(name: &str) -> [f32; 3] {
+    let k = name.to_lowercase().bytes().fold(0usize, |a, b| a.wrapping_mul(31).wrapping_add(b as usize));
     hex(OTHERS[k % OTHERS.len()])
 }
 
@@ -482,13 +556,31 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if kinds.is_empty() {
         return err("None of the features on Areas is an area.");
     }
-    let water_values: Option<Vec<String>> =
-        p.get("water_values").map(|v| v.split([',', ';']).map(|w| w.trim().to_lowercase()).filter(|w| !w.is_empty()).collect());
-    let is_water = |name: &str| match &water_values {
-        Some(list) => list.iter().any(|w| *w == name.to_lowercase()),
-        None => is_water_word(name),
+    // What each kind of land is: from the lists given, or else by the words in its name,
+    // unless the others are not to be known by their names.
+    let guess = p.get("guess").is_none_or(|v| matches!(v.as_str(), "true" | "1" | "yes" | "ja"));
+    let listed = |key: &str, name: &str| -> Option<bool> {
+        p.get(key).map(|v| v.split([',', ';']).map(|w| w.trim().to_lowercase()).any(|w| !w.is_empty() && w == name.to_lowercase()))
     };
+    let kind_is = |key: &str, name: &str, words: &[&str]| listed(key, name).unwrap_or_else(|| guess && has_word(name, words));
+    let is_lake =
+        |name: &str| listed("lake_values", name).unwrap_or(false) || (listed("water_values", name) != Some(true) && kind_is("lake_values", name, LAKE_WORDS));
+    let is_sea = |name: &str| !is_lake(name) && kind_is("water_values", name, SEA_WORDS);
+    let is_water = |name: &str| is_lake(name) || is_sea(name);
     let pastel = p.get("theme").as_deref() == Some("pastel");
+    // With the colours Own, each part has the colour chosen for it, or that of Toy.
+    let own_theme = p.get("theme").as_deref() == Some("own");
+    let mut part_colour: HashMap<&str, [f32; 3]> = HashMap::new();
+    for (key, label, toy) in PARTS {
+        let c = match p.get(key).filter(|v| !v.trim().is_empty()) {
+            Some(v) if own_theme => match crate::mapdraw::parse_color(v.trim()) {
+                Ok(Some(c)) => [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0],
+                _ => return err(format!("{}: \"{}\" is not a colour such as {}.", label, v.trim(), toy)),
+            },
+            _ => hex(toy),
+        };
+        part_colour.insert(*key, c);
+    }
     let mut own: HashMap<String, [f32; 3]> = HashMap::new();
     if let Some(text) = p.get("colours") {
         for part in text.split([',', ';', '\n']).map(str::trim).filter(|t| !t.is_empty()) {
@@ -503,7 +595,34 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             }
         }
     }
-    let colour_of = |name: &str| own.get(&name.to_lowercase()).copied().unwrap_or_else(|| soft(kind_colour(name), pastel));
+    // A kind given in a list takes the colour of what it is; the others by their names.
+    let colour_of = |name: &str| {
+        let role = [("pine_values", "#2f8f4e"), ("tree_values", "#4daa4f"), ("sheep_values", "#8ed36b"), ("house_values", "#f0c9a0")]
+            .iter()
+            .find(|(k, _)| listed(k, name) == Some(true))
+            .map(|(_, c)| hex(c));
+        if let Some(c) = own.get(&name.to_lowercase()) {
+            return *c;
+        }
+        if own_theme {
+            // The part each kind is, as for the trees, houses and animals.
+            let part = if is_water(name) {
+                "colour_water"
+            } else if kind_is("pine_values", name, CONIFER_WORDS) {
+                "colour_conifer"
+            } else if listed("tree_values", name).unwrap_or_else(|| guess && has_word(name, FOREST_WORDS)) {
+                "colour_forest"
+            } else if kind_is("house_values", name, BUILT_WORDS) {
+                "colour_built"
+            } else if kind_is("sheep_values", name, GRAZING_WORDS) {
+                "colour_open"
+            } else {
+                "colour_other"
+            };
+            return part_colour[part];
+        }
+        soft(role.unwrap_or_else(|| if guess { kind_colour(name) } else { other_colour(name) }), pastel)
+    };
 
     // The sizes, from the extent unless given.
     let all: Vec<Polygon<f64>> = kinds.iter().flat_map(|k| k.1.iter().cloned()).collect();
@@ -517,25 +636,49 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     };
     let lift = number("lift", "The height of the land")?.unwrap_or(thick * 0.6).max(0.0);
     let beach = number("beach", "The width of the beach")?.unwrap_or(radius.max(size * 0.012)).max(0.0);
+    let lake_depth = number("lake_depth", "How far the lakes lie below the land")?.unwrap_or(lift * 0.25).clamp(0.0, lift);
     let plate = thick * 0.18;
     let thin = thick * 0.1;
 
     let union = |polys: &[Polygon<f64>]| -> MultiPolygon<f64> { geo::unary_union(polys.iter()) };
     let soften = |m: &MultiPolygon<f64>, r: f64| multi(geom::soften(&Geometry::MultiPolygon(m.clone()), r, smallest));
     let land_polys: Vec<Polygon<f64>> = kinds.iter().filter(|k| !is_water(&k.0)).flat_map(|k| k.1.iter().cloned()).collect();
-    let water_polys: Vec<Polygon<f64>> = kinds.iter().filter(|k| is_water(&k.0)).flat_map(|k| k.1.iter().cloned()).collect();
     if land_polys.is_empty() {
-        return err("All the areas are water, so there is no land to make. Check Water is.");
+        return err("All the areas are water, so there is no land to make. Check Sea is and Lakes and rivers are.");
     }
     let mut land = union(&land_polys);
-    // Lakes are cut out of the land under them, but not a sea drawn under it all, as a
-    // rectangle behind the islands.
-    let land_area = area_of(&land);
-    let cut: Vec<Polygon<f64>> = water_polys.iter().filter(|w| w.unsigned_area() < land_area * 0.5).cloned().collect();
-    if !cut.is_empty() {
-        land = land.difference(&union(&cut));
+    // Gaps between the areas of land, as after generalizing them each on its own, are
+    // closed first: the rounding would otherwise widen them and eat the land around them.
+    if radius > 0.0 {
+        let g = radius * 0.25;
+        land = multi(geom::buffer(&Geometry::MultiPolygon(multi(geom::buffer(&Geometry::MultiPolygon(land), g))), -g));
     }
+    // Lakes and rivers are cut out of the land, after it is rounded and rounded less
+    // themselves, so that they stay. So is sea smaller than half the land, which lies in
+    // it, but not a sea drawn under it all, as a rectangle behind the islands.
+    let land_area = area_of(&land);
+    let lakes: Vec<Polygon<f64>> = kinds
+        .iter()
+        .filter(|k| is_lake(&k.0))
+        .flat_map(|k| k.1.iter().cloned())
+        .chain(kinds.iter().filter(|k| is_sea(&k.0)).flat_map(|k| k.1.iter().filter(|w| w.unsigned_area() < land_area * 0.5).cloned()))
+        .collect();
     let mut land = soften(&land, radius);
+    // The water of the lakes: what is cut out within the outline of the land. A river that
+    // reaches the sea is an inlet at its level.
+    let mut lake_water: Option<MultiPolygon<f64>> = None;
+    if !lakes.is_empty() {
+        let cut = multi(geom::soften(&Geometry::MultiPolygon(union(&lakes)), radius * 0.4, smallest * 0.25));
+        let outline = MultiPolygon::new(land.0.iter().map(|q| Polygon::new(q.exterior().clone(), vec![])).collect());
+        land = land.difference(&cut);
+        // A hair wider than the hole, so that its sides lie hidden in the land rather than on
+        // the walls of the hole, where the two would flicker.
+        let hair = size * 2e-4;
+        let inside = multi(geom::buffer(&Geometry::MultiPolygon(cut.intersection(&outline)), hair)).intersection(&outline);
+        if !inside.0.is_empty() {
+            lake_water = Some(inside);
+        }
+    }
     let board_kind = p.get("board").unwrap_or_else(|| "outline".into());
     let board: Option<MultiPolygon<f64>> = match board_kind.as_str() {
         "none" => None,
@@ -628,19 +771,39 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         });
     };
 
-    let water_colour = own.get("water").or_else(|| own.get("vatten")).copied().unwrap_or_else(|| soft(hex(WATER), pastel));
+    let water_colour =
+        own.get("water")
+            .or_else(|| own.get("vatten"))
+            .copied()
+            .unwrap_or_else(|| if own_theme { part_colour["colour_water"] } else { soft(hex(WATER), pastel) });
     if let Some(b) = &board {
-        let side = material(&mut mesh, "board", soft(hex(BOARD_SIDE), pastel), false);
+        let side = material(&mut mesh, "board", if own_theme { part_colour["colour_board"] } else { soft(hex(BOARD_SIDE), pastel) }, false);
         let top = material(&mut mesh, "water", water_colour, true);
         piece(&mut mesh, &mut out, "board", "water", water_colour, b, (-thick, 0.0), (top, side, Some(side)));
     }
-    let earth = material(&mut mesh, "earth", soft(hex(EARTH), pastel), false);
-    let sand_colour = soft(hex(SAND), pastel);
+    let earth = material(&mut mesh, "earth", if own_theme { part_colour["colour_earth"] } else { soft(hex(EARTH), pastel) }, false);
+    let sand_colour = if own_theme { part_colour["colour_beach"] } else { soft(hex(SAND), pastel) };
     let sand = material(&mut mesh, "sand", sand_colour, false);
     let land_bottom = if board.is_some() { 0.0 } else { -thick };
     piece(&mut mesh, &mut out, "land", "beach", sand_colour, &land, (land_bottom, lift), (sand, earth, board.is_none().then_some(earth)));
+    // Lakes and rivers with their water up near the edge of the land, so that it shows.
+    if let Some(lw) = &lake_water {
+        if lift - lake_depth > 0.0 {
+            let top = material(&mut mesh, "water", water_colour, true);
+            let side = material(&mut mesh, "lake side", darker(water_colour), false);
+            piece(&mut mesh, &mut out, "lake", "water", water_colour, lw, (land_bottom, lift - lake_depth), (top, side, board.is_none().then_some(side)));
+        }
+    }
     let ground_name = land_kinds.first().map(|k| k.0.clone()).unwrap_or_default();
-    let ground_colour = if ground_name.is_empty() && class_at.is_none() { soft(hex(GRASS), pastel) } else { colour_of(&ground_name) };
+    let ground_colour = if ground_name.is_empty() && class_at.is_none() {
+        if own_theme {
+            part_colour["colour_open"]
+        } else {
+            soft(hex(GRASS), pastel)
+        }
+    } else {
+        colour_of(&ground_name)
+    };
     let g_top = material(&mut mesh, &format!("ground {}", ground_name), ground_colour, false);
     let g_side = material(&mut mesh, &format!("ground {} side", ground_name), darker(ground_colour), false);
     piece(&mut mesh, &mut out, "ground", &ground_name, ground_colour, &inner, (lift, lift + plate), (g_top, g_side, None));
@@ -768,10 +931,6 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         use geo::Contains;
         terraces.iter().rev().find(|(t, _)| t.contains(&geo::coord! { x: x, y: y })).map_or(0.0, |(_, h)| *h)
     };
-    // Whether a kind is in a list of values given in a setting, or None when none is given.
-    let listed = |key: &str, name: &str| -> Option<bool> {
-        p.get(key).map(|v| v.split([',', ';']).map(|w| w.trim().to_lowercase()).any(|w| !w.is_empty() && w == name.to_lowercase()))
-    };
     let count = |k: &str, what: &str| -> Result<usize> { Ok(number(k, what)?.unwrap_or(0.0).clamp(0.0, 10_000.0).round() as usize) };
     let share = |k: &str, what: &str, d: f64| -> Result<f64> { Ok(number(k, what)?.unwrap_or(d).clamp(0.0, 100.0) / 100.0) };
     let (trees, houses) = (share("trees", "Trees", 50.0)?, share("houses", "Houses", 50.0)?);
@@ -799,10 +958,10 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let (mut n_trees, mut n_houses) = (0usize, 0usize);
     for (name, area, z) in &regions {
         let z = *z;
-        let conifer = listed("pine_values", name).unwrap_or_else(|| has_word(name, CONIFER_WORDS));
-        let round_trees = listed("tree_values", name).unwrap_or_else(|| has_word(name, FOREST_WORDS) && !has_word(name, CONIFER_WORDS));
+        let conifer = kind_is("pine_values", name, CONIFER_WORDS);
+        let round_trees = listed("tree_values", name).unwrap_or_else(|| guess && has_word(name, FOREST_WORDS) && !has_word(name, CONIFER_WORDS));
         let forest = conifer || round_trees;
-        let park = p.get("tree_values").is_none() && has_word(name, PARK_WORDS);
+        let park = p.get("tree_values").is_none() && guess && has_word(name, PARK_WORDS);
         if trees > 0.0 && (forest || park) {
             let spacing = ts * 0.8 / trees.sqrt() * if park { 3.0 } else { 1.0 };
             let mixed = name.to_lowercase().contains("bland") || name.to_lowercase().contains("mixed");
@@ -816,7 +975,7 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 n_trees += 1;
             }
         }
-        if houses > 0.0 && listed("house_values", name).unwrap_or_else(|| has_word(name, BUILT_WORDS)) {
+        if houses > 0.0 && kind_is("house_values", name, BUILT_WORDS) {
             let hs = ts;
             for (x, y) in scatter(&shrink(area, hs * 0.6), hs * 1.25 / houses.sqrt(), &mut rng, 3000usize.saturating_sub(n_houses)) {
                 let z = z + up(x, y);
@@ -829,12 +988,12 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let names = || regions.iter().map(|r| if r.0.is_empty() { "(empty)".to_string() } else { format!("\"{}\"", r.0) }).collect::<Vec<_>>().join(", ");
     if trees > 0.0 && n_trees == 0 {
         ctx.notes.warn(format!(
-            "No trees: none of the kinds of land is forest by its name{}. The kinds are {}. Give those that are forest in Pines on or Round trees on.",
+            "No trees: none of the kinds of land is forest by its name{}. The kinds are {}. Give those that are forest in Coniferous forest is or Other forest is.",
             if class_at.is_none() { ", since Kind of land from is not chosen" } else { "" },
             names()
         ));
     }
-    if houses > 0.0 && n_houses == 0 && regions.iter().any(|r| p.get("house_values").is_some() || has_word(&r.0, BUILT_WORDS)) {
+    if houses > 0.0 && n_houses == 0 && regions.iter().any(|r| kind_is("house_values", &r.0, BUILT_WORDS)) {
         ctx.notes.warn("No houses: the built-up areas are too small for them. Make the size of a tree smaller.");
     }
     counts.push(("trees", n_trees));
@@ -844,9 +1003,9 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let home: Vec<&(String, MultiPolygon<f64>, f64)> = regions
             .iter()
             .filter(|r| match kind.home {
-                props::Home::Grazing => listed("sheep_values", &r.0).unwrap_or_else(|| has_word(&r.0, GRAZING_WORDS)),
-                props::Home::Town => listed("house_values", &r.0).unwrap_or_else(|| has_word(&r.0, BUILT_WORDS)),
-                props::Home::Forest => has_word(&r.0, FOREST_WORDS) || has_word(&r.0, CONIFER_WORDS),
+                props::Home::Grazing => kind_is("sheep_values", &r.0, GRAZING_WORDS),
+                props::Home::Town => kind_is("house_values", &r.0, BUILT_WORDS),
+                props::Home::Forest => kind_is("pine_values", &r.0, CONIFER_WORDS) || kind_is("tree_values", &r.0, FOREST_WORDS),
             })
             .collect();
         // Without such land they are put anywhere on the land.
@@ -885,7 +1044,12 @@ fn run_diorama(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if boats > 0 {
         match &board {
             Some(b) => {
-                let water = shrink(&b.difference(&multi(geom::buffer(&Geometry::MultiPolygon(land.clone()), ts * 0.6))), ts * 0.8);
+                // On the sea, not in the lakes.
+                let dry = match &lake_water {
+                    Some(lw) => land.union(lw),
+                    None => land.clone(),
+                };
+                let water = shrink(&b.difference(&multi(geom::buffer(&Geometry::MultiPolygon(dry), ts * 0.6))), ts * 0.8);
                 let a = area_of(&water);
                 let mut spots = scatter(&water, (a / (boats as f64 * 4.0)).sqrt().max(ts), &mut rng, usize::MAX);
                 let n = pick_some(&mut spots, boats, &mut rng);
@@ -1224,5 +1388,133 @@ mod tests {
         let bad =
             run_for_test("DioramaMaker", &[("class", "kind"), ("colours", "skog")], vec![("Areas", areas(&[("Skog", square(0.0, 0.0, 10.0))]))]).unwrap_err();
         assert!(bad.0.contains("value=#rrggbb"), "{}", bad.0);
+    }
+
+    #[test]
+    fn gaps_between_the_areas_do_not_eat_the_land_and_rivers_stay() {
+        // Strips of forest and field 100 m wide with gaps of 2 m between them, as areas
+        // generalized each on its own, across a river 120 m wide, in the sea.
+        let mut parts: Vec<(&str, Polygon<f64>)> = Vec::new();
+        for k in 0..30 {
+            let x = k as f64 * 100.0;
+            let kind = if k % 3 == 0 { "Åker" } else { "Barrskog" };
+            parts.push((kind, Polygon::new(geo::LineString::from(vec![(x, 0.0), (x + 98.0, 0.0), (x + 98.0, 1440.0), (x, 1440.0), (x, 0.0)]), vec![])));
+            parts
+                .push((kind, Polygon::new(geo::LineString::from(vec![(x, 1560.0), (x + 98.0, 1560.0), (x + 98.0, 3000.0), (x, 3000.0), (x, 1560.0)]), vec![])));
+        }
+        parts.push((
+            "Vattendragsyta",
+            Polygon::new(geo::LineString::from(vec![(0.0, 1440.0), (3000.0, 1440.0), (3000.0, 1560.0), (0.0, 1560.0), (0.0, 1440.0)]), vec![]),
+        ));
+        parts.push(("Hav", square(-1000.0, -1000.0, 5000.0)));
+        let t = areas(&parts);
+        let (out, notes) = run_for_test("DioramaMaker", &[("class", "kind"), ("radius", "100"), ("trees", "0")], vec![("Areas", t)]).unwrap();
+        let land = out[0].1.features.iter().find(|f| f.attrs[0].to_text() == "land").unwrap();
+        let a = geom::area(land.geom.as_ref().unwrap(), false);
+        // Nearly all of the 3 × 3 km is land, less the river and the rounded corners.
+        assert!(a > 8_000_000.0 && a < 8_700_000.0, "{} {:?}", a, notes);
+        // The river, 120 m wide, is still there with a rounding of 100 m: the middle of it is not land.
+        let river = geo::Point::new(1500.0, 1500.0);
+        assert!(!geo::Contains::contains(land.geom.as_ref().unwrap(), &river), "the river is gone");
+    }
+
+    #[test]
+    fn the_kinds_can_be_given_and_nothing_else_guessed() {
+        let t = areas(&[
+            ("A", square(0.0, 0.0, 1000.0)),
+            ("B", square(100.0, 100.0, 400.0)),
+            ("Skog", square(550.0, 550.0, 400.0)),
+            ("C", square(-500.0, -500.0, 2000.0)),
+        ]);
+        let params = [
+            ("class", "kind"),
+            ("radius", "20"),
+            ("water_values", "C"),
+            ("tree_values", "A"),
+            ("house_values", "B"),
+            ("guess", "false"),
+            ("trees", "60"),
+            ("houses", "60"),
+        ];
+        let (out, notes) = run_for_test("DioramaMaker", &params, vec![("Areas", t)]).unwrap();
+        let d = &out[0].1;
+        // C is the sea, A the forest with its colour and trees, B built-up with houses, and
+        // Skog plain land, since the others are not guessed.
+        assert_eq!(d.features[0].attrs[1].to_text(), "water", "{:?}", notes);
+        let colour = |kind: &str| d.features.iter().find(|f| f.attrs[1].to_text() == kind).map(|f| f.attrs[2].to_text());
+        assert_eq!(colour("A").as_deref(), Some("#4daa4f"));
+        assert_eq!(colour("B").as_deref(), Some("#f0c9a0"));
+        assert_ne!(colour("Skog").as_deref(), Some("#4daa4f"));
+        let at = |layer: &str| {
+            d.features
+                .iter()
+                .filter(|f| f.attrs[0].to_text() == layer)
+                .filter_map(|f| f.geom.as_ref().and_then(|g| geom::center(g, geom::Center::Centroid)))
+                .collect::<Vec<_>>()
+        };
+        let inside = |g: &Geometry<f64>, x0: f64, x1: f64| matches!(g, Geometry::Point(p) if p.x() > x0 && p.x() < x1 && p.y() > x0 && p.y() < x1);
+        assert!(!at("tree").is_empty() && at("tree").iter().all(|g| !inside(g, 550.0, 950.0)), "no trees in Skog");
+        assert!(!at("house").is_empty() && at("house").iter().all(|g| inside(g, 100.0, 500.0)), "houses only in B");
+    }
+
+    #[test]
+    fn the_water_of_lakes_lies_near_the_edge_of_the_land() {
+        // An island of 2 × 2 km with a lake of 600 × 600 m in it, in the sea.
+        let t = areas(&[("Skog", square(0.0, 0.0, 2000.0)), ("Sjö", square(700.0, 700.0, 600.0)), ("Hav", square(-1000.0, -1000.0, 4000.0))]);
+        let lake_top = |extra: &[(&'static str, &'static str)]| {
+            let mut params = vec![("class", "kind"), ("radius", "20"), ("thickness", "100"), ("lift", "60"), ("trees", "0"), ("boats", "5")];
+            params.extend_from_slice(extra);
+            let (out, notes) = run_for_test("DioramaMaker", &params, vec![("Areas", t.clone())]).unwrap();
+            let d = &out[0].1;
+            // No boat sails on the lake, below its water.
+            for b in d.features.iter().filter(|f| f.attrs[0].to_text() == "boat") {
+                let c = geom::center(b.geom.as_ref().unwrap(), geom::Center::Centroid).unwrap();
+                let geo::Geometry::Point(c) = c else { panic!() };
+                assert!(!(c.x() > 700.0 && c.x() < 1300.0 && c.y() > 700.0 && c.y() < 1300.0), "a boat in the lake");
+            }
+            d.features.iter().find(|f| f.attrs[0].to_text() == "lake").map(|f| (f.attrs[4].as_f64().unwrap(), f.geom.clone().unwrap(), notes))
+        };
+        let (top, geom, notes) = lake_top(&[]).expect("a lake");
+        assert_eq!(top, 45.0, "a quarter of the 60 m below the land: {:?}", notes);
+        assert!((geom::area(&geom, false) - 360_000.0).abs() < 25_000.0);
+        assert_eq!(lake_top(&[("lake_depth", "10")]).unwrap().0, 50.0);
+        // As deep as the land is high: down at the water of the board, so none of its own.
+        assert!(lake_top(&[("lake_depth", "60")]).is_none());
+    }
+
+    #[test]
+    fn own_colours_for_each_part() {
+        let t = areas(&[
+            ("Barrskog", square(0.0, 0.0, 1000.0)),
+            ("Åker", square(100.0, 100.0, 300.0)),
+            ("Myr", square(500.0, 500.0, 300.0)),
+            ("Hav", square(-500.0, -500.0, 2000.0)),
+        ]);
+        let params = [
+            ("class", "kind"),
+            ("radius", "20"),
+            ("trees", "0"),
+            ("theme", "own"),
+            ("colour_water", "#0000ff"),
+            ("colour_conifer", "#004400"),
+            ("colour_open", "#ffff00"),
+            ("colour_other", "#884488"),
+            ("colour_beach", "#ffffff"),
+        ];
+        let (out, notes) = run_for_test("DioramaMaker", &params, vec![("Areas", t.clone())]).unwrap();
+        let d = &out[0].1;
+        let colour = |kind: &str| d.features.iter().find(|f| f.attrs[1].to_text() == kind).map(|f| f.attrs[2].to_text());
+        assert_eq!(colour("water").as_deref(), Some("#0000ff"), "{:?}", notes);
+        assert_eq!(colour("Barrskog").as_deref(), Some("#004400"));
+        assert_eq!(colour("Åker").as_deref(), Some("#ffff00"));
+        assert_eq!(colour("Myr").as_deref(), Some("#884488"));
+        assert_eq!(colour("beach").as_deref(), Some("#ffffff"));
+        // A colour that is not one is said.
+        let bad = [("class", "kind"), ("theme", "own"), ("colour_water", "blueish")];
+        assert!(run_for_test("DioramaMaker", &bad, vec![("Areas", t.clone())]).unwrap_err().0.contains("Water"));
+        // With Toy the colours chosen for Own are not used.
+        let toy = [("class", "kind"), ("radius", "20"), ("trees", "0"), ("colour_water", "#0000ff")];
+        let (out, _) = run_for_test("DioramaMaker", &toy, vec![("Areas", t)]).unwrap();
+        assert_ne!(out[0].1.features[0].attrs[2].to_text(), "#0000ff");
     }
 }

@@ -214,6 +214,13 @@ const PARAMS: &[ParamSpec] = &[
     },
     ParamSpec { key: "bbox_crs", label: "Area in", kind: ParamKind::Crs, default: "EPSG:3006", hint: "The coordinate system of the rectangle" },
     ParamSpec {
+        key: "list_only",
+        label: "Only show what is there",
+        kind: ParamKind::Choice(YES_NO),
+        default: "false",
+        hint: "Lists the files or items in the area on Files, with their years and sizes and the sum in the log, and fetches nothing. Turn it off to fetch them",
+    },
+    ParamSpec {
         key: "areas",
         label: "Several on Extent",
         kind: ParamKind::Choice(AREAS),
@@ -304,6 +311,11 @@ const PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "Another address of the STAC API of the product. Empty: the provider's",
     },
+    crate::web::P_TIMEOUT,
+    crate::web::P_RETRIES,
+    crate::web::P_RETRY_WAIT,
+    crate::web::P_RETRY_500,
+    crate::web::P_GIVE_UP,
 ];
 
 /// A long list of names, as its first ones and how many more, so that a line of the log
@@ -359,6 +371,8 @@ struct Item {
     documents: Vec<Document>,
     /// What the catalogue says of it, for a product of its items.
     properties: serde_json::Map<String, serde_json::Value>,
+    /// The size of the file read, in bytes, as the catalogue gives it.
+    size: Option<u64>,
 }
 
 /// A file of an item as the catalogue tells of it.
@@ -425,6 +439,94 @@ fn refused(e: GbError, client: &Client, login: bool) -> GbError {
 
 /// How several features on Extent are fetched.
 const AREAS: &[(&str, &str)] = &[("together", "As one area: the rectangle around them all"), ("each", "Each on its own, with its attributes")];
+
+/// What is there in the area, without fetching it: each file or item with its collection,
+/// its year and its size, on Files, and the sum in the log. Sizes the catalogue does not
+/// give are asked of the server, file by file, without fetching the files.
+fn list_items(
+    items: &[Item],
+    product: &Product,
+    auth: Option<crate::web::ApiConnection>,
+    b: &dyn crate::io::Backend,
+    p: &P,
+    ctx: &mut NodeCtx,
+) -> Result<Outputs> {
+    let gate = ctx.gate;
+    let stopped = move || !gate.going();
+    let mut client = Client::new(b, auth, &stopped);
+    crate::web::patience(p, &mut client)?;
+    let mut sizes: Vec<Option<u64>> = items.iter().map(|it| it.size).collect();
+    let ask = sizes.iter().filter(|s| s.is_none()).count().min(500);
+    let mut asked = 0usize;
+    for (k, it) in items.iter().enumerate() {
+        if sizes[k].is_some() || it.href.is_empty() || asked >= ask {
+            continue;
+        }
+        if !gate.going() {
+            return err(crate::model::STOPPED);
+        }
+        (ctx.progress)("sizes asked", asked as u64, Some(ask as u64));
+        asked += 1;
+        if let Ok(a) = client.send("HEAD", &it.href, &[], None) {
+            if a.status < 400 {
+                sizes[k] = a.header("content-length").and_then(|l| l.trim().parse().ok());
+            }
+        }
+    }
+    let mut files = Table {
+        fields: vec![
+            Field::new("id", FieldType::Text),
+            Field::new("collection", FieldType::Text),
+            Field::new("year", FieldType::Text),
+            Field::new("datetime", FieldType::Text),
+            Field::new("megabytes", FieldType::Real),
+            Field::new("file", FieldType::Text),
+            Field::new("href", FieldType::Text),
+        ],
+        crs: Some(4326),
+        ..Table::default()
+    };
+    for (it, size) in items.iter().zip(&sizes) {
+        let geom = it.geometry.clone().or_else(|| {
+            let [w, s, e, n] = it.bbox;
+            Some(geo::Geometry::Polygon(geo::Polygon::new(geo::LineString::from(vec![(w, s), (e, s), (e, n), (w, n), (w, s)]), vec![])))
+        });
+        let name = it.href.split(['?', '#']).next().unwrap_or("").rsplit('/').next().unwrap_or("").to_string();
+        files.features.push(Feature {
+            z: None,
+            attrs: vec![
+                Value::Text(it.id.clone()),
+                Value::Text(it.collection.clone()),
+                if it.when.len() >= 4 { Value::Text(it.when[..4].to_string()) } else { Value::Null },
+                Value::Text(it.when.clone()),
+                size.map_or(Value::Null, |b| Value::Real((b as f64 / 1e6 * 10.0).round() / 10.0)),
+                Value::Text(name),
+                Value::Text(it.href.clone()),
+            ],
+            geom,
+        });
+    }
+    let known: u64 = sizes.iter().flatten().sum();
+    let unknown = sizes.iter().filter(|s| s.is_none()).count();
+    let mut years: Vec<&str> = items.iter().filter(|i| i.when.len() >= 4).map(|i| &i.when[..4]).collect();
+    years.sort_unstable();
+    years.dedup();
+    let (one, many) = if product.kind == Kind::Items { ("item", "items") } else { ("file", "files") };
+    let mut said = format!(
+        "Only listed, nothing fetched: {} {}{}",
+        fmt_count(items.len() as u64),
+        if items.len() == 1 { one } else { many },
+        if years.is_empty() { String::new() } else { format!(" from {}", years.join(", ")) }
+    );
+    if known > 0 {
+        said.push_str(&format!(", {} in all", crate::overture::size_text(known)));
+        if unknown > 0 {
+            said.push_str(&format!(" and {} of unknown size", fmt_count(unknown as u64)));
+        }
+    }
+    ctx.notes.info(said);
+    Ok(vec![("Output".into(), Table { crs: Some(product.crs), ..Table::default() }), ("Files".into(), files)])
+}
 
 /// Fetches for the area on Extent, or for each feature on it on its own when asked: then
 /// what is fetched for each gets the attributes of its area, and all is put together.
@@ -561,7 +663,9 @@ fn fetch_area(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     };
     let json = [("Accept".to_string(), "application/json, application/geo+json".to_string())];
     let mut open = Client::new(b, None, &stopped);
+    crate::web::patience(p, &mut open)?;
     let mut login = Client::new(b, auth.clone(), &stopped);
+    crate::web::patience(p, &mut login)?;
     // A catalogue that wants the login for searching too gets it, from then on.
     let mut with_login = false;
     let mut ask = |method: &str, url: &str, body: Option<&str>, with_login: &mut bool| -> Result<crate::io::HttpAnswer> {
@@ -771,7 +875,6 @@ fn fetch_area(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             collection: it.get("collection").and_then(|c| c.as_str()).unwrap_or(if chosen.0.is_empty() { &chosen.1 } else { &chosen.0 }).to_string(),
             when,
             bbox: if bb.len() >= 4 { [bb[0], bb[1], bb[2], bb[3]] } else { degrees },
-            href,
             geometry,
             assets: it
                 .get("assets")
@@ -801,6 +904,13 @@ fn fetch_area(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 })
                 .unwrap_or_default(),
             properties: props.and_then(|p| p.as_object()).cloned().unwrap_or_default(),
+            size: it
+                .get("assets")
+                .and_then(|a| a.as_object())
+                .and_then(|a| a.values().find(|v| v.get("href").and_then(|h| h.as_str()) == Some(href.as_str())))
+                .and_then(|v| v.get("file:size"))
+                .and_then(|s| s.as_u64().or_else(|| s.as_f64().map(|f| f as u64))),
+            href,
         });
     }
     // The latest first: where files of several years cover a place, the latest is used.
@@ -817,12 +927,16 @@ fn fetch_area(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             p.get("year").filter(|y| !y.trim().is_empty()).map(|y| format!(" from {}", y)).unwrap_or_default()
         ));
     }
+    if p.flag("list_only") {
+        return list_items(&items, product, auth.clone(), b, p, ctx);
+    }
     if auth.is_none() {
         ctx.notes.info("no API connection is chosen; the files are fetched without a login");
     }
 
     // The files are fetched with the login.
     let mut client = Client::new(b, auth.clone(), &stopped);
+    crate::web::patience(p, &mut client)?;
     let (progress, gate2) = (ctx.progress, ctx.gate);
     let total = items.len();
     let mut used: Vec<bool> = vec![false; total];

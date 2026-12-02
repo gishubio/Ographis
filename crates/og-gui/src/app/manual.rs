@@ -308,6 +308,37 @@ fn tool_page(ui: &mut Ui, pal: &Palette, t: &'static NodeType, add: &mut Option<
     ui.add_space(6.0);
     ui.add(egui::Label::new(RichText::new(t.desc).color(pal.ink)).wrap());
     ui.add_space(6.0);
+    // What goes in and what comes out, from running the tool on the data of the examples.
+    if let Some((before, after)) = crate::help_pictures::of(t.name) {
+        let texture = |ui: &Ui, which: &str, bytes: &'static [u8]| -> Option<egui::TextureHandle> {
+            let id = egui::Id::new(("help-picture", t.name, which));
+            if let Some(h) = ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+                return Some(h);
+            }
+            let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).ok()?.to_rgba8();
+            let size = [img.width() as usize, img.height() as usize];
+            let h =
+                ui.ctx().load_texture(format!("help-{}-{}", t.name, which), egui::ColorImage::from_rgba_unmultiplied(size, img.as_raw()), Default::default());
+            ui.ctx().data_mut(|d| d.insert_temp(id, h.clone()));
+            Some(h)
+        };
+        let room = ((ui.available_width() - 16.0) / 2.0).clamp(120.0, 300.0);
+        ui.horizontal_top(|ui| {
+            for (which, bytes, label) in [("before", before, "Before"), ("after", after, "After")] {
+                if let Some(h) = texture(ui, which, bytes) {
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(label).small().color(pal.muted));
+                        let s = h.size_vec2();
+                        let scale = (room / s.x).min(260.0 / s.y).min(1.0);
+                        ui.add(egui::Image::new(&h).fit_to_exact_size(s * scale).corner_radius(3));
+                    });
+                    ui.add_space(8.0);
+                }
+            }
+        });
+        ui.label(RichText::new("Made by running the tool on the data of the examples.").small().color(pal.muted));
+        ui.add_space(6.0);
+    }
     if ui.button("Add to the model").on_hover_text("Puts the tool on the canvas").clicked() {
         *add = Some(t.name);
     }

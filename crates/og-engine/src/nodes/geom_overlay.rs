@@ -280,6 +280,13 @@ pub(super) const DISSOLVER_PARAMS: &[ParamSpec] = &[
         default: "apart",
         hint: "What is left apart after merging, such as buildings that do not touch",
     },
+    ParamSpec {
+        key: "figures",
+        label: "Figures of attributes",
+        kind: ParamKind::Code(""),
+        default: "",
+        hint: "One attribute a line with what to give of the areas merged, such as population: sum or name: list, distinct. sum, min, max, mean, median, a percentile such as p90, distinct, first or list. Each becomes an attribute, as population_sum",
+    },
 ];
 
 /// The values that make two features belong together. Null is a group of its own.
@@ -338,6 +345,13 @@ pub(super) fn run_dissolver(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Ou
     if let Some(c) = &count_name {
         out.fields.push(Field::new(c.clone(), FieldType::Int));
     }
+    let figs = super::figures::parse(&p.exact("figures"), table)?;
+    for f in super::figures::fields(&figs, table) {
+        if out.fields.iter().any(|x| x.name == f.name) {
+            return err(format!("The figure \"{}\" has the same name as another attribute of the result. Rename one of them.", f.name));
+        }
+        out.fields.push(f);
+    }
     // The groups are merged on the cores at once, and a large group is itself spread.
     let all = groups(table, &idx, is_area);
     let gate = ctx.gate;
@@ -360,12 +374,31 @@ pub(super) fn run_dissolver(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Ou
                     if count_name.is_some() {
                         *attrs.last_mut().expect("the count") = Value::Int(n as i64);
                     }
+                    if !figs.is_empty() {
+                        // The figures of the areas in this part: those a point inside lies in.
+                        use geo::Contains;
+                        let inside: Vec<usize> = members
+                            .iter()
+                            .copied()
+                            .filter(|i| {
+                                table.features[*i].geom.as_ref().and_then(|g| geom::center(g, Center::Inside)).is_some_and(|c| match c {
+                                    Geometry::Point(pt) => part.contains(&pt) || part.exterior().intersects(&pt),
+                                    _ => false,
+                                })
+                            })
+                            .collect();
+                        attrs.extend(super::figures::values(&figs, &table.features, &inside, table));
+                    }
                     Feature { z: None, attrs, geom: Some(Geometry::Polygon(part)) }
                 })
                 .collect()
         } else {
             match geom::dissolve(geoms) {
-                Some(g) => vec![Feature { z: None, attrs, geom: Some(g) }],
+                Some(g) => {
+                    let mut attrs = attrs;
+                    attrs.extend(super::figures::values(&figs, &table.features, members, table));
+                    vec![Feature { z: None, attrs, geom: Some(g) }]
+                }
                 None => Vec::new(),
             }
         });
@@ -558,7 +591,7 @@ pub(super) const JOINER_PARAMS: &[ParamSpec] = &[
 ];
 
 /// Whether feature a stands in the relation to b.
-fn related(relation: &str, a: &Geometry<f64>, b: &Geometry<f64>, distance: f64) -> bool {
+pub(super) fn related(relation: &str, a: &Geometry<f64>, b: &Geometry<f64>, distance: f64) -> bool {
     use geo::{Contains, Relate};
     match relation {
         "intersects" => a.intersects(b),
@@ -568,6 +601,7 @@ fn related(relation: &str, a: &Geometry<f64>, b: &Geometry<f64>, distance: f64) 
         "crosses" => a.intersects(b) && a.relate(b).is_crosses(),
         "touches" => a.intersects(b) && a.relate(b).is_touches(),
         "overlaps" => a.intersects(b) && a.relate(b).is_overlaps(),
+        "equals" => a.intersects(b) && a.relate(b).is_equal_topo(),
         _ => false,
     }
 }
@@ -771,6 +805,20 @@ pub(super) const NEAREST_PARAMS: &[ParamSpec] = &[
     },
     ParamSpec { key: "distance", label: "Distance attribute", kind: ParamKind::Text, default: "distance", hint: "The distance to the nearest one" },
     ParamSpec {
+        key: "count",
+        label: "How many nearest",
+        kind: ParamKind::Text,
+        default: "1",
+        hint: "Such as 3 for the three nearest: a feature for each, nearest first, with its rank in near_rank",
+    },
+    ParamSpec {
+        key: "itself",
+        label: "When Base and Candidates are the same stream",
+        kind: ParamKind::Choice(&[("skip", "Each feature is not its own nearest"), ("keep", "Each feature counts too")]),
+        default: "skip",
+        hint: "Such as the nearest other school to each school",
+    },
+    ParamSpec {
         key: "attributes",
         label: "Attributes to fetch",
         kind: ParamKind::Attributes("Candidates"),
@@ -809,42 +857,65 @@ pub(super) fn run_nearest(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
         }
     };
     matched.fields.extend(fetched.iter().map(|(i, n)| Field::new(n.clone(), cands.fields[*i].ty)));
+    let count = match p.get("count") {
+        None => 1,
+        Some(t) => t
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=1000).contains(n))
+            .ok_or_else(|| GbError(format!("How many nearest is a whole number from 1 to 1000, not \"{}\".", t)))?,
+    };
+    if count > 1 {
+        matched.fields.push(Field::new("near_rank", FieldType::Int));
+    }
+    // The same stream on both ports: each feature is left out as a candidate for itself.
+    let same = p.get("itself").as_deref() != Some("keep") && inp.get("Base").zip(inp.get("Candidates")).is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b));
     let mut unmatched = base.like();
-    // The nearest candidate of each feature, sought on every core.
+    // The nearest candidates of each feature, nearest first, sought on every core.
     let nearest = ctx.gate.each(base.len(), |i| {
-        let Some(g) = &base.features[i].geom else { return Ok(None) };
-        let Some(r) = g.bounding_rect() else { return Ok(None) };
+        let Some(g) = &base.features[i].geom else { return Ok(Vec::new()) };
+        let Some(r) = g.bounding_rect() else { return Ok(Vec::new()) };
         // The boxes come nearest first, measured from the middle of the box of the feature.
-        // A box that is farther than the best distance plus half the diagonal of that box
-        // cannot hold anything nearer.
+        // A box that is farther than the k-th best distance plus half the diagonal of that
+        // box cannot hold anything nearer.
         let c = r.center();
         let reach = (r.width().powi(2) + r.height().powi(2)).sqrt() / 2.0;
-        let mut best: Option<(f64, usize)> = None;
+        let mut best: Vec<(f64, usize)> = Vec::new();
         for (cand, d2) in index.nearest_neighbor_iter_with_distance_2(&[c.x, c.y]) {
             let lower = d2.sqrt() - reach;
-            if best.is_some_and(|b| lower > b.0) || limit.is_some_and(|l| lower > l) {
+            if (best.len() == count && best.last().is_some_and(|b| lower > b.0)) || limit.is_some_and(|l| lower > l) {
                 break;
+            }
+            if same && cand.data == i {
+                continue;
             }
             let Some(other) = &test.features[cand.data].geom else { continue };
             let d = Euclidean.distance(g, other);
-            if best.is_none_or(|b| d < b.0) {
-                best = Some((d, cand.data));
+            if best.len() < count || best.last().is_some_and(|b| d < b.0) {
+                let at = best.partition_point(|b| b.0 <= d);
+                best.insert(at, (d, cand.data));
+                best.truncate(count);
             }
         }
-        Ok(best)
+        Ok(best.into_iter().filter(|b| limit.is_none_or(|l| b.0 <= l)).collect::<Vec<_>>())
     })?;
     for (f, best) in base.features.iter().zip(nearest) {
-        match best.filter(|b| limit.is_none_or(|l| b.0 <= l)) {
-            Some((d, k)) => {
-                let mut attrs = f.attrs.clone();
-                match dist_at {
-                    Some(i) => attrs[i] = Value::Real(d),
-                    None => attrs.push(Value::Real(d)),
-                }
-                attrs.extend(fetched.iter().map(|(i, _)| cands.features[k].attrs[*i].clone()));
-                matched.features.push(Feature { z: f.z.clone(), attrs, geom: f.geom.clone() });
+        if best.is_empty() {
+            unmatched.features.push(f.clone());
+            continue;
+        }
+        for (rank, (d, k)) in best.into_iter().enumerate() {
+            let mut attrs = f.attrs.clone();
+            match dist_at {
+                Some(i) => attrs[i] = Value::Real(d),
+                None => attrs.push(Value::Real(d)),
             }
-            None => unmatched.features.push(f.clone()),
+            attrs.extend(fetched.iter().map(|(i, _)| cands.features[k].attrs[*i].clone()));
+            if count > 1 {
+                attrs.push(Value::Int(rank as i64 + 1));
+            }
+            matched.features.push(Feature { z: f.z.clone(), attrs, geom: f.geom.clone() });
         }
     }
     Ok(vec![("Matched".into(), matched), ("Unmatched".into(), unmatched)])
@@ -1147,44 +1218,52 @@ pub(super) fn run_overlay(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     b_only.raster = false;
     b_only.crs = a.crs.or(b.crs);
 
-    for (i, am) in a_areas.iter().enumerate() {
-        let Some(am) = am else { continue };
-        let Some(e) = env(am) else { continue };
+    // Each area on a core of its own: the parts where it meets the overlay, and what is left
+    // of it. The order is kept as it was on one core.
+    type Parts = (Vec<Feature>, Option<Feature>);
+    let done: Vec<Parts> = ctx.gate.each(a_areas.len(), |i| {
+        let Some(am) = &a_areas[i] else { return Ok((Vec::new(), None)) };
+        let Some(e) = env(am) else { return Ok((Vec::new(), None)) };
+        let mut hits: Vec<usize> = b_index.locate_in_envelope_intersecting(&e).map(|h| h.data).collect();
+        hits.sort_unstable();
+        let mut parts = Vec::new();
         let mut rest = am.clone();
-        for hit in b_index.locate_in_envelope_intersecting(&e) {
-            let Some(bm) = &b_areas[hit.data] else { continue };
+        for j in hits {
+            let Some(bm) = &b_areas[j] else { continue };
             if !am.intersects(bm) {
                 continue;
             }
             if let Some(g) = area_geom(am.intersection(bm), size(am)) {
                 let mut attrs = a.features[i].attrs.clone();
-                attrs.extend(fetched.iter().map(|(k, _)| b.features[hit.data].attrs[*k].clone()));
-                both.features.push(Feature { z: None, attrs, geom: Some(g) });
+                attrs.extend(fetched.iter().map(|(k, _)| b.features[j].attrs[*k].clone()));
+                parts.push(Feature { z: None, attrs, geom: Some(g) });
             }
             rest = rest.difference(bm);
         }
-        if let Some(g) = area_geom(rest, size(am)) {
-            a_only.features.push(Feature { z: None, attrs: a.features[i].attrs.clone(), geom: Some(g) });
-        }
-        if ctx.stopped() {
-            return err("Stopped.");
-        }
+        let left = area_geom(rest, size(am)).map(|g| Feature { z: None, attrs: a.features[i].attrs.clone(), geom: Some(g) });
+        Ok((parts, left))
+    })?;
+    for (parts, left) in done {
+        both.features.extend(parts);
+        a_only.features.extend(left);
     }
-    for (j, bm) in b_areas.iter().enumerate() {
-        let Some(bm) = bm else { continue };
-        let Some(e) = env(bm) else { continue };
+    // What is left of each area of the overlay, also on every core.
+    let left: Vec<Option<Feature>> = ctx.gate.each(b_areas.len(), |j| {
+        let Some(bm) = &b_areas[j] else { return Ok(None) };
+        let Some(e) = env(bm) else { return Ok(None) };
+        let mut hits: Vec<usize> = a_index.locate_in_envelope_intersecting(&e).map(|h| h.data).collect();
+        hits.sort_unstable();
         let mut rest = bm.clone();
-        for hit in a_index.locate_in_envelope_intersecting(&e) {
-            if let Some(am) = &a_areas[hit.data] {
+        for i in hits {
+            if let Some(am) = &a_areas[i] {
                 if bm.intersects(am) {
                     rest = rest.difference(am);
                 }
             }
         }
-        if let Some(g) = area_geom(rest, size(bm)) {
-            b_only.features.push(Feature { z: None, attrs: b.features[j].attrs.clone(), geom: Some(g) });
-        }
-    }
+        Ok(area_geom(rest, size(bm)).map(|g| Feature { z: None, attrs: b.features[j].attrs.clone(), geom: Some(g) }))
+    })?;
+    b_only.features.extend(left.into_iter().flatten());
     Ok(vec![("Both".into(), both), ("Areas only".into(), a_only), ("Overlay only".into(), b_only)])
 }
 
@@ -1265,7 +1344,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Finds for each feature in Base the nearest feature in Candidates, and gives it the distance and the attributes of that one. Features with nothing within the largest distance go to Unmatched.",
+        desc: "Finds for each feature in Base the nearest feature in Candidates, or the nearest few, and gives it the distance and the attributes of that one, a feature for each of them. With the same stream on both, each feature is not its own nearest: the nearest other school to each school. Features with nothing within the largest distance go to Unmatched.",
         inputs: &["Base", "Candidates"],
         outputs: &["Matched", "Unmatched"],
         ports: None,

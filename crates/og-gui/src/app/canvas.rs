@@ -17,6 +17,7 @@ impl App {
         let mut events = CanvasEvents::default();
         let result = self.result.clone();
         let files = self.folder_counts();
+        let reaches = self.reaches();
         let running = self.running_node.clone();
         // A moved port is marked for two seconds.
         let now = ui.input(|i| i.time);
@@ -51,6 +52,7 @@ impl App {
                 running: running.as_deref(),
                 flow_phase: if calm { 0.3 } else { (now * 1.4).fract() as f32 },
                 files: &files,
+                reaches: &reaches,
                 expanded: &self.expanded,
                 groups: &self.groups,
                 selected_group: self.selected_group,

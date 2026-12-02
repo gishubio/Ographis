@@ -36,6 +36,7 @@ fn palette_search_and_all_node_types() {
         "Terrain",
         "Web",
         "Workflow",
+        "XML",
         "Annotations",
     ];
     let offered: Vec<&og_engine::NodeType> = og_engine::NODE_TYPES.iter().filter(|t| !t.hidden).collect();
@@ -121,7 +122,7 @@ fn palette_search_and_all_node_types() {
     h.get_by_label("Attributes").click();
     h.run_steps(3);
     assert!(h.query_by_label("Sort").is_none() && h.query_by_label("Buffer").is_some());
-    assert!(!h.state().open_sections.contains("Attributes") && h.state().open_sections.len() == 15);
+    assert!(!h.state().open_sections.contains("Attributes") && h.state().open_sections.len() == 16);
     shot(&mut h, "21-palette-one-folded-in");
 
     // A search narrows the list, whatever is folded in. A word from a description finds
@@ -382,7 +383,8 @@ fn the_tools_and_settings_of_this_version_are_in_the_window() {
     for label in ["Page size", "Orientation", "Margin in mm", "Title"] {
         assert!(h.query_by_label(label).is_some(), "{} should be in the form of a PDF output", label);
     }
-    assert!(h.query_by_label("If it is already there").is_none());
+    // Since 0.97 every output can stop or keep a file that is already there.
+    assert!(h.query_by_label("If it is already there").is_some());
     shot(&mut h, "193-pdf-output");
     // The Model menu has Pause and Reuse what has not changed.
     h.get_by_label("Model").click();
@@ -657,7 +659,7 @@ fn an_expression_shows_its_value_and_the_functions() {
     assert_eq!(r.errors, 0, "{:?}", r.log);
     // The value for the first town, worked out as the expression is written.
     // Göteborg is first, with 600 000 inhabitants.
-    assert!(h.query_by_label("First feature: large 1").is_some(), "the value of the first feature should be shown");
+    assert!(h.query_by_label_contains("1: large 1").is_some(), "the value of the first feature should be shown");
     h.get_by_label("Functions and variables").click();
     h.run_steps(3);
     assert!(h.query_by_label_contains("regexp_replace(text, pattern").is_some());

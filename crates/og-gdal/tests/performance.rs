@@ -39,6 +39,70 @@ fn peak_mb() -> Option<f64> {
 fn prepare(case: &str, dir: &Path) {
     let b = GdalBackend::new();
     match case {
+        "overlay_areas" | "topology" | "slivers" => {
+            // 150 × 150 parcels of about 100 m that share their corners, each a little moved
+            // so that neighbours overlap or leave gaps here and there, and in every tenth a
+            // strip of 2 m cut off as a parcel of its own: a sliver.
+            let n = 150usize;
+            let corner = |r: usize, c: usize| {
+                let k = (r * (n + 1) + c) as u64;
+                (300_000.0 + c as f64 * 100.0 + (noise(k) - 0.5) * 30.0, 6_400_000.0 + r as f64 * 100.0 + (noise(k + 99_991) - 0.5) * 30.0)
+            };
+            let mut csv = String::from("parcel;wkt\n");
+            let mut id = 0u64;
+            for r in 0..n {
+                for c in 0..n {
+                    let shake = if (r * n + c).is_multiple_of(7) { noise(id + 5) - 0.5 } else { 0.0 };
+                    let mut q = [corner(r, c), corner(r, c + 1), corner(r + 1, c + 1), corner(r + 1, c)];
+                    for p in &mut q {
+                        p.0 += shake;
+                    }
+                    if (r * n + c) % 10 == 3 {
+                        // The strip along the west side, 2 m wide.
+                        let w = [q[0], (q[0].0 + 2.0, q[0].1), (q[3].0 + 2.0, q[3].1), q[3]];
+                        let e = [(q[0].0 + 2.0, q[0].1), q[1], q[2], (q[3].0 + 2.0, q[3].1)];
+                        for part in [w, e] {
+                            csv.push_str(&format!(
+                                "p{};POLYGON(({} {},{} {},{} {},{} {},{} {}))\n",
+                                id, part[0].0, part[0].1, part[1].0, part[1].1, part[2].0, part[2].1, part[3].0, part[3].1, part[0].0, part[0].1
+                            ));
+                            id += 1;
+                        }
+                    } else {
+                        csv.push_str(&format!(
+                            "p{};POLYGON(({} {},{} {},{} {},{} {},{} {}))\n",
+                            id, q[0].0, q[0].1, q[1].0, q[1].1, q[2].0, q[2].1, q[3].0, q[3].1, q[0].0, q[0].1
+                        ));
+                        id += 1;
+                    }
+                }
+            }
+            std::fs::write(dir.join("parcels.csv"), csv).unwrap();
+            // Zones of 1 km, turned a little, to lay over the parcels.
+            let mut zones = String::from("zone;wkt\n");
+            for r in 0..16 {
+                for c in 0..16 {
+                    let (x, y) = (299_950.0 + c as f64 * 950.0, 6_399_950.0 + r as f64 * 950.0);
+                    zones.push_str(&format!(
+                        "z{}_{};POLYGON(({} {},{} {},{} {},{} {},{} {}))\n",
+                        r,
+                        c,
+                        x,
+                        y,
+                        x + 960.0,
+                        y + 40.0,
+                        x + 920.0,
+                        y + 1000.0,
+                        x - 40.0,
+                        y + 960.0,
+                        x,
+                        y
+                    ));
+                }
+            }
+            std::fs::write(dir.join("zones.csv"), zones).unwrap();
+            let _ = &b;
+        }
         "points_join" => {
             // A million points over 100 × 100 km, joined to the 10 × 10 squares they lie in.
             let mut csv = String::from("id;x;y;value\n");
@@ -389,6 +453,29 @@ fn model(case: &str) -> &'static str {
             {"id": "out", "type": "Writer", "params": {"path": "out/round.gpkg"}}],
           "edges": [{"from": ["houses", "Output"], "to": ["round", "Input"]}, {"from": ["round", "Rounded"], "to": ["out", "Input"]}]}"#
         }
+        "overlay_areas" => {
+            r#"{"nodes": [
+            {"id": "parcels", "type": "Reader", "params": {"path": "parcels.csv", "crs": "EPSG:3006"}},
+            {"id": "zones", "type": "Reader", "params": {"path": "zones.csv", "crs": "EPSG:3006"}},
+            {"id": "overlay", "type": "AreaOnAreaOverlayer", "params": {}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/overlay.gpkg"}}],
+          "edges": [{"from": ["parcels", "Output"], "to": ["overlay", "Areas"]}, {"from": ["zones", "Output"], "to": ["overlay", "Overlay"]},
+            {"from": ["overlay", "Both"], "to": ["out", "Input"]}]}"#
+        }
+        "topology" => {
+            r#"{"nodes": [
+            {"id": "parcels", "type": "Reader", "params": {"path": "parcels.csv", "crs": "EPSG:3006"}},
+            {"id": "check", "type": "TopologyChecker", "params": {"id": "parcel"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/overlaps.gpkg"}}],
+          "edges": [{"from": ["parcels", "Output"], "to": ["check", "Areas"]}, {"from": ["check", "Overlaps"], "to": ["out", "Input"]}]}"#
+        }
+        "slivers" => {
+            r#"{"nodes": [
+            {"id": "parcels", "type": "Reader", "params": {"path": "parcels.csv", "crs": "EPSG:3006"}},
+            {"id": "slivers", "type": "SliverEliminator", "params": {"area": "400"}},
+            {"id": "out", "type": "Writer", "params": {"path": "out/parcels.gpkg"}}],
+          "edges": [{"from": ["parcels", "Output"], "to": ["slivers", "Areas"]}, {"from": ["slivers", "Areas"], "to": ["out", "Input"]}]}"#
+        }
         "generalize_buildings" => {
             r#"{"nodes": [
             {"id": "houses", "type": "Reader", "params": {"path": "houses.csv", "crs": "EPSG:3006"}},
@@ -498,6 +585,9 @@ const CASES: &[(&str, &str)] = &[
     ("autocorrelation", "Spatial autocorrelation of 100 000 points, 8 nearest, 499 permutations, to GeoPackage"),
     ("round_shapes", "40 000 houses rounded by 2 m, to GeoPackage"),
     ("generalize_buildings", "40 000 houses joined into blocks where closer than 5 m, to GeoPackage"),
+    ("overlay_areas", "24 750 parcels laid over 256 zones of 1 km, to GeoPackage"),
+    ("topology", "24 750 parcels checked for overlaps and gaps, to GeoPackage"),
+    ("slivers", "24 750 parcels, 2 250 slivers of 2 m merged into their neighbours, to GeoPackage"),
 ];
 
 /// One case, in this process: prepares, runs, and prints a line the parent reads.

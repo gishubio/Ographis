@@ -83,14 +83,14 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         label: "Query",
         kind: ParamKind::Text,
         default: "",
-        hint: "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it",
+        hint: "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read",
     },
     ParamSpec {
         key: "zip_file",
         label: "File in the zip",
         kind: ParamKind::Text,
         default: "",
-        hint: "Such as roads.gpkg, data/roads.gpkg or *.gpkg. Empty: the Shapefiles in it, or else the first data file",
+        hint: "Such as roads.gpkg, data/roads.gpkg or *.gpkg, also in the zip files inside it. Rasters that a pattern such as *.xyz matches are read side by side. Empty: the Shapefiles in it, or else the first data file, or all its rasters when it holds nothing else",
     },
     ParamSpec {
         key: "layer",
@@ -231,6 +231,13 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         hint: "Where the list of records is in the file, such as results or data.items, or in XML the elements by their path, such as Fastigheter.Fastighet. Empty finds it: the list itself, or a list such as results",
     },
     ParamSpec {
+        key: "xml_prefixes",
+        label: "Prefixes of names (XML)",
+        kind: ParamKind::Choice(super::json::PREFIXES),
+        default: "drop",
+        hint: "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The path to the records then has them too",
+    },
+    ParamSpec {
         key: "json_nested",
         label: "Objects in a record (JSON, XML)",
         kind: ParamKind::Choice(JSON_NESTED),
@@ -258,6 +265,34 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "wkt", label: "WKT column (CSV)", kind: ParamKind::Text, default: "", hint: "Empty looks for wkt, geom, geometry" },
     ParamSpec { key: "delimiter", label: "Delimiter (CSV)", kind: ParamKind::Text, default: "", hint: "Empty detects ; , tab or |" },
     ParamSpec {
+        key: "decimals",
+        label: "Decimals (CSV)",
+        kind: ParamKind::Choice(DECIMALS),
+        default: "auto",
+        hint: "How decimal numbers are written. As the delimiter suggests: a comma unless the delimiter is a comma",
+    },
+    ParamSpec {
+        key: "skip_lines",
+        label: "Lines before the names (CSV)",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Lines at the top to pass over, such as a title and a blank line before the row of names, as from SCB",
+    },
+    ParamSpec {
+        key: "quote",
+        label: "Quote character (CSV)",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The character around a cell that holds the delimiter. Empty: \". none: quotes are read as they are",
+    },
+    ParamSpec {
+        key: "date_format",
+        label: "Date format (CSV)",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Columns with dates in this format become YYYY-MM-DD, such as DD/MM/YYYY, D.M.YYYY, MM/DD/YY or DD/MM/YYYY hh:mm",
+    },
+    ParamSpec {
         key: "filename_attr",
         label: "Add the file name as an attribute",
         kind: ParamKind::OptionalName("file_name"),
@@ -273,6 +308,8 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         hint: "Each feature gets an attribute with the name of the layer or sheet it came from. The name of the attribute can be changed",
     },
 ];
+
+const DECIMALS: &[(&str, &str)] = &[("auto", "As the delimiter suggests"), ("point", "Point, as 1.5"), ("comma", "Comma, as 1,5")];
 
 pub(super) fn parse_delimiter(s: Option<String>) -> Result<Option<char>> {
     match s.as_deref() {
@@ -564,6 +601,13 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
         let (dir, patterns) = sources.folder.clone().unwrap_or_default();
         return err(format!("No files match {} in {}.", patterns.join("; "), dir.display()));
     }
+    // A query is run only on a DuckDB database or a Parquet file; said, rather than left out
+    // without a word, so that a whole file is not read when only a sum was wanted.
+    if p.get("duckdb_sql").is_some_and(|q| !q.trim().is_empty())
+        && !sources.files.iter().any(|f| matches!(ext_of(f).as_str(), "duckdb" | "ddb" | "parquet" | "geoparquet"))
+    {
+        ctx.notes.warn("Query is run only on a DuckDB database or a Parquet file, so it was left out here and the file was read as it is.");
+    }
     if let [one] = sources.files.as_slice() {
         if sources.url.is_none() && is_tileset(&one.to_string_lossy(), p.get("web_as").as_deref()) {
             let one = one.to_string_lossy().into_owned();
@@ -603,11 +647,12 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
 
     let mut tables: Vec<Arc<Table>> = Vec::new();
     let mut layer_count = 0usize;
-    for file in &sources.files {
+    for (k, file) in sources.files.iter().enumerate() {
         if left == Some(0) {
             break;
         }
         let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let (file_started, tables_before) = (std::time::Instant::now(), tables.len());
         // With several files, a message says which file it is about.
         let named = |e: GbError| if many { GbError(format!("{}: {}", short, e.0)) } else { e };
         let ext = if is_service(file) { String::new() } else { ext_of(file) };
@@ -761,6 +806,11 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
                 let t = crate::duckdb_io::read(file, table.as_deref(), sql.as_deref(), crs, room, &mut notes).map_err(named)?;
                 read.push((t, table));
             }
+        } else if matches!(ext.as_str(), "parquet" | "geoparquet") && p.get("duckdb_sql").is_some_and(|q| !q.trim().is_empty()) {
+            // A query that DuckDB runs on the file, as the table data: a large file summed up
+            // as it is read, so that only the answer is kept.
+            let sql = p.get("duckdb_sql").unwrap_or_default();
+            read.push((crate::duckdb_io::query_file(file, &sql, crs, left, &mut notes).map_err(named)?, None));
         } else if matches!(ext.as_str(), "parquet" | "geoparquet") {
             // GeoParquet is read here, not by GDAL, which is often built without it.
             let (progress, gate) = (ctx.progress, ctx.gate);
@@ -940,10 +990,14 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
             };
             let raw = std::fs::read(file).map_err(|e| named(GbError(format!("Cannot read {}: {}", file.display(), e))))?;
             let text_of = crate::csv_io::decode_owned(raw, p.get("encoding").as_deref(), &mut notes).map_err(named)?;
-            let v = crate::xml::to_json(&text_of).map_err(named)?;
+            let v = crate::xml::to_json_with(&text_of, p.get("xml_prefixes").as_deref() == Some("keep")).map_err(named)?;
             let t = crate::json::table_of(&v, p.get("json_records").as_deref(), lists, text, &mut notes).map_err(named)?;
             read.push((t, None));
         } else if is_text_format(&ext) {
+            let skip_lines = match p.get("skip_lines") {
+                None => 0,
+                Some(t) => t.trim().parse::<usize>().map_err(|_| GbError(format!("Lines before the names is a whole number, not \"{}\".", t)))?,
+            };
             let opts = CsvReadOpts {
                 delimiter: parse_delimiter(p.get("delimiter"))?,
                 encoding: p.get("encoding"),
@@ -951,6 +1005,14 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
                 y: p.get("y"),
                 wkt: p.get("wkt"),
                 crs,
+                decimal_comma: match p.get("decimals").as_deref() {
+                    Some("comma") => Some(true),
+                    Some("point") => Some(false),
+                    _ => None,
+                },
+                skip_lines,
+                quote: csv_io::parse_quote(p.get("quote"))?,
+                date_format: p.get("date_format"),
             };
             let (progress, gate) = (ctx.progress, ctx.gate);
             let going = |done, total| {
@@ -1077,6 +1139,34 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
             tables.push(Arc::new(t));
         }
         if many {
+            // Each file of a folder said as it is read, with what came of it and how long it
+            // took, and how far the folder has come, with the time left.
+            // How many features came of it, and the first note; a grid, read as one feature, by
+            // its note alone, such as the cells it became.
+            let read_now = &tables[tables_before..];
+            let rows: usize = read_now.iter().map(|t| t.len()).sum();
+            let note = notes.info.first().cloned();
+            let what = if read_now.iter().any(|t| t.grid.is_some()) {
+                note.unwrap_or_else(|| "a grid".into())
+            } else {
+                let n = if rows == 1 { "1 feature".to_string() } else { format!("{} features", fmt_count(rows as u64)) };
+                match note {
+                    Some(i) => format!("{}, {}", n, i),
+                    None => n,
+                }
+            };
+            (ctx.say)(
+                crate::run::Level::Info,
+                &format!(
+                    "{} of {}, {}: {} ({})",
+                    k + 1,
+                    sources.files.len(),
+                    short,
+                    what,
+                    crate::model::fmt_duration(file_started.elapsed().as_secs_f64() * 1000.0)
+                ),
+            );
+            (ctx.progress)("files", (k + 1) as u64, Some(sources.files.len() as u64));
             notes.warnings.iter().for_each(|w| ctx.notes.warn(format!("{}: {}", short, w)));
         } else {
             notes.info.iter().for_each(|i| ctx.notes.info(i.clone()));
@@ -1473,7 +1563,7 @@ pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         } else if matches!(ext.as_str(), "las" | "laz") {
             crate::pointcloud::read_las(&file, &crate::pointcloud::LasOpts { every: 1, crs, ..Default::default() }, &mut notes, &|_, _| true)
         } else if is_text_format(&ext) {
-            csv_io::read_csv_with(&file, &CsvReadOpts { delimiter: None, encoding: None, x: None, y: None, wkt: None, crs }, &mut notes, &|_, _| true)
+            csv_io::read_csv_with(&file, &CsvReadOpts { crs, ..Default::default() }, &mut notes, &|_, _| true)
         } else {
             let opts = ReadOpts { crs, raster, ..Default::default() };
             ctx.backend(&format!("The format .{}", ext))?.read_with(&file, &opts, &mut notes, &|_, _| true)

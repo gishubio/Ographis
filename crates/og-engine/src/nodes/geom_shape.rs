@@ -10,7 +10,8 @@ use rstar::RTree;
 // ---------- Buffer (Bufferer) ----------
 
 const BUFFER_SIDES: &[(&str, &str)] = &[("both", "Both"), ("left", "Left of the line"), ("right", "Right of the line")];
-const BUFFER_ENDS: &[(&str, &str)] = &[("round", "Round"), ("flat", "Flat")];
+const BUFFER_ENDS: &[(&str, &str)] = &[("round", "Round"), ("flat", "Flat"), ("square", "Square")];
+const BUFFER_CORNERS: &[(&str, &str)] = &[("round", "Round"), ("mitre", "Sharp"), ("bevel", "Cut off")];
 
 pub(super) const BUFFERER_PARAMS: &[ParamSpec] = &[
     ParamSpec {
@@ -27,7 +28,28 @@ pub(super) const BUFFERER_PARAMS: &[ParamSpec] = &[
         default: "both",
         hint: "Of lines: one side only, left or right as the line is drawn, such as the land along one bank of a river. Areas and points get buffers all round",
     },
-    ParamSpec { key: "ends", label: "Ends of lines", kind: ParamKind::Choice(BUFFER_ENDS), default: "round", hint: "Flat ends stop where the line stops" },
+    ParamSpec {
+        key: "ends",
+        label: "Ends of lines",
+        kind: ParamKind::Choice(BUFFER_ENDS),
+        default: "round",
+        hint: "Flat ends stop where the line stops; square ones reach the distance past it. Points become squares with square ends",
+    },
+    ParamSpec {
+        key: "corners",
+        label: "Corners",
+        kind: ParamKind::Choice(BUFFER_CORNERS),
+        default: "round",
+        hint:
+            "Where the buffer turns round a corner: a curve, a sharp corner as the shape has, cut off where it is sharper than about 23°, or cut off straight",
+    },
+    ParamSpec {
+        key: "segments",
+        label: "Segments in a quarter circle",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Of round ends and corners: more is smoother, fewer is lighter. Empty: about 8",
+    },
 ];
 
 // ---------- Remove holes (HoleRemover) ----------
@@ -134,7 +156,28 @@ pub(super) fn run_bufferer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
         Some("right") => geom::Side::Right,
         _ => geom::Side::Both,
     };
-    let flat = p.get("ends").as_deref() == Some("flat");
+    let look = geom::BufferLook {
+        ends: match p.get("ends").as_deref() {
+            Some("flat") => geom::Ends::Flat,
+            Some("square") => geom::Ends::Square,
+            _ => geom::Ends::Round,
+        },
+        corners: match p.get("corners").as_deref() {
+            Some("mitre") => geom::Corners::Mitre,
+            Some("bevel") => geom::Corners::Bevel,
+            _ => geom::Corners::Round,
+        },
+        segments: match p.get("segments") {
+            None => None,
+            Some(t) => Some(
+                t.trim()
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=1000).contains(n))
+                    .ok_or_else(|| GbError(format!("Segments in a quarter circle is a whole number from 1 to 1000, not \"{}\".", t)))?,
+            ),
+        },
+    };
     let mut out = table.like();
     let (mut no_distance, mut vanished) = (0usize, 0usize);
     // Each feature on a core of its own: what it became, or why it is passed on as it was.
@@ -151,7 +194,7 @@ pub(super) fn run_bufferer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
             Some(d) => d,
             None => return Ok(Done::NoDistance),
         };
-        Ok(match geom::buffer_with(g, d, flat, side) {
+        Ok(match geom::buffer_look(g, d, look, side) {
             Some(b) => Done::Buffered(b),
             None => Done::Vanished,
         })
@@ -216,9 +259,18 @@ pub(super) const GENERALIZER_PARAMS: &[ParamSpec] = &[
         label: "Keep neighbours together",
         kind: ParamKind::Choice(YES_NO),
         default: "false",
-        hint: "A boundary that two areas share is simplified once, so that no gaps or overlaps arise. The areas must share their vertices along it",
+        hint: "A boundary that two areas share is simplified once, so that no gaps or overlaps arise, and no boundary crosses another",
+    },
+    ParamSpec {
+        key: "shape",
+        label: "Corners",
+        kind: ParamKind::Choice(GENERALIZE_SHAPES),
+        default: "straight",
+        hint: "Rounded cuts each corner of the simplified shape off in small steps, twice or four times, so that it is soft rather than angular, as for a map at a small scale or a diorama. The ends of lines stay where they are",
     },
 ];
+
+const GENERALIZE_SHAPES: &[(&str, &str)] = &[("straight", "Straight"), ("round", "Rounded"), ("rounder", "Very rounded")];
 
 pub(super) fn run_generalizer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let table = input(inp, "Input");
@@ -231,10 +283,15 @@ pub(super) fn run_generalizer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
     }
     let (mut before, mut after) = (0usize, 0usize);
     let mut out = table.like();
+    let rounds = match p.get("shape").as_deref() {
+        Some("round") => 2,
+        Some("rounder") => 4,
+        _ => 0,
+    };
     let geoms: Vec<Option<geo::Geometry<f64>>> = if p.flag("topology") {
-        geom::generalize_shared(&table.features.iter().map(|f| f.geom.clone()).collect::<Vec<_>>(), tolerance)
+        geom::generalize_shared_round(&table.features.iter().map(|f| f.geom.clone()).collect::<Vec<_>>(), tolerance, rounds)
     } else {
-        ctx.gate.each(table.len(), |i| Ok(table.features[i].geom.as_ref().map(|g| geom::generalize(g, tolerance))))?
+        ctx.gate.each(table.len(), |i| Ok(table.features[i].geom.as_ref().map(|g| geom::generalize_round(g, tolerance, rounds))))?
     };
     for (f, g) in table.features.iter().zip(geoms) {
         before += f.geom.as_ref().map_or(0, geom::vertex_count);

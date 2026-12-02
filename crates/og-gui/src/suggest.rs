@@ -169,6 +169,55 @@ pub fn accept(text: &str, start: usize, cursor: usize, insert: &str) -> (String,
     (format!("{}{}{}", before, insert, after), start + insert.chars().count())
 }
 
+/// The function whose parentheses the cursor is in, and which of its arguments, from 0:
+/// in round(area / 1000, | it is round and 1. Not in a text in quotes.
+pub fn call_at(text: &str, cursor: usize) -> Option<(String, usize)> {
+    let chars: Vec<char> = text.chars().collect();
+    let end = cursor.min(chars.len());
+    // Where texts in quotes are, so that a ( or , in one does not count.
+    let mut quoted = vec![false; end];
+    let mut q: Option<char> = None;
+    for (i, c) in chars[..end].iter().enumerate() {
+        match q {
+            Some(open) if *c == open => q = None,
+            Some(_) => quoted[i] = true,
+            None if *c == '\'' || *c == '"' => q = Some(*c),
+            None => {}
+        }
+        if q.is_some() {
+            quoted[i] = true;
+        }
+    }
+    let mut depth = 0i32;
+    let mut commas = 0usize;
+    for i in (0..end).rev() {
+        if quoted[i] {
+            continue;
+        }
+        match chars[i] {
+            ')' => depth += 1,
+            ',' if depth == 0 => commas += 1,
+            '(' if depth > 0 => depth -= 1,
+            '(' => {
+                let mut start = i;
+                while start > 0 && (chars[start - 1].is_alphanumeric() || chars[start - 1] == '_') {
+                    start -= 1;
+                }
+                let name: String = chars[start..i].iter().collect::<String>().to_lowercase();
+                return (!name.is_empty()).then_some((name, commas));
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The line of help of the function the cursor is in, and which argument it is at.
+pub fn help_at(text: &str, cursor: usize) -> Option<(String, usize)> {
+    let (name, arg) = call_at(text, cursor)?;
+    og_engine::expr::functions().into_iter().find(|f| f.0 == name).map(|f| (f.3.to_string(), arg))
+}
+
 /// The field of an expression, with the list of suggestions under it while it is written.
 #[allow(clippy::too_many_arguments)]
 pub fn expression_field(
@@ -206,6 +255,10 @@ pub fn expression_field(
         return response;
     }
     let cursor = output.cursor_range.map(|r| r.primary.index.0).unwrap_or_else(|| value.chars().count());
+    // The help of the function the cursor is in, under the field while it is written.
+    if let Some((help, arg)) = help_at(value, cursor) {
+        ui.label(RichText::new(format!("{}  · argument {}", help, arg + 1)).small().color(pal.muted));
+    }
     // In a text after an attribute and =: its values in the data; otherwise attributes and
     // functions.
     let (start, found) = match value_at(value, cursor) {
@@ -269,6 +322,19 @@ mod tests {
         let v = value_candidates("re", &["residential".into(), "retail".into(), "forest".into(), "farmland reserve".into()]);
         assert_eq!(v.iter().map(|s| s.shown.as_str()).collect::<Vec<_>>(), ["residential", "retail", "farmland reserve", "forest"]);
         assert_eq!(value_candidates("", &["O'Brien".into()])[0].insert, "O''Brien'");
+    }
+
+    #[test]
+    fn the_function_at_the_cursor_is_found_with_its_argument() {
+        let t = "round(area / 1000, 2) + upper(name)";
+        assert_eq!(call_at(t, 8), Some(("round".into(), 0)));
+        assert_eq!(call_at(t, 19), Some(("round".into(), 1)));
+        assert_eq!(call_at(t, 23), None, "after the parentheses");
+        assert_eq!(call_at(t, 33), Some(("upper".into(), 0)));
+        // A comma and a parenthesis in a text do not count.
+        assert_eq!(call_at("concat('a, (b', na", 18), Some(("concat".into(), 1)));
+        assert_eq!(call_at("ROUND(coalesce(x, 0), ", 22), Some(("round".into(), 1)), "inner calls are skipped");
+        assert!(help_at("round(x, ", 9).is_some_and(|(h, a)| h.starts_with("round(") && a == 1));
     }
 
     #[test]

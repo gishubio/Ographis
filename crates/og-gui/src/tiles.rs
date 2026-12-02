@@ -102,6 +102,8 @@ fn fetch(agent: &ureq::Agent, source: &Source, dir: Option<&PathBuf>, key: Key) 
     let cached = file.as_ref().and_then(|f| std::fs::read(f).ok());
     let bytes = match cached {
         Some(b) => b,
+        // Running offline, the map shows only the tiles it has kept.
+        None if og_engine::web::offline() => return None,
         None => {
             let (u, headers) = source.request(key);
             let mut req = agent.get(&u);

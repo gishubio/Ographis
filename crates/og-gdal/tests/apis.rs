@@ -2005,7 +2005,8 @@ fn geodata_is_fetched_from_the_catalogue_of_a_provider_with_its_login() {
                {{"id": "topo", "type": "GeodataFetcher", "params": {{"product": "lm_topo10", "catalogue": "{b}/stac-vektor/v1", "layers": "vagnat, byggnad", {a}}}}},
                {{"id": "nologin", "type": "GeodataFetcher", "params": {{"product": "lm_heights", "catalogue": "{b}/closed/v1", "bbox": "300050, 6400020, 300150, 6400080"}}}},
                {{"id": "moved", "type": "GeodataFetcher", "params": {{"product": "lm_heights", "catalogue": "{b}/moved/v1", {a}}}}},
-               {{"id": "large", "type": "GeodataFetcher", "params": {{"product": "lm_heights", "catalogue": "{b}/stac-hojd/v1", "bbox": "300000, 6400000, 310000, 6410000", "connection": "LM"}}}}"#,
+               {{"id": "large", "type": "GeodataFetcher", "params": {{"product": "lm_heights", "catalogue": "{b}/stac-hojd/v1", "bbox": "300000, 6400000, 310000, 6410000", "connection": "LM"}}}},
+               {{"id": "listed", "type": "GeodataFetcher", "params": {{"product": "lm_heights", "catalogue": "{b}/stac-hojd/v1", "list_only": "true", {a}}}}}"#,
             b = base,
             a = area
         ),
@@ -2013,6 +2014,13 @@ fn geodata_is_fetched_from_the_catalogue_of_a_provider_with_its_login() {
     );
     let r = run(&ws, Some(&b), &dir);
     let ok = |id: &str| r.output(id, "Output").unwrap_or_else(|| panic!("{}: {:?}", id, r.nodes[id].error)).clone();
+    // Only listed: the files with their years and sizes, and nothing fetched.
+    assert!(r.output("listed", "Output").unwrap().features.is_empty());
+    let listed = r.output("listed", "Files").unwrap();
+    assert!(!listed.features.is_empty(), "{:?}", r.nodes["listed"].error);
+    let mb = listed.field_index("megabytes").unwrap();
+    assert!(listed.features.iter().all(|f| matches!(f.attrs[mb], Value::Real(_))), "the server tells the size of each file");
+    assert!(r.log.iter().any(|l| l.node.as_deref() == Some("listed") && l.msg.contains("Only listed, nothing fetched")), "{:?}", r.log);
     // Heights: from the tiles of 2024, the older one not read where they cover it.
     let grid = ok("heights").grid.clone().expect("a grid");
     assert_eq!((grid.width, grid.height, grid.crs), (100, 60, Some(3006)));
@@ -2409,5 +2417,155 @@ fn the_swedish_api_examples_work_on_copies_of_the_services() {
     assert!(asked.contains(&(Some("5000".into()), None)), "{:?}", asked);
     assert!(asked.contains(&(Some("5000".into()), Some("50".into()))), "{:?}", asked);
     use_settings(None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A service that fails within itself now and then is asked again, after the first wait
+/// given and twice as long for each try after it; one that keeps failing is given up on in
+/// the time given; and 500 is not asked again when that is not chosen.
+#[test]
+fn web_calls_try_again_on_server_errors_within_the_time_given() {
+    let dir = tmp("patience");
+    let count = Arc::new(Mutex::new(HashMap::<String, usize>::new()));
+    let seen = count.clone();
+    let (base, _log) = server(Arc::new(move |q: &Req| {
+        let mut c = seen.lock().unwrap();
+        let n = c.entry(q.route().to_string()).or_insert(0);
+        *n += 1;
+        match q.route() {
+            // Fails twice, then answers.
+            "/flaky" if *n <= 2 => (500, vec![], "{\"error\": \"internal\"}".into()),
+            "/flaky" => (200, vec![], "{\"ok\": 1}".into()),
+            _ => (500, vec![], "{\"error\": \"always\"}".into()),
+        }
+    }));
+    let ws = model(
+        &format!(
+            r#"{{"id": "flaky", "type": "HttpCaller", "params": {{"url": "{b}/flaky", "retries": "3", "retry_wait": "0.1"}}}},
+               {{"id": "plain", "type": "HttpCaller", "params": {{"url": "{b}/plain", "retries": "3", "retry_wait": "0.1", "retry_500": "false"}}}},
+               {{"id": "patient", "type": "HttpCaller", "params": {{"url": "{b}/broken", "retries": "10", "retry_wait": "0.4", "give_up": "1.5"}}}},
+               {{"id": "wrong", "type": "HttpCaller", "params": {{"url": "{b}/x", "retry_wait": "soon"}}}}"#,
+            b = base
+        ),
+        "",
+    );
+    let b = og_gdal::GdalBackend::new();
+    let began = std::time::Instant::now();
+    let r = run(&ws, Some(&b), &dir);
+    let took = began.elapsed();
+    let status = |id: &str, port: &str| col(r.output(id, port).unwrap(), "_status");
+    assert_eq!(status("flaky", "Output"), [Value::Int(200)], "asked again after two 500s");
+    let c = count.lock().unwrap();
+    assert_eq!(c["/flaky"], 3);
+    assert_eq!(c["/plain"], 1, "500 is not asked again when that is not chosen");
+    // 0.4 + 0.8 s of waits fit in 1.5 s, the next 1.6 s does not: three requests.
+    assert_eq!(c["/broken"], 3, "given up on in the time given");
+    assert!(took < std::time::Duration::from_secs(8), "{:?}", took);
+    assert!(r.nodes["wrong"].error.as_deref().unwrap_or("").contains("First wait in seconds"), "{:?}", r.nodes["wrong"].error);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Running offline, nothing leaves the computer: a request to the web stops the node with
+/// an error that says why, and the log says so at the start; a file on this computer reads.
+#[test]
+fn running_offline_sends_nothing() {
+    let _turn = SETTINGS_TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tmp("offline");
+    std::fs::write(dir.join("a.csv"), "id;x;y\n1;0;0\n").unwrap();
+    let asked = Arc::new(Mutex::new(0usize));
+    let count = asked.clone();
+    let (base, _log) = server(Arc::new(move |_q: &Req| {
+        *count.lock().unwrap() += 1;
+        (200, vec![], "{}".into())
+    }));
+    // The server stands in for one beyond the computer, by a name that is not local.
+    let far = base.replace("127.0.0.1", "far.example.org");
+    let ws = model(
+        &format!(
+            r#"{{"id": "local", "type": "Reader", "params": {{"path": "a.csv", "x": "x", "y": "y"}}}},
+               {{"id": "web", "type": "HttpCaller", "params": {{"url": "{}/x", "retries": "0"}}}},
+               {{"id": "file", "type": "Reader", "params": {{"path": "{}/a.geojson"}}}}"#,
+            far, far
+        ),
+        "",
+    );
+    let b = GdalBackend::new();
+    og_engine::web::set_offline(true);
+    let r = run(&ws, Some(&b), &dir);
+    og_engine::web::set_offline(false);
+    assert!(r.log[0].msg.starts_with("Running offline: nothing is sent, so the nodes that reach far.example.org"), "{:?}", r.log[0]);
+    assert!(r.nodes["local"].error.is_none());
+    let why = |id: &str| -> String {
+        r.nodes[id]
+            .error
+            .clone()
+            .or_else(|| r.output(id, "Failed").and_then(|t| t.features.first().map(|f| f.attrs.last().map(|v| v.to_text()).unwrap_or_default())))
+            .unwrap_or_default()
+    };
+    assert!(why("web").contains("Running offline: nothing is sent to far.example.org"), "{}", why("web"));
+    assert!(why("file").contains("Running offline"), "{}", why("file"));
+    assert_eq!(*asked.lock().unwrap(), 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Logging in in the browser: the service sends the browser back with a code, which is
+/// swapped for a token with the verifier of PKCE, and what the service gives to fetch new
+/// tokens with is kept in the connection; a run then fetches its token with that.
+#[test]
+fn a_connection_logs_in_in_the_browser_and_fetches_new_tokens() {
+    let _turn = SETTINGS_TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = tmp("login");
+    let (base, log) = server(Arc::new(move |q: &Req| match q.route() {
+        "/authorize" => {
+            let back = q.query("redirect_uri").map(|r| r.replace("%3A", ":").replace("%2F", "/")).unwrap_or_default();
+            assert_eq!(q.query("code_challenge_method").as_deref(), Some("S256"));
+            assert_eq!(q.query("client_id").as_deref(), Some("my-app"));
+            let state = q.query("state").unwrap_or_default();
+            (302, vec![("Location".into(), format!("{}?code=c0de&state={}", back, state))], String::new())
+        }
+        "/token" if q.body.contains("grant_type=authorization_code") => {
+            assert!(q.body.contains("code=c0de") && q.body.contains("code_verifier="), "{}", q.body);
+            (200, vec![], r#"{"access_token": "first", "refresh_token": "again", "expires_in": 3600}"#.into())
+        }
+        "/token" if q.body.contains("grant_type=refresh_token") && q.body.contains("refresh_token=again") => {
+            (200, vec![], r#"{"access_token": "second", "expires_in": 3600}"#.into())
+        }
+        "/token" => (400, vec![], r#"{"error": "invalid_grant"}"#.into()),
+        "/data" => match q.headers.get("authorization").map(|s| s.as_str()) {
+            Some("Bearer second") => (200, vec![], r#"{"ok": 1}"#.into()),
+            _ => (401, vec![], "{}".into()),
+        },
+        _ => (404, vec![], "{}".into()),
+    }));
+    let b = GdalBackend::new();
+    let conn = ApiConnection {
+        name: "Browser".into(),
+        auth: "oauth2_browser".into(),
+        user: "my-app".into(),
+        authorize_url: format!("{}/authorize", base),
+        token_url: format!("{}/token", base),
+        ..Default::default()
+    };
+    // The browser: it follows the address, and the redirect back to Ographis.
+    let open = |url: &str| -> Result<(), String> {
+        let url = url.to_string();
+        std::thread::spawn(move || {
+            let _ = og_engine::io::Backend::http_get(&og_gdal::GdalBackend::new(), &url, &[], 10);
+        });
+        Ok(())
+    };
+    let refresh = og_engine::web::login_in_browser(&b, &conn, &open, std::time::Duration::from_secs(10)).unwrap();
+    assert_eq!(refresh.as_deref(), Some("again"));
+    // Kept in the connection, a run fetches a token of its own with it.
+    let mut kept = conn.clone();
+    kept.name = "Browser kept".into();
+    kept.refresh = "again".into();
+    use_settings(Some(Settings { apis: vec![kept], ..Default::default() }));
+    let ws = model(&format!(r#"{{"id": "data", "type": "HttpCaller", "params": {{"url": "{}/data", "connection": "Browser kept"}}}}"#, base), "");
+    let r = run(&ws, Some(&b), &dir);
+    use_settings(None);
+    assert_eq!(col(r.output("data", "Output").unwrap(), "_status"), [Value::Int(200)], "{:?}", r.log);
+    let tokens = log.lock().unwrap().iter().filter(|q| q.route() == "/token").count();
+    assert_eq!(tokens, 2, "one for the login, one for the run");
     let _ = std::fs::remove_dir_all(&dir);
 }

@@ -671,7 +671,7 @@ pub fn is_image_format(ext: &str) -> bool {
 }
 
 /// A choice of yes or no, stored as true or false.
-const YES_NO: &[(&str, &str)] = &[("false", "No"), ("true", "Yes")];
+pub const YES_NO: &[(&str, &str)] = &[("false", "No"), ("true", "Yes")];
 const ENCODINGS: &[(&str, &str)] = &[
     ("", "Detect"),
     ("utf-8", "UTF-8"),
@@ -734,9 +734,11 @@ mod changes;
 mod custom096;
 mod dashboard;
 mod engines096;
+mod figures;
 mod flows;
 mod generalize;
 mod geodata;
+mod h3_097;
 mod ifc096;
 mod lengths096;
 mod locate096;
@@ -759,10 +761,13 @@ mod stats096;
 mod tests086;
 #[cfg(test)]
 mod tests087;
+#[cfg(test)]
+mod tests097;
 mod tools088;
 mod tools091;
 mod tools094;
 mod tools095;
+mod tools097b;
 pub use custom096::inner_model;
 mod vector093;
 pub mod vector_tiles;
@@ -825,11 +830,13 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         remote::TYPES,
         vector093::TYPES,
         tools094::TYPES,
+        tools097b::TYPES,
         tools095::TYPES,
         ifc096::TYPES,
         engines096::TYPES,
         splats096::TYPES,
         place096::TYPES,
+        h3_097::TYPES,
         cartogram::TYPES,
         generalize::TYPES,
         geodata::TYPES,

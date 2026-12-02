@@ -131,6 +131,13 @@ pub(super) const AGGREGATOR_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "An attribute with the number of features each one was made of, for example count. Empty adds none",
     },
+    ParamSpec {
+        key: "figures",
+        label: "Figures of attributes",
+        kind: ParamKind::Code(""),
+        default: "",
+        hint: "One attribute a line with what to give of it, such as population: sum, median, p90 or name: list, distinct. sum, min, max, mean, median, a percentile such as p10 or p90, distinct (how many different values), first, or list (the different values, with commas). Each becomes an attribute, as population_sum",
+    },
 ];
 
 /// Many geometries of one family as one multi-geometry.
@@ -191,6 +198,13 @@ pub(super) fn run_aggregator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<O
     if let Some(c) = &count_name {
         out.fields.push(Field::new(c.clone(), FieldType::Int));
     }
+    let figs = super::figures::parse(&p.exact("figures"), table)?;
+    for f in super::figures::fields(&figs, table) {
+        if out.fields.iter().any(|x| x.name == f.name) {
+            return err(format!("The figure \"{}\" has the same name as another attribute of the result. Rename one of them.", f.name));
+        }
+        out.fields.push(f);
+    }
     let mut split = 0usize;
     for members in groups(table, &idx, |_| true) {
         // One multi-geometry per kind of geometry in the group. Points, lines and areas do
@@ -212,6 +226,7 @@ pub(super) fn run_aggregator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<O
             if count_name.is_some() {
                 attrs.push(Value::Int(part.len() as i64));
             }
+            attrs.extend(super::figures::values(&figs, &table.features, &part, table));
             out.features.push(Feature { z: None, attrs, geom: multi_of(geoms) });
         }
     }
@@ -277,6 +292,13 @@ pub(super) const POINT_CREATOR_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "x", label: "x attribute", kind: ParamKind::Attribute("Input"), default: "", hint: "East, or longitude" },
     ParamSpec { key: "y", label: "y attribute", kind: ParamKind::Attribute("Input"), default: "", hint: "North, or latitude" },
     ParamSpec {
+        key: "z",
+        label: "z attribute",
+        kind: ParamKind::Attribute("Input"),
+        default: "",
+        hint: "The height of each point, such as a height above the sea. Empty: flat points",
+    },
+    ParamSpec {
         key: "crs",
         label: "Coordinate system",
         kind: ParamKind::Crs,
@@ -301,6 +323,10 @@ pub(super) fn run_point_creator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resul
     let xa = p.need("x", "Choose the attribute with the x values.")?;
     let ya = p.need("y", "Choose the attribute with the y values.")?;
     let (xi, yi) = (table.need_field(&xa)?, table.need_field(&ya)?);
+    let zi = match p.get("z") {
+        Some(z) => Some(table.need_field(&z)?),
+        None => None,
+    };
     let crs = match p.crs("crs")? {
         Some(c) => Some(c),
         None if table.crs.is_some() => table.crs,
@@ -314,11 +340,24 @@ pub(super) fn run_point_creator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resul
     let mut points =
         Table { mesh: None, points: None, series: None, fields: table.fields.clone(), crs, features: Vec::new(), raster: false, image: None, grid: None };
     let mut failed = table.like();
+    let mut flat = 0usize;
     for f in &table.features {
         match (coordinate(&f.attrs[xi]), coordinate(&f.attrs[yi])) {
-            (Some(x), Some(y)) => points.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: Some(geo::Geometry::Point(geo::Point::new(x, y))) }),
+            (Some(x), Some(y)) => {
+                // The height, when there is one; a point without it is flat.
+                let z = zi.and_then(|zi| coordinate(&f.attrs[zi]));
+                flat += usize::from(zi.is_some() && z.is_none());
+                points.features.push(Feature {
+                    z: z.map(|z| std::sync::Arc::from(vec![z])),
+                    attrs: f.attrs.clone(),
+                    geom: Some(geo::Geometry::Point(geo::Point::new(x, y))),
+                })
+            }
             _ => failed.features.push(f.clone()),
         }
+    }
+    if flat > 0 {
+        ctx.notes.warn(format!("{} points have no z that is a number, and are flat.", fmt_count(flat as u64)));
     }
     if !failed.is_empty() {
         ctx.notes.warn(format!("{} features have no x or y that is a number, and went to Failed.", fmt_count(failed.len() as u64)));
@@ -1507,7 +1546,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Joins features into one multi-geometry, all of them or one per group. The geometries are kept as they are; to merge areas into one, use Dissolve.",
+        desc: "Joins features into one multi-geometry, all of them or one per group, with figures of their attributes if asked, such as the sum, median, a percentile or the different values. The geometries are kept as they are; to merge areas into one, use Dissolve.",
         inputs: &["Input"],
         outputs: &["Aggregated"],
         ports: None,

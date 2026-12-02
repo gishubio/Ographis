@@ -25,6 +25,7 @@ pub fn is_cube(path: &Path) -> bool {
 }
 
 fn open(name: &str) -> Result<Dataset> {
+    og_engine::web::check_offline(name)?;
     Dataset::open_ex(name, DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, ..Default::default() })
         .map_err(|e| GbError(format!("Cannot open {}: {}", name, e)))
 }

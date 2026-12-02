@@ -11,23 +11,38 @@ use og_gui::{theme, App};
 struct Window {
     app: App,
     title: String,
-    /// Frames left in which the window is made to fill the screen, should it not already.
-    maximize: u8,
+    /// Frames drawn so far, up to the last in which the window is made to fill the screen.
+    frames: u8,
 }
 
 impl eframe::App for Window {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        // On Windows the window can come up at its plain size, as it is made hidden and shown
-        // after the first frame, and the wish to fill the screen is lost on the way. So it is
-        // asked again in the first frames, until it does; then the user decides.
-        if self.maximize > 0 {
-            self.maximize -= 1;
-            match ui.ctx().input(|i| i.viewport().maximized) {
-                Some(true) => self.maximize = 0,
-                _ => {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Maximized(true));
-                    ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        // The window fills the screen when it is first shown. eframe makes it hidden and
+        // shows it after the first frame. On Windows a window made hidden and filling the
+        // screen can come up at its plain size while it still counts as filling it, and
+        // asking for what it already counts as does nothing there. So when it is shown, it
+        // is let go of filling the screen and asked to again, which works whichever way it
+        // counts; and once more a moment later, should it still be much smaller than the
+        // screen. Then the user decides.
+        if self.frames < 12 {
+            self.frames += 1;
+            let ctx = ui.ctx().clone();
+            let fill = |ctx: &egui::Context| {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Maximized(true));
+            };
+            if self.frames == 2 {
+                fill(&ctx);
+            } else if self.frames == 12 {
+                let (inner, screen) = ctx.input(|i| (i.viewport().inner_rect, i.viewport().monitor_size));
+                if let (Some(inner), Some(screen)) = (inner, screen) {
+                    if inner.width() < screen.x * 0.9 && inner.height() < screen.y * 0.85 {
+                        fill(&ctx);
+                    }
                 }
+            }
+            if self.frames < 12 {
+                ctx.request_repaint_after(std::time::Duration::from_millis(40));
             }
         }
         self.app.ui(ui);
@@ -55,11 +70,7 @@ fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         // Maximized at start, filling the screen, with the size to go back to when it is
         // made smaller.
-        viewport: egui::ViewportBuilder::default()
-            .with_title("Ographis")
-            .with_inner_size([1600.0, 960.0])
-            .with_min_inner_size([960.0, 600.0])
-            .with_maximized(true),
+        viewport: egui::ViewportBuilder::default().with_title("Ographis").with_inner_size([1600.0, 960.0]).with_min_inner_size([960.0, 600.0]),
         ..Default::default()
     };
     eframe::run_native(
@@ -67,7 +78,7 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| {
             theme::install(&cc.egui_ctx);
-            Ok(Box::new(Window { app, title: String::new(), maximize: 10 }))
+            Ok(Box::new(Window { app, title: String::new(), frames: 0 }))
         }),
     )
 }

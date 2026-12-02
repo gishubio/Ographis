@@ -224,6 +224,173 @@ pub(super) fn start_alone(full: &std::path::Path, name: &str, vars: &[(String, S
     Ok(vec![("Result".into(), out)])
 }
 
+// ---------- Run for each ----------
+
+pub(super) const EACH: &[(&str, &str)] = &[("row", "Each feature"), ("distinct", "Each different combination of the values, once")];
+
+pub(super) const EACH_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "path",
+        label: "Model",
+        kind: ParamKind::FileOpen,
+        default: "",
+        hint: "The model to run, an .ographis file. Paths in it start from its own folder",
+    },
+    ParamSpec {
+        key: "by",
+        label: "Variables from",
+        kind: ParamKind::Attributes("Input"),
+        default: "",
+        hint: "Each of these attributes becomes a variable of the other model by its own name, with the value of the row: county gives $(county). Empty: every attribute",
+    },
+    ParamSpec { key: "each", label: "Run once for", kind: ParamKind::Choice(EACH), default: "distinct", hint: "" },
+    ParamSpec {
+        key: "variables",
+        label: "Other variables",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Values that are the same for every run: year=2026; folder=out. $(name) gives a variable of this model",
+    },
+    ParamSpec {
+        key: "on_error",
+        label: "If a run fails",
+        kind: ParamKind::Choice(&[("stop", "Stop here"), ("go", "Go on with the next")]),
+        default: "stop",
+        hint: "Gone on, Result tells which runs failed and why",
+    },
+];
+
+pub(super) fn run_each(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let table = input(inp, "Input");
+    let path = p.need("path", "Choose the model to run.")?;
+    let file = ctx.resolve(&path);
+    let full = file.canonicalize().map_err(|_| GbError(format!("The model {} is not there.", file.display())))?;
+    let fixed = variables(&p.get("variables").unwrap_or_default())?;
+    let by = p.list("by");
+    let cols: Vec<usize> = if by.is_empty() { (0..table.fields.len()).collect() } else { by.iter().map(|a| table.need_field(a)).collect::<Result<_>>()? };
+    for &c in &cols {
+        let n = &table.fields[c].name;
+        if !crate::run::is_variable_name(n) {
+            return err(format!(
+                "The attribute \"{}\" cannot be the name of a variable: letters, digits and _, not starting with a digit. Rename it first.",
+                n
+            ));
+        }
+    }
+    // The runs: the values of each, in the order they first came.
+    let mut runs: Vec<Vec<(String, String)>> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for f in &table.features {
+        let vals: Vec<(String, String)> = cols.iter().map(|&c| (table.fields[c].name.clone(), f.attrs[c].to_text())).collect();
+        if p.get("each").as_deref() == Some("row") || seen.insert(vals.clone()) {
+            runs.push(vals);
+        }
+    }
+    let chain = RUNNING.with(|r| r.borrow().clone());
+    if chain.contains(&full) {
+        return err("The model runs itself for each. It would never end.");
+    }
+    if chain.len() >= DEEPEST {
+        return err(format!("Models run models {} deep. That is as deep as it goes.", DEEPEST));
+    }
+    let base = full.parent().map(|d| d.to_path_buf()).unwrap_or_else(|| ctx.base_dir.to_path_buf());
+    let go_on = p.get("on_error").as_deref() == Some("go");
+    let say = ctx.say;
+    let progress = ctx.progress;
+    let indent = "  ".repeat(chain.len() + 1);
+
+    let mut fields: Vec<Field> = cols.iter().map(|&c| Field::new(table.fields[c].name.clone(), FieldType::Text)).collect();
+    for (name, ty) in
+        [("status", FieldType::Text), ("errors", FieldType::Int), ("warnings", FieldType::Int), ("seconds", FieldType::Real), ("error", FieldType::Text)]
+    {
+        if !fields.iter().any(|f| f.name.eq_ignore_ascii_case(name)) {
+            fields.push(Field::new(name, ty));
+        }
+    }
+    let width = fields.len();
+    let mut out = Table { fields, ..Table::default() };
+    let total = runs.len();
+    let mut failed = 0usize;
+    for (k, vals) in runs.into_iter().enumerate() {
+        if ctx.stopped() {
+            return err(crate::model::STOPPED);
+        }
+        let mut ws = Workspace::load(&full)?;
+        let name = if ws.name.trim().is_empty() { full.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { ws.name.clone() };
+        for (key, v) in fixed.iter().chain(vals.iter()) {
+            match ws.variables.iter_mut().find(|x| x.name == *key) {
+                Some(x) => {
+                    x.value = v.clone();
+                    x.ask = false;
+                }
+                None => ws.variables.push(crate::run::Variable { name: key.clone(), value: v.clone(), ask: false }),
+            }
+        }
+        let label = vals.iter().map(|(a, b)| format!("{}={}", a, b)).collect::<Vec<_>>().join(", ");
+        say(Level::Info, &format!("→ {}: {} for {} ({} of {})", ctx.node_name, name, label, k + 1, total));
+        let mut report = |pr: Progress| {
+            if let Progress::Log { entry } = pr {
+                if entry.level != Level::Info {
+                    say(entry.level, &format!("{}{} › {}", indent, name, entry.msg));
+                }
+            }
+        };
+        RUNNING.with(|r| r.borrow_mut().push(full.clone()));
+        let started = std::time::Instant::now();
+        let result = crate::run::run_opts(
+            &ws,
+            ctx.backend,
+            &base,
+            &mut report,
+            RunOptions { stop: Some(ctx.gate.stop), pause: Some(ctx.gate.pause), ..Default::default() },
+        );
+        RUNNING.with(|r| {
+            r.borrow_mut().pop();
+        });
+        progress("runs", k as u64 + 1, Some(total as u64));
+        let first = result.nodes.values().find_map(|r| r.error.clone());
+        let mut attrs: Vec<Value> = vals.into_iter().map(|(_, v)| Value::Text(v)).collect();
+        attrs.extend([
+            Value::Text(
+                if result.errors > 0 {
+                    "error"
+                } else if result.warnings > 0 {
+                    "warning"
+                } else {
+                    "ok"
+                }
+                .into(),
+            ),
+            Value::Int(result.errors as i64),
+            Value::Int(result.warnings as i64),
+            Value::Real((started.elapsed().as_secs_f64() * 10.0).round() / 10.0),
+            first.clone().map_or(Value::Null, Value::Text),
+        ]);
+        attrs.truncate(width);
+        out.features.push(Feature { attrs, geom: None, z: None });
+        for id in &result.order {
+            if let Some(r) = result.nodes.get(id) {
+                let node = ws.nodes.iter().find(|n| n.id == *id);
+                for f in &r.files {
+                    ctx.written.push((label_of(node, id), f.clone()));
+                }
+            }
+        }
+        if result.errors > 0 {
+            failed += 1;
+            if !go_on {
+                return err(format!("{} failed for {}: {}", name, label, first.unwrap_or_default()));
+            }
+        }
+    }
+    if failed > 0 {
+        ctx.notes.warn(format!("{} of {} runs failed; Result tells which.", fmt_count(failed as u64), fmt_count(total as u64)));
+    } else {
+        ctx.notes.info(format!("{} runs", fmt_count(total as u64)));
+    }
+    Ok(vec![("Result".into(), out)])
+}
+
 /// The tools of this module, for the registry in mod.rs.
 pub(super) const TYPES: &[NodeType] = &[
     NodeType {
@@ -241,6 +408,26 @@ pub(super) const TYPES: &[NodeType] = &[
         summary: |p| {
             let m = p.get("path").map(|x| x.rsplit(['/', '\\']).next().unwrap_or("").to_string()).unwrap_or_else(|| "no model".into());
             if p.get("wait").as_deref() == Some("false") { format!("{} · without waiting", m) } else { m }
+        },
+    },
+    NodeType {
+        name: "ModelLooper",
+        title: "Run for each",
+        hidden: false,
+        group: Group::Transformer,
+        category: "Workflow",
+        desc: "Runs another model once for each feature, or for each different value, with the values of attributes as variables of that model, such as a map for each county with county as a variable in the map model. The runs come one after the other. Result has a row for each run, with how it went.",
+        inputs: &["Input"],
+        outputs: &["Result"],
+        ports: None,
+        params: EACH_PARAMS,
+        run: run_each,
+        summary: |p| {
+            let m = p.get("path").map(|x| x.rsplit(['/', '\\']).next().unwrap_or("").to_string()).unwrap_or_else(|| "no model".into());
+            match p.get("by") {
+                Some(b) => format!("{} for each {}", m, b),
+                None => m,
+            }
         },
     },
 ];

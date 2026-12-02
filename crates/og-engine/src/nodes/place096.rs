@@ -61,6 +61,11 @@ const PARAMS: &[ParamSpec] = &[
         default: "https://earth-search.aws.element84.com/v1",
         hint: "A STAC API with sentinel-2-l2a, its bands red, green, blue and scl",
     },
+    crate::web::P_TIMEOUT,
+    crate::web::P_RETRIES,
+    crate::web::P_RETRY_WAIT,
+    crate::web::P_RETRY_500,
+    crate::web::P_GIVE_UP,
 ];
 
 /// The UTM zone of a place: EPSG 326xx in the north, 327xx in the south.
@@ -142,6 +147,7 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             say(&format!("Looking for {} with the finder of places at {}", place.trim(), base.trim_end_matches('/')));
             let url = format!("{}/search?format=jsonv2&limit=1&q={}", base.trim_end_matches('/'), crate::web::encode(place.trim()));
             let mut client = Client::new(b, None, &stopped);
+            crate::web::patience(p, &mut client)?;
             let headers =
                 vec![("User-Agent".to_string(), format!("Ographis/{}", env!("CARGO_PKG_VERSION"))), ("Accept".to_string(), "application/json".to_string())];
             let a = client.send("GET", &url, &headers, None)?;
@@ -304,6 +310,7 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ));
         let t = std::time::Instant::now();
         let mut client = Client::new(b, None, &stopped);
+        crate::web::patience(p, &mut client)?;
         let a = client.send("GET", &url, &[("Accept".to_string(), "application/geo+json".to_string())], None)?;
         if a.status >= 400 {
             return err(format!("The catalogue of pictures answered {}: {}", a.status, a.body.chars().take(200).collect::<String>()));

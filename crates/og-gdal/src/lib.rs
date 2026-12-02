@@ -11,6 +11,7 @@ mod services;
 pub mod sheets;
 mod wcs;
 mod xml_formats;
+mod xyz;
 
 use gdal::errors::CplErrType;
 use gdal::spatial_ref::{AxisMappingStrategy, CoordTransform, SpatialRef};
@@ -515,21 +516,22 @@ pub(crate) fn gdal_path(path: &Path) -> PathBuf {
         return path.to_path_buf();
     }
     let root = format!("/vsizip/{}", path.to_string_lossy().replace('\\', "/"));
-    let entries = gdal::vsi::read_dir(&root, true).unwrap_or_default();
-    let inside = |e: &Path| format!("{}/{}", root, e.to_string_lossy().replace('\\', "/"));
-    if let Some(shp) = entries.iter().find(|e| ext_of(e) == "shp") {
+    let entries = xyz::zip_entries(path);
+    if let Some(shp) = entries.iter().find(|e| e.ext() == "shp") {
         // All the Shapefiles in that folder become layers.
-        return match shp.parent().filter(|d| !d.as_os_str().is_empty()) {
-            Some(dir) => PathBuf::from(inside(dir)),
-            None => PathBuf::from(root),
-        };
+        let dir = shp.gdal.rsplit_once('/').map(|d| d.0).unwrap_or(&root);
+        return PathBuf::from(if dir.len() < root.len() { root.as_str() } else { dir });
     }
     const DATA: [&str; 9] = ["gpkg", "geojson", "json", "gml", "kml", "tab", "xlsx", "ods", "csv"];
-    match entries.iter().find(|e| DATA.contains(&ext_of(e).as_str())) {
-        Some(file) => PathBuf::from(inside(file)),
+    match entries.iter().find(|e| DATA.contains(&e.ext().as_str())) {
+        Some(file) => PathBuf::from(&file.gdal),
         None => PathBuf::from(root),
     }
 }
+
+/// The kinds of data file that a zip file is looked into for.
+const ZIP_DATA: [&str; 19] =
+    ["shp", "gpkg", "geojson", "json", "gml", "kml", "tab", "xlsx", "ods", "csv", "fgb", "sqlite", "tif", "parquet", "dxf", "dwg", "gpx", "xyz", "asc"];
 
 /// The file in a zip file to read: the one asked for by name, path or pattern. Without one,
 /// as gdal_path chooses, with a note when the zip holds more data files to choose from.
@@ -538,43 +540,44 @@ pub(crate) fn zip_member(path: &Path, asked: Option<&str>, notes: &mut Notes) ->
         return Ok(None);
     }
     let root = format!("/vsizip/{}", path.to_string_lossy().replace('\\', "/"));
-    let entries: Vec<String> = gdal::vsi::read_dir(&root, true).unwrap_or_default().iter().map(|e| e.to_string_lossy().replace('\\', "/")).collect();
-    const DATA: [&str; 17] =
-        ["shp", "gpkg", "geojson", "json", "gml", "kml", "tab", "xlsx", "ods", "csv", "fgb", "sqlite", "tif", "parquet", "dxf", "dwg", "gpx"];
-    let data: Vec<&String> = entries.iter().filter(|e| DATA.contains(&ext_of(Path::new(e)).as_str())).collect();
-    let name_of = |e: &str| e.rsplit('/').next().unwrap_or(e).to_string();
+    let entries = xyz::zip_entries(path);
+    let data: Vec<&xyz::Entry> = entries.iter().filter(|e| ZIP_DATA.contains(&e.ext().as_str())).collect();
+    let shown = |list: &[&xyz::Entry]| list.iter().map(|d| d.shown.as_str()).collect::<Vec<_>>().join(", ");
     match asked {
         Some(want) => {
             let want = want.replace('\\', "/");
             let found = entries
                 .iter()
-                .find(|e| **e == want)
-                .or_else(|| entries.iter().find(|e| og_engine::nodes::wildcard_match(&want, e) || og_engine::nodes::wildcard_match(&want, &name_of(e))));
+                .find(|e| e.shown == want)
+                .or_else(|| entries.iter().find(|e| og_engine::nodes::wildcard_match(&want, &e.shown) || og_engine::nodes::wildcard_match(&want, e.name())));
             match found {
-                Some(e) if ext_of(Path::new(e)) == "shp" && want.contains('*') => {
+                Some(e) if e.ext() == "shp" && want.contains('*') => {
                     // All the Shapefiles of that folder, as layers.
-                    let dir = e.rsplit_once('/').map(|d| d.0).unwrap_or("");
-                    Ok(Some(PathBuf::from(if dir.is_empty() { root } else { format!("{}/{}", root, dir) })))
+                    let dir = e.gdal.rsplit_once('/').map(|d| d.0).unwrap_or(&root);
+                    Ok(Some(PathBuf::from(if dir.len() < root.len() { root.as_str() } else { dir })))
                 }
-                Some(e) => Ok(Some(PathBuf::from(format!("{}/{}", root, e)))),
+                Some(e) => Ok(Some(PathBuf::from(&e.gdal))),
                 None => Err(GbError(format!(
                     "{} holds no file {}. It holds: {}.",
                     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                     want,
-                    if data.is_empty() { entries.join(", ") } else { data.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", ") }
+                    if data.is_empty() { shown(&entries.iter().collect::<Vec<_>>()) } else { shown(&data) }
                 ))),
             }
         }
         None => {
-            let shps = data.iter().filter(|d| d.ends_with(".shp")).count();
+            let shps = data.iter().filter(|d| d.ext() == "shp").count();
             if data.len() > shps.max(1) {
-                let read = gdal_path(path).to_string_lossy().trim_start_matches(&root).trim_start_matches('/').to_string();
-                let read = if read.is_empty() || !data.iter().any(|d| **d == read) { "the Shapefiles".to_string() } else { read };
+                let read = gdal_path(path).to_string_lossy().into_owned();
+                let read = match data.iter().find(|d| d.gdal == read) {
+                    Some(d) => d.shown.clone(),
+                    None => "the Shapefiles".to_string(),
+                };
                 notes.info(format!(
                     "{} holds {} data files: {}. Read {}; choose another with File in the zip",
                     path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
                     data.len(),
-                    data.iter().map(|d| d.as_str()).collect::<Vec<_>>().join(", "),
+                    shown(&data),
                     read
                 ));
             }
@@ -586,6 +589,7 @@ pub(crate) fn zip_member(path: &Path, asked: Option<&str>, notes: &mut Notes) ->
 pub(crate) fn open(path: &Path, update: bool, open_options: &[String]) -> Result<Dataset> {
     let shown = path;
     let path = &gdal_path(path);
+    og_engine::web::check_offline(&path.to_string_lossy())?;
     let refs: Vec<&str> = open_options.iter().map(|s| s.as_str()).collect();
     let flags = GdalOpenFlags::GDAL_OF_VECTOR | if update { GdalOpenFlags::GDAL_OF_UPDATE } else { GdalOpenFlags::GDAL_OF_READONLY };
     Dataset::open_ex(path, DatasetOptions { open_flags: flags, open_options: if refs.is_empty() { None } else { Some(&refs) }, ..Default::default() })
@@ -832,9 +836,22 @@ impl Backend for GdalBackend {
             return t;
         }
         clear_messages();
+        // Rasters in a zip file, or in the zip files in it, read side by side.
+        let rasters = xyz::zip_rasters(path, opts.zip_member.as_deref(), &ZIP_DATA);
+        if !rasters.is_empty() {
+            let t = xyz::read_rasters(&rasters, opts, notes);
+            drain_messages(notes);
+            return t;
+        }
         let member = zip_member(path, opts.zip_member.as_deref(), notes)?;
         let path = member.as_deref().unwrap_or(path);
         let ext = ext_of(path);
+        if ext == "xyz" {
+            let name = path.to_string_lossy().rsplit(['/', '\\']).next().unwrap_or("").to_string();
+            let t = xyz::read_rasters(&[xyz::Entry { shown: name, gdal: path.to_string_lossy().into_owned() }], opts, notes);
+            drain_messages(notes);
+            return t;
+        }
         if is_raster(&ext) {
             let t = raster::read(path, opts, notes);
             drain_messages(notes);
@@ -1140,6 +1157,19 @@ impl Backend for GdalBackend {
         }
     }
 
+    fn http_send_with_certificate(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(String, String)],
+        body: Option<&str>,
+        timeout_s: u64,
+        certificate: (&str, &str),
+    ) -> Result<HttpAnswer> {
+        let (status, bytes, headers) = http_bytes_as(method, url, headers, body, timeout_s, Some(certificate))?;
+        Ok(HttpAnswer { status, body: String::from_utf8_lossy(&bytes).into_owned(), headers })
+    }
+
     fn http_send(&self, method: &str, url: &str, headers: &[(String, String)], body: Option<&str>, timeout_s: u64) -> Result<HttpAnswer> {
         http_send(method, url, headers, body, timeout_s)
     }
@@ -1418,6 +1448,17 @@ impl Backend for GdalBackend {
             return l;
         }
         clear_messages();
+        // Rasters in a zip file: as the first of them.
+        if let Some(first) = xyz::zip_rasters(path, None, &ZIP_DATA).first() {
+            let l = xyz_layers(Path::new(&first.gdal));
+            clear_messages();
+            return l;
+        }
+        if ext_of(path) == "xyz" {
+            let l = xyz_layers(path);
+            clear_messages();
+            return l;
+        }
         if is_raster(&ext_of(path)) {
             let l = raster::layers(path);
             clear_messages();
@@ -1452,6 +1493,24 @@ impl Backend for GdalBackend {
         clear_messages();
         Ok(out)
     }
+}
+
+/// The layer of a raster, or of an XYZ file whose points are not on a regular grid: points
+/// with their heights.
+fn xyz_layers(path: &Path) -> Result<Vec<LayerInfo>> {
+    raster::layers(path).or_else(|e| {
+        if ext_of(path) != "xyz" {
+            return Err(e);
+        }
+        Ok(vec![LayerInfo {
+            name: path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
+            count: None,
+            crs: None,
+            crs_name: None,
+            geometry: "points with heights".into(),
+            fields: vec![Field::new("z", FieldType::Real)],
+        }])
+    })
 }
 
 // ---------- Files from the web ----------
@@ -1553,16 +1612,82 @@ pub fn escape_url(url: &str) -> String {
 type Answer = (u16, Vec<u8>, Vec<(String, String)>);
 
 /// Sends a request and gives back the status, the body as bytes and the headers.
+/// A client certificate and its key: from a .pem with both, or from a .pfx or .p12 with
+/// its password.
+fn client_certificate(path: &str, password: &str) -> Result<ureq::tls::ClientCert> {
+    let bytes = std::fs::read(path).map_err(|e| GbError(format!("Cannot read the certificate {}: {}", path, e)))?;
+    let lower = path.to_lowercase();
+    if lower.ends_with(".pfx") || lower.ends_with(".p12") {
+        let store = p12_keystore::KeyStore::from_pkcs12(&bytes, password, p12_keystore::Pkcs12ImportPolicy::Relaxed)
+            .map_err(|e| GbError(format!("Cannot open the certificate {}: {}. Is the password right?", path, e)))?;
+        let (_, chain) = store.private_key_chain().ok_or_else(|| GbError(format!("The certificate {} holds no key.", path)))?;
+        let certs: Vec<ureq::tls::Certificate<'static>> = chain.certs().iter().map(|c| ureq::tls::Certificate::from_der(c.as_der()).to_owned()).collect();
+        if certs.is_empty() {
+            return Err(GbError(format!("The certificate {} holds a key but no certificate.", path)));
+        }
+        // The key as PEM, which tells its kind, PKCS#8, by its heading.
+        let pem = {
+            use base64::Engine;
+            let text = base64::engine::general_purpose::STANDARD.encode(chain.key().as_der());
+            let lines: Vec<&str> = text.as_bytes().chunks(64).map(|c| std::str::from_utf8(c).unwrap_or("")).collect();
+            format!("-----BEGIN PRIVATE KEY-----\n{}\n-----END PRIVATE KEY-----\n", lines.join("\n"))
+        };
+        let key = ureq::tls::PrivateKey::from_pem(pem.as_bytes()).map_err(|e| GbError(format!("The key in {} cannot be used: {}", path, e)))?;
+        return Ok(ureq::tls::ClientCert::new_with_certs(&certs, key));
+    }
+    let mut certs = Vec::new();
+    let mut key = None;
+    for item in ureq::tls::parse_pem(&bytes) {
+        match item.map_err(|e| GbError(format!("The certificate {} cannot be read: {}", path, e)))? {
+            ureq::tls::PemItem::Certificate(c) => certs.push(c),
+            ureq::tls::PemItem::PrivateKey(k) => key = Some(k),
+            _ => {}
+        }
+    }
+    match (certs.is_empty(), key) {
+        (false, Some(k)) => Ok(ureq::tls::ClientCert::new_with_certs(&certs, k)),
+        (true, _) => Err(GbError(format!("The file {} holds no certificate.", path))),
+        (_, None) => Err(GbError(format!("The file {} holds the certificate but not its key. Put both in one .pem, or use a .pfx.", path))),
+    }
+}
+
+/// The agent that sends requests: one for all, and one for each client certificate.
+fn agent_for(certificate: Option<(&str, &str)>) -> Result<ureq::Agent> {
+    static AGENTS: std::sync::Mutex<Option<HashMap<String, ureq::Agent>>> = std::sync::Mutex::new(None);
+    let key = certificate.map_or(String::new(), |(p, w)| format!("{}\n{}", p, w));
+    let mut g = AGENTS.lock().unwrap_or_else(|e| e.into_inner());
+    let map = g.get_or_insert_with(HashMap::new);
+    if let Some(a) = map.get(&key) {
+        return Ok(a.clone());
+    }
+    let mut tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier);
+    if let Some((path, password)) = certificate {
+        tls = tls.client_cert(Some(client_certificate(path, password)?));
+    }
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .tls_config(tls.build())
+        .http_status_as_error(false)
+        .user_agent(concat!("Ographis/", env!("CARGO_PKG_VERSION"), " (desktop application)"))
+        .build()
+        .into();
+    map.insert(key, agent.clone());
+    Ok(agent)
+}
+
 fn http_bytes(method: &str, url: &str, headers: &[(String, String)], body: Option<&str>, timeout_s: u64) -> Result<Answer> {
-    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
-    let agent = AGENT.get_or_init(|| {
-        ureq::Agent::config_builder()
-            .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
-            .http_status_as_error(false)
-            .user_agent(concat!("Ographis/", env!("CARGO_PKG_VERSION"), " (desktop application)"))
-            .build()
-            .into()
-    });
+    http_bytes_as(method, url, headers, body, timeout_s, None)
+}
+
+fn http_bytes_as(
+    method: &str,
+    url: &str,
+    headers: &[(String, String)],
+    body: Option<&str>,
+    timeout_s: u64,
+    certificate: Option<(&str, &str)>,
+) -> Result<Answer> {
+    og_engine::web::check_offline(url)?;
+    let agent = &agent_for(certificate)?;
     let url = url.trim();
     if !(url.starts_with("http://") || url.starts_with("https://")) {
         return Err(GbError(format!("\"{}\" is not a web address. It should start with http:// or https://.", url)));
@@ -1583,6 +1708,13 @@ fn http_bytes(method: &str, url: &str, headers: &[(String, String)], body: Optio
                 request = request.header(k.as_str(), v.as_str());
             }
             request.send(body.unwrap_or("").as_bytes())
+        }
+        "HEAD" => {
+            let mut request = agent.head(url).config().timeout_global(timeout).build();
+            for (k, v) in headers {
+                request = request.header(k.as_str(), v.as_str());
+            }
+            request.call()
         }
         "DELETE" => {
             let mut request = agent.delete(url).config().timeout_global(timeout).build();
@@ -1621,6 +1753,7 @@ fn fetch_file(url: &str, headers: &[(String, String)], keep: bool, notes: &mut N
             return Ok(file);
         }
     }
+    og_engine::web::check_offline(url)?;
     static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
     let agent = AGENT.get_or_init(|| {
         ureq::Agent::config_builder()
@@ -2538,6 +2671,21 @@ pub fn crs_list() -> &'static [og_engine::io::CrsEntry] {
 
 #[cfg(test)]
 mod url_tests {
+    #[test]
+    fn client_certificates_are_read_from_pem_and_pfx() {
+        // Made for the tests with openssl: a self-signed certificate and its key, as one .pem
+        // and as a .pfx with the password "secret".
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/certificates");
+        let at = |f: &str| dir.join(f).to_string_lossy().into_owned();
+        assert!(super::client_certificate(&at("client.pem"), "").is_ok());
+        assert!(super::client_certificate(&at("client.pfx"), "secret").is_ok());
+        let wrong = super::client_certificate(&at("client.pfx"), "nope").err().unwrap().0;
+        assert!(wrong.contains("Is the password right?"), "{}", wrong);
+        let half = super::client_certificate(&at("only_certificate.pem"), "").err().unwrap().0;
+        assert!(half.contains("not its key"), "{}", half);
+        assert!(super::agent_for(Some((&at("client.pfx"), "secret"))).is_ok());
+    }
+
     #[test]
     fn letters_spaces_and_brackets_of_an_address_are_escaped() {
         assert_eq!(

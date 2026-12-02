@@ -193,7 +193,7 @@ pub const FORMATS: &[Format] = &[
         files: ".tif, .jp2, .asc, .hgt, .dt1, .dem, .bil and others",
         read: GDAL,
         write: GDAL,
-        note: "Cloud Optimized GeoTIFF read over the web and written; grids of values and pictures. Heights as ASCII grids (.asc), SRTM (.hgt), DTED (.dt0, .dt1, .dt2), and GTOPO30, SRTM30 and GMTED as a .dem or .bil with its .hdr",
+        note: "Cloud Optimized GeoTIFF read over the web and written; grids of values and pictures. Heights as ASCII grids (.asc), XYZ text (.xyz, also when the points are not on a regular grid, then as points), SRTM (.hgt), DTED (.dt0, .dt1, .dt2), and GTOPO30, SRTM30 and GMTED as a .dem or .bil with its .hdr",
     },
     Format {
         name: "PNG and JPEG pictures",

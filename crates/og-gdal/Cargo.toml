@@ -16,6 +16,10 @@ gdal-sys = "0.12"
 # The system certificates and proxy are used, so that files can be fetched behind a
 # corporate proxy too.
 ureq = { version = "3", features = ["platform-verifier", "win-system-proxy"] }
+# Client certificates kept as .pfx or .p12, as Windows exports them, for services that ask
+# for a certificate (mTLS).
+p12-keystore = "0.4"
+base64 = "0.23"
 # Workbooks are written by the program itself, so that they can be styled.
 umya-spreadsheet = "3.1"
 spreadsheet-ods = "1.0"

@@ -20,6 +20,7 @@ fn open(path: &Path) -> Result<Dataset> {
         return crate::wcs::open(path);
     }
     let p = crate::gdal_path(path);
+    og_engine::web::check_offline(&p.to_string_lossy())?;
     Dataset::open_ex(&p, DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, ..Default::default() })
         .map_err(|e| GbError(format!("Cannot open {} as a raster: {}", path.display(), e)))
 }
@@ -623,6 +624,7 @@ pub fn read_onto(source: &str, gt: [f64; 6], w: usize, h: usize, crs: u32, neare
     } else {
         source.to_string()
     };
+    og_engine::web::check_offline(&name)?;
     let src = Dataset::open_ex(&name, DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, ..Default::default() })
         .map_err(|e| GbError(format!("Cannot open {}: {}", source, e)))?;
     let dst = mem_dataset::<f32>(w, h, &[vec![f32::NAN; w * h]], gt, crs)?;
@@ -696,6 +698,7 @@ pub fn read_bands_onto(source: &str, gt: [f64; 6], w: usize, h: usize, crs: u32,
     // A file on the web is opened without first asking for a list of its folder, which a
     // server of files by address does not have, and which costs a request each time.
     let _listing = remote.then(|| ThreadConfig::set("GDAL_DISABLE_READDIR_ON_OPEN", "EMPTY_DIR"));
+    og_engine::web::check_offline(&name.to_string())?;
     let open = |level: Option<usize>| {
         let option = level.map(|l| format!("OVERVIEW_LEVEL={}", l));
         let options: Vec<&str> = option.iter().map(|o| o.as_str()).collect();

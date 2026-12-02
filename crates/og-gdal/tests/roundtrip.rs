@@ -4370,3 +4370,119 @@ fn a_model_keeps_its_shapes_when_its_attributes_are_changed() {
     assert!(dir.join("out/walk/index.html").exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Heights as XYZ text, a point per line, on a grid of 50 m: east, north and height.
+fn xyz_text(east: f64, north: f64, wobble: bool) -> String {
+    let mut s = String::new();
+    for r in 0..15 {
+        for c in 0..20 {
+            // The HDB version of grid 50+ was moved from RT 90 point by point, so its
+            // points are not on a regular grid.
+            let off = if wobble { ((r * 20 + c) % 7) as f64 * 0.1 - 0.3 } else { 0.0 };
+            let line = format!("{:.1} {:.1} {:.2}\n", east + 50.0 * c as f64 + 25.0 + off, north + 50.0 * (14 - r) as f64 + 25.0 - off, 100.0 + c as f64 * 0.5);
+            // With a decimal comma, as Lantmäteriet writes them.
+            s.push_str(&line.replace('.', ","));
+        }
+    }
+    s
+}
+
+/// A zip file with folders and zip files in them, as Lantmäteriet gives grid 50+.
+fn nested_zip(path: &std::path::Path, files: &[(&str, &str, String)]) {
+    use std::io::Write;
+    let mut outer = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    for (folder, name, text) in files {
+        let mut inner = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        inner.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        inner.write_all(text.as_bytes()).unwrap();
+        let bytes = inner.finish().unwrap().into_inner();
+        outer.start_file(format!("{}/{}.zip", folder, name.trim_end_matches(".xyz")), zip::write::SimpleFileOptions::default()).unwrap();
+        outer.write_all(&bytes).unwrap();
+    }
+    outer.finish().unwrap();
+}
+
+#[test]
+fn heights_as_xyz_are_read_also_from_zip_files_in_zip_files() {
+    let dir = tmp("xyz");
+    let b = GdalBackend::new();
+    let opts = ReadOpts { crs: Some(3006), ..Default::default() };
+
+    // One file on a regular grid: a raster, a point per cell.
+    std::fs::write(dir.join("nh_640_64.xyz"), xyz_text(640000.0, 6400000.0, false)).unwrap();
+    let mut notes = Notes::default();
+    let t = b.read(&dir.join("nh_640_64.xyz"), &opts, &mut notes).unwrap();
+    assert_eq!(t.features.len(), 300);
+    assert!(t.raster);
+    assert!(b.layers(&dir.join("nh_640_64.xyz")).unwrap()[0].geometry.contains("20 × 15"));
+
+    // Not on a regular grid: points with their heights.
+    std::fs::write(dir.join("hdb_64_4.xyz"), xyz_text(640000.0, 6400000.0, true)).unwrap();
+    let mut notes = Notes::default();
+    let t = b.read(&dir.join("hdb_64_4.xyz"), &opts, &mut notes).unwrap();
+    assert_eq!(t.features.len(), 300);
+    assert!(!t.raster);
+    assert_eq!(t.features[0].z.as_deref(), Some(&[100.0][..]));
+    // In the right place: east and north, not cut at the decimal comma.
+    let Some(geo::Geometry::Point(p)) = t.features[0].geom.clone() else { panic!() };
+    assert!((p.x() - 640024.7).abs() < 0.01 && (p.y() - 6400725.3).abs() < 0.01, "{:?}", p);
+    assert!(notes.info.join(" ").contains("regular grid"), "{:?}", notes);
+    let err = b.read(&dir.join("hdb_64_4.xyz"), &ReadOpts::default(), &mut Notes::default()).unwrap_err();
+    assert!(err.to_string().contains("EPSG:3006"), "{}", err);
+
+    // Two tiles in zip files, in a folder of a zip file: side by side as one raster.
+    let zip = dir.join("grid50.zip");
+    nested_zip(&zip, &[("lan_14", "nh_640_64.xyz", xyz_text(640000.0, 6400000.0, false)), ("lan_14", "nh_641_64.xyz", xyz_text(641000.0, 6400000.0, false))]);
+    let mut notes = Notes::default();
+    let t = b.read(&zip, &opts, &mut notes).unwrap();
+    assert_eq!(t.features.len(), 600, "{:?}", notes);
+    assert!(notes.info.join(" ").contains("side by side"), "{:?}", notes);
+    // One of them, by name.
+    let one = ReadOpts { zip_member: Some("nh_641_64.xyz".into()), ..opts.clone() };
+    assert_eq!(b.read(&zip, &one, &mut Notes::default()).unwrap().features.len(), 300);
+    // By a pattern.
+    let some = ReadOpts { zip_member: Some("lan_14/*.xyz".into()), ..opts.clone() };
+    assert_eq!(b.read(&zip, &some, &mut Notes::default()).unwrap().features.len(), 600);
+    assert!(b.layers(&zip).unwrap()[0].geometry.starts_with("raster"));
+
+    // Tiles not on a regular grid: the points of them all, with the file of each.
+    let zip = dir.join("hdb.zip");
+    nested_zip(&zip, &[("lan_14", "hdb_64_4.xyz", xyz_text(640000.0, 6400000.0, true)), ("lan_14", "hdb_64_5.xyz", xyz_text(641000.0, 6400000.0, true))]);
+    let mut notes = Notes::default();
+    let t = b.read(&zip, &opts, &mut notes).unwrap();
+    assert_eq!(t.features.len(), 600, "{:?}", notes);
+    assert_eq!(col(&t, "file")[599], text("hdb_64_5.xyz"));
+}
+
+#[test]
+fn a_folder_of_zip_files_of_heights_becomes_one_grid() {
+    // As Lantmäteriet gives grid 50+ HDB: a zip file for each tile, with its XYZ file, whose
+    // points are not on a regular grid.
+    let dir = tmp("xyz_folder");
+    std::fs::create_dir_all(dir.join("VG")).unwrap();
+    for (k, east) in [(4, 640000.0), (5, 641000.0)] {
+        nested_zip(&dir.join(format!("VG/64_{}.zip", k)), &[("hdb", &format!("hdb_64_{}.xyz", k), xyz_text(east, 6400000.0, true))]);
+    }
+    let ws = Workspace::from_json(
+        r#"{
+      "nodes": [
+        {"id": "grid", "type": "Reader", "params": {"path": "VG", "pattern": "*.zip", "zip_file": "*.xyz", "raster_as": "grid", "crs": "3006"}}
+      ],
+      "edges": []
+    }"#,
+    )
+    .unwrap();
+    let b = GdalBackend::new();
+    let r = run(&ws, Some(&b), &dir);
+    let log: Vec<String> = r.log.iter().map(|l| l.msg.clone()).collect();
+    let t = r.output("grid", "Output").unwrap_or_else(|| panic!("{:?}", log));
+    let g = t.grid.as_deref().unwrap_or_else(|| panic!("{:?}", log));
+    // Two tiles of 20 × 15 points 50 m apart, side by side: 40 × 15 cells of 50 m.
+    assert_eq!((g.width, g.height), (40, 15), "{:?}", log);
+    assert!((g.cell_size().0 - 50.0).abs() < 1e-9);
+    assert_eq!(g.crs, Some(3006));
+    assert!(g.values.iter().all(|v| !v.is_nan()), "{:?}", g.values);
+    // The heights rise by 0.5 m a point from west to east in each tile.
+    assert!((g.values[0] - 100.0).abs() < 0.01 && (g.values[39] - 109.5).abs() < 0.01, "{} {}", g.values[0], g.values[39]);
+    assert!(log.iter().any(|m| m.contains("2 grids put together")), "{:?}", log);
+}

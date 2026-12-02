@@ -33,6 +33,7 @@ mod help;
 mod keyboard;
 mod manual;
 mod navigator;
+mod openapi;
 mod palette;
 mod run;
 pub mod shared;
@@ -231,6 +232,8 @@ pub struct App {
     pub settings_window: Option<crate::settings::SettingsWindow>,
     /// The answer of Try one request in HTTP request, in a window of its own.
     pub try_answer: Option<trial::Trial>,
+    /// The window that picks a call from the description of an API, for HTTP request.
+    pub api_pick: Option<openapi::ApiPick>,
     /// The port that was moved last, and when: (node, output side, name, time).
     pub moved_port: Option<(NodeId, bool, String, f64)>,
     /// The ids of the readers and writers that are folded out in the navigator.
@@ -284,6 +287,10 @@ pub struct App {
     pub about: bool,
     /// Whether the window with the history of the runs is open.
     pub history_open: bool,
+    /// The window of what leaves the computer when the model runs.
+    pub outbound_open: bool,
+    /// The window that clears what is kept of the web and of the runs.
+    pub clear_open: bool,
     /// The form of Model → Schedule, while it is open.
     pub schedule: Option<ScheduleForm>,
     /// The download whose rectangle is being chosen on the map, by its id.
@@ -399,6 +406,7 @@ const SMALLEST_SCALE: f32 = 0.3;
 fn load_settings() -> og_engine::settings::Settings {
     let s = og_engine::settings::Settings::load().unwrap_or_default();
     og_engine::settings::use_settings(Some(s.clone()));
+    og_engine::web::set_offline(crate::settings::offline(&s));
     s
 }
 
@@ -509,6 +517,7 @@ impl App {
             settings: load_settings(),
             settings_window: None,
             try_answer: None,
+            api_pick: None,
             moved_port: None,
             nav_open: HashSet::new(),
             undo: Vec::new(),
@@ -536,6 +545,8 @@ impl App {
             layer_choices: VecDeque::new(),
             about: false,
             history_open: false,
+            outbound_open: false,
+            clear_open: false,
             schedule: None,
             picker: None,
             commands: None,

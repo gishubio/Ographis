@@ -3533,4 +3533,92 @@ ENDSEC;END-ISO-10303-21;";
         let area: f64 = left.iter().map(|p| cross(sub(p[1], p[0]), sub(p[2], p[0]))[2].abs() / 2.0).sum();
         assert!((area - 12.0).abs() < 1e-9, "{}", area);
     }
+
+    /// A few rules of IFC that strict readers such as FME hold a file to, checked without
+    /// Python: tools/check_ifc.py checks them all with ifcopenshell.
+    fn remarks(step: &Step) -> Vec<String> {
+        const CHARS: &str = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$";
+        let mut out = Vec::new();
+        let mut ids: Vec<&u64> = step.ents.keys().collect();
+        ids.sort();
+        let mut guids: HashMap<String, u64> = HashMap::new();
+        fn refs(v: &V, into: &mut Vec<u64>) {
+            match v {
+                V::Ref(r) => into.push(*r),
+                V::List(l) => l.iter().for_each(|v| refs(v, into)),
+                V::Typed(_, v) => refs(v, into),
+                _ => {}
+            }
+        }
+        for &id in ids {
+            let e = &step.ents[&id];
+            // Every reference leads to a record.
+            let mut to = Vec::new();
+            e.args.iter().for_each(|v| refs(v, &mut to));
+            if let Some(r) = to.iter().find(|r| !step.ents.contains_key(r)) {
+                out.push(format!("#{} {} refers to #{}, which is not there", id, e.ty, r));
+            }
+            // Both directions of a placement, or neither.
+            if e.ty == "IFCAXIS2PLACEMENT3D" {
+                let given = |k: usize| e.args.get(k).is_some_and(|v| *v != V::Null);
+                if given(1) != given(2) {
+                    out.push(format!("#{} IfcAxis2Placement3D.AxisAndRefDirProvision", id));
+                }
+            }
+            // A GlobalId: a relation, a thing with an owner history, or a first text of 22
+            // characters with nothing or an owner history second. Quantities and properties
+            // have a name first, which is no GlobalId.
+            let first = match e.args.first() {
+                Some(V::Str(g)) => Some(g.len()),
+                _ => None,
+            };
+            let owner = e.args.get(1).and_then(|v| v.r()).is_some_and(|r| step.ty(r) == "IFCOWNERHISTORY");
+            let second_free = matches!(e.args.get(1), Some(V::Null));
+            let rooted = first.is_some() && (owner || (e.ty.starts_with("IFCREL") && second_free) || (first == Some(22) && second_free));
+            if let (true, Some(V::Str(g))) = (rooted, e.args.first()) {
+                if g.len() != 22 || !g.chars().all(|c| CHARS.contains(c)) || !matches!(g.chars().next(), Some('0'..='3')) {
+                    out.push(format!("#{} {} has the GlobalId {}, which is not a 128-bit number", id, e.ty, g));
+                }
+                if let Some(first) = guids.insert(g.clone(), id) {
+                    out.push(format!("#{} {} has the same GlobalId as #{}", id, e.ty, first));
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn the_example_ifc_files_keep_the_rules() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        for f in ["hospital/hospital.ifc", "house/villa.ifc"] {
+            let step = parse(&std::fs::read(dir.join(f)).unwrap()).unwrap();
+            let r = remarks(&step);
+            assert!(r.is_empty(), "{}: {} remarks, such as {:?}", f, r.len(), &r[..r.len().min(5)]);
+        }
+    }
+
+    #[test]
+    fn the_rules_find_what_breaks_them() {
+        let bad = r"ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION((''),'2;1');
+FILE_NAME('bad.ifc','2026-12-02',(''),(''),'','','');
+FILE_SCHEMA(('IFC4'));
+ENDSEC;
+DATA;
+#1=IFCCARTESIANPOINT((0.,0.,0.));
+#2=IFCDIRECTION((1.,0.,0.));
+#3=IFCAXIS2PLACEMENT3D(#1,$,#2);
+#4=IFCBUILDINGSTOREY('Zx5c0aXoD2B9i_t$LKuxmB',$,'Floor',$,$,#9,$,$,.ELEMENT.,0.);
+#5=IFCBUILDINGSTOREY('0x5c0aXoD2B9i_t$LKuxmB',$,'Floor',$,$,$,$,$,.ELEMENT.,0.);
+#6=IFCBUILDINGSTOREY('0x5c0aXoD2B9i_t$LKuxmB',$,'Floor',$,$,$,$,$,.ELEMENT.,0.);
+ENDSEC;
+END-ISO-10303-21;
+";
+        let r = remarks(&parse(bad.as_bytes()).unwrap());
+        assert_eq!(r.len(), 4, "{:?}", r);
+        assert!(r[0].contains("AxisAndRefDirProvision"));
+        assert!(r[1].contains("#9, which is not there") && r[2].contains("not a 128-bit number"), "{:?}", r);
+        assert!(r[3].contains("same GlobalId as #5"));
+    }
 }

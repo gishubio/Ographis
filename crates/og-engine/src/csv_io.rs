@@ -17,6 +17,71 @@ pub struct CsvReadOpts {
     pub y: Option<String>,
     pub wkt: Option<String>,
     pub crs: Option<u32>,
+    /// Whether numbers have a decimal comma; None: unless the delimiter is a comma.
+    pub decimal_comma: Option<bool>,
+    /// Lines before the row of names, such as a title, that are passed over.
+    pub skip_lines: usize,
+    /// The character that quotes a cell; None: no quotes. Default `"`.
+    pub quote: Option<char>,
+    /// Dates in this format, such as DD/MM/YYYY, are read as YYYY-MM-DD.
+    pub date_format: Option<String>,
+}
+
+impl CsvReadOpts {
+    /// The quote character: `"` unless another or none is given.
+    fn quote_char(&self) -> Option<char> {
+        if self.quote == Some('\0') {
+            None
+        } else {
+            Some(self.quote.unwrap_or('"'))
+        }
+    }
+}
+
+/// The quote character of a setting: empty for `"`, none or a single character.
+pub fn parse_quote(s: Option<String>) -> Result<Option<char>> {
+    match s.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(t) if t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("ingen") => Ok(Some('\0')),
+        Some(t) if t.chars().count() == 1 => Ok(t.chars().next()),
+        Some(t) => err(format!("The quote character is a single character, or none, not \"{}\".", t)),
+    }
+}
+
+/// A date format as people write it, YYYY-MM-DD, DD/MM/YYYY or DD.MM.YY hh:mm, in the form
+/// chrono reads; one with % in it is taken as it is.
+pub fn date_pattern(format: &str) -> String {
+    if format.contains('%') {
+        return format.to_string();
+    }
+    let mut out = String::new();
+    let mut rest = format;
+    let tokens = [("YYYY", "%Y"), ("YY", "%y"), ("MM", "%m"), ("DD", "%d"), ("hh", "%H"), ("HH", "%H"), ("mm", "%M"), ("ss", "%S"), ("M", "%-m"), ("D", "%-d")];
+    'outer: while !rest.is_empty() {
+        for (t, c) in tokens {
+            if let Some(r) = rest.strip_prefix(t) {
+                out.push_str(c);
+                rest = r;
+                continue 'outer;
+            }
+        }
+        let ch = rest.chars().next().unwrap_or(' ');
+        out.push(ch);
+        rest = &rest[ch.len_utf8()..];
+    }
+    out
+}
+
+/// A text in the date format, as YYYY-MM-DD, or YYYY-MM-DD hh:mm:ss when it has a time.
+fn as_iso_date(text: &str, pattern: &str) -> Option<String> {
+    use chrono::{NaiveDate, NaiveDateTime};
+    let t = text.trim();
+    if pattern.contains("%H") || pattern.contains("%M") {
+        NaiveDateTime::parse_from_str(t, pattern).ok().map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
+    } else {
+        // chrono does not take %-m and %-d when reading; %m and %d take one digit too.
+        NaiveDate::parse_from_str(t, &pattern.replace("%-", "%")).ok().map(|d| d.format("%Y-%m-%d").to_string())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,10 +150,10 @@ pub fn decode_owned(mut bytes: Vec<u8>, encoding: Option<&str>, notes: &mut Note
     decode(&bytes, encoding, notes)
 }
 
-fn detect_delimiter(line: &str) -> char {
+fn detect_delimiter(line: &str, quote: Option<char>) -> char {
     let mut best = (',', 0usize);
     for d in [';', ',', '\t', '|'] {
-        let n = split_line_count(line, d);
+        let n = split_line_count(line, d, quote);
         if n > best.1 {
             best = (d, n);
         }
@@ -96,11 +161,11 @@ fn detect_delimiter(line: &str) -> char {
     best.0
 }
 
-fn split_line_count(line: &str, d: char) -> usize {
+fn split_line_count(line: &str, d: char, quote: Option<char>) -> usize {
     let mut q = false;
     line.chars()
         .filter(|&c| {
-            if c == '"' {
+            if Some(c) == quote {
                 q = !q;
             }
             c == d && !q
@@ -109,7 +174,7 @@ fn split_line_count(line: &str, d: char) -> usize {
 }
 
 fn parse_rows(text: &str, d: char) -> Vec<Vec<String>> {
-    let rows = Rows::parse(text, d);
+    let rows = Rows::parse(text, d, Some('"'));
     (0..rows.len()).map(|r| rows.row(r).iter().map(|c| c.to_string()).collect()).collect()
 }
 
@@ -123,7 +188,7 @@ struct Rows<'a> {
 }
 
 impl<'a> Rows<'a> {
-    fn parse(text: &'a str, d: char) -> Rows<'a> {
+    fn parse(text: &'a str, d: char, quote: Option<char>) -> Rows<'a> {
         use std::borrow::Cow;
         let mut cells: Vec<Cow<'a, str>> = Vec::new();
         let mut starts = vec![0usize];
@@ -138,9 +203,9 @@ impl<'a> Rows<'a> {
         let mut it = text.char_indices().peekable();
         while let Some((i, c)) = it.next() {
             if quoted {
-                if c == '"' {
-                    if it.peek().map(|x| x.1) == Some('"') {
-                        own.get_or_insert_with(String::new).push('"');
+                if Some(c) == quote {
+                    if it.peek().map(|x| x.1) == Some(c) {
+                        own.get_or_insert_with(String::new).push(c);
                         it.next();
                     } else {
                         quoted = false;
@@ -148,7 +213,7 @@ impl<'a> Rows<'a> {
                 } else if let Some(o) = own.as_mut() {
                     o.push(c);
                 }
-            } else if c == '"' {
+            } else if Some(c) == quote {
                 // From here the cell is its own text, without the quotes.
                 own.get_or_insert_with(|| text[start..i].to_string());
                 quoted = true;
@@ -271,9 +336,18 @@ pub fn parse_csv(text: &str, opts: &CsvReadOpts, notes: &mut Notes) -> Result<Ta
 }
 
 fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Result<Table> {
+    // Lines before the names, such as a title, passed over.
+    let mut text = text;
+    for _ in 0..opts.skip_lines {
+        text = match text.find('\n') {
+            Some(i) => &text[i + 1..],
+            None => "",
+        };
+    }
+    let quote = opts.quote_char();
     let first = text.lines().find(|l| !l.trim().is_empty()).ok_or_else(|| GbError("The file is empty.".into()))?;
-    let d = opts.delimiter.unwrap_or_else(|| detect_delimiter(first));
-    let all = Rows::parse(text, d);
+    let d = opts.delimiter.unwrap_or_else(|| detect_delimiter(first, quote));
+    let all = Rows::parse(text, d, quote);
     if all.len() == 0 {
         return err("The file is empty.");
     }
@@ -291,7 +365,10 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
         names.push(name);
     }
     let ncol = names.len();
-    let decimal_comma = d != ',';
+    let decimal_comma = opts.decimal_comma.unwrap_or(d != ',');
+    if decimal_comma && d == ',' {
+        return err("A decimal comma does not go with a comma as the delimiter: the numbers would be split. Choose the delimiter or Point.");
+    }
 
     // Type per column: integer, decimal or text.
     let mut types = Vec::with_capacity(ncol);
@@ -318,6 +395,24 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
         } else {
             FieldType::Real
         });
+    }
+
+    // Text columns where every value is a date in the format given become dates.
+    let pattern = opts.date_format.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(date_pattern);
+    let dates: Vec<bool> = (0..ncol)
+        .map(|c| {
+            let Some(p) = &pattern else { return false };
+            let mut values = rows.iter().map(|r| r.get(c).map(|s| s.trim()).unwrap_or("")).filter(|v| !v.is_empty()).peekable();
+            types[c] == FieldType::Text && values.peek().is_some() && values.all(|v| as_iso_date(v, p).is_some())
+        })
+        .collect();
+    if let Some(f) = &opts.date_format {
+        let named: Vec<&str> = (0..ncol).filter(|c| dates[*c]).map(|c| names[c].as_str()).collect();
+        if named.is_empty() {
+            notes.warn(format!("No column holds only dates in the format {}.", f.trim()));
+        } else {
+            notes.info(format!("dates in {} read as YYYY-MM-DD", named.join(", ")));
+        }
     }
 
     let lower: Vec<String> = names.iter().map(|n| n.to_lowercase()).collect();
@@ -357,7 +452,10 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
                 match types[c] {
                     FieldType::Int => v.parse::<i64>().map(Value::Int).unwrap_or(Value::Null),
                     FieldType::Real => parse_number(v).map(Value::Real).unwrap_or(Value::Null),
-                    FieldType::Text => Value::Text(v.to_string()),
+                    FieldType::Text => match (&dates[c], &pattern) {
+                        (true, Some(p)) => Value::Text(as_iso_date(v, p).unwrap_or_else(|| v.to_string())),
+                        _ => Value::Text(v.to_string()),
+                    },
                 }
             })
             .collect();
@@ -736,5 +834,24 @@ mod tests {
         let text = csv_text(&t, &CsvWriteOpts { decimal_comma: true, geometry: GeomMode::Wkt, ..Default::default() }).unwrap();
         assert_eq!(text, "code;name;v;lat;lon;wkt\n0114;\"a;b\";1,5;59,5;17,9;POINT(17.9 59.5)\n");
         assert!(csv_text(&t, &CsvWriteOpts { delimiter: ',', decimal_comma: true, ..Default::default() }).is_err());
+    }
+
+    #[test]
+    fn titles_decimals_quotes_and_dates_are_read_as_told() {
+        // A title and a blank line before the names, as SCB writes them, and dates as people write them.
+        let text = "Folkmängd efter kommun\n\nkommun;andel;datum\n'Ale;Alafors';1.5;31/12/2024\nBorås;2.25;1/1/2025\n";
+        let opts = CsvReadOpts { skip_lines: 2, quote: Some('\''), decimal_comma: Some(false), date_format: Some("D/M/YYYY".into()), ..Default::default() };
+        let mut notes = Notes::default();
+        let t = parse_csv(text, &opts, &mut notes).unwrap();
+        assert_eq!(t.fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["kommun", "andel", "datum"]);
+        assert_eq!(t.features[0].attrs[0], Value::Text("Ale;Alafors".into()));
+        assert_eq!(t.features[1].attrs[1], Value::Real(2.25));
+        assert_eq!(t.features[0].attrs[2], Value::Text("2024-12-31".into()));
+        assert_eq!(t.features[1].attrs[2], Value::Text("2025-01-01".into()));
+        // With a decimal comma asked for, 1.5 is not a number; with a comma as delimiter it cannot be.
+        let t = parse_csv("a;b\n1,5;x\n", &CsvReadOpts { decimal_comma: Some(true), ..Default::default() }, &mut Notes::default()).unwrap();
+        assert_eq!(t.features[0].attrs[0], Value::Real(1.5));
+        assert!(parse_csv("a,b\n1,5\n", &CsvReadOpts { decimal_comma: Some(true), delimiter: Some(','), ..Default::default() }, &mut Notes::default()).is_err());
+        assert_eq!(date_pattern("DD.MM.YY hh:mm"), "%d.%m.%y %H:%M");
     }
 }

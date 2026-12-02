@@ -141,6 +141,9 @@ impl App {
         self.layer_dialog(&ctx, &pal);
         self.about_dialog(&ctx, &pal);
         self.history_dialog(&ctx, &pal);
+        self.outbound_dialog(&ctx, &pal);
+        self.clear_dialog(&ctx, &pal);
+        self.api_pick_window(&ctx, &pal);
         self.schedule_dialog(&ctx, &pal);
         self.picker_dialog(&ctx, &pal);
         self.commands_dialog(&ctx, &pal);

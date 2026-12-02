@@ -56,6 +56,7 @@ fn of(service: &str, coverage: &str) -> PathBuf {
 /// Opens the service or a coverage of it. What GDAL learns of the service is kept in a
 /// folder of Ographis, and asked for again each time it is opened, as the service changes.
 pub(crate) fn open(path: &Path) -> Result<Dataset> {
+    og_engine::web::check_offline(&path.to_string_lossy())?;
     let cache = std::env::temp_dir().join("ographis-wcs");
     let _ = std::fs::create_dir_all(&cache);
     let cache = format!("CACHE={}", cache.to_string_lossy());

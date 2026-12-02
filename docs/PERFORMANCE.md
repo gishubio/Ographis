@@ -42,6 +42,9 @@ run, so the run's own is not known, only that it was lower.
 | autocorrelation | Spatial autocorrelation of 100 000 points, 8 nearest, 499 permutations, to GeoPackage (0.96.9) |
 | round_shapes | 40 000 houses rounded by 2 m, to GeoPackage (0.96.9) |
 | generalize_buildings | 40 000 houses joined into blocks where closer than 5 m, to GeoPackage (0.96.9) |
+| overlay_areas | 24 750 parcels laid over 256 zones of 1 km, to GeoPackage (0.97.0) |
+| topology | 24 750 parcels checked for overlaps and gaps, to GeoPackage (0.97.0) |
+| slivers | 24 750 parcels, 2 250 slivers of 2 m merged into their neighbours, to GeoPackage (0.97.0) |
 
 ## Results
 
@@ -156,6 +159,19 @@ stays on one core; before 0.96.9 it also looked for the buildings in each block 
 the buildings, which an index now does. Spatial autocorrelation gives each permutation and
 each feature a random order of its own, so that the result is the same on any number of
 cores; its p-values differ a little from those of 0.96.8, as any other draw would.
+
+Overlay areas, Check topology and Eliminate slivers work on every core in 0.97.0. Eliminate
+slivers still merges one sliver at a time, in order, as each merge changes its neighbour;
+what it shares out is the heavy part, each sliver put together with each neighbour as they
+were at first, which it uses where neither has changed since, so that the result is the same
+as on one core. The whole case, in a debug build, on one core and on two; the numbers of a
+release build are to come:
+
+| Case | One core | Two cores |
+| --- | --- | --- |
+| overlay_areas | 12.7 s | 7.6 s |
+| topology | 2.8 s | 1.7 s |
+| slivers | 1.2 s | 0.9 s |
 
 GeoPackage is written with a cache of 256 MB for SQLite rather than its 2 MB, so that the
 layer and its spatial index grow in memory: points_reproject wrote its million points in

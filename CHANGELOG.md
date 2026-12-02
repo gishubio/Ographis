@@ -3,9 +3,160 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.0
+
+In short: what leaves the computer, logging in and patience with web services; new tools
+for places, such as Filter by location, and for XML; Run for each; Lantmäteriet's heights;
+and finer settings in many tools.
+
+- **What leaves the computer**: Model → What leaves the computer… lists where the model
+  sends requests when it runs, host by host, with the nodes and why, found in their
+  settings: web addresses, files on the web, web services, databases on other computers and
+  the hosts of API connections; addresses built from the data are named as such. A node that
+  reaches beyond the computer has a ↗ beside its name, with the hosts when pointed at, and the
+  log of a run says at the start where it reaches.
+- **Run offline**, in the Model menu, and `og run --offline`: no request leaves the computer.
+  A node that would reach the web or a database on another computer stops with an error that
+  says so, the map in the window shows only the tiles it has kept, and answers kept in
+  http-cache are still used. It is kept for the next time, and *Offline* in the bar above the
+  canvas says it is on; a click there goes online again.
+- **Clear the web cache and logs…**, in the Model menu: the answers kept in http-cache, the
+  logs of requests and the history of runs beside the model, each with its size, deleted
+  after asking.
+- **Logging in in the browser** (OAuth2 with an authorization code and PKCE), a new kind of
+  API connection, with ArcGIS Online, Microsoft and Google ready to choose: Log in in the
+  browser opens the login of the service, the browser comes back to Ographis, and runs then
+  fetch their tokens with what the login gave, kept in the vault of Windows, until it runs
+  out or is taken back. The client id comes from registering Ographis with the service.
+- **Client certificates** (mTLS) for any API connection, for services that ask for one: a
+  .pem with the certificate and its key, or a .pfx or .p12 with its password, kept in the
+  vault.
+- **A call from an API description**: HTTP request has *From an API description…*, which
+  reads the description of an API as OpenAPI or Swagger writes it, in JSON or YAML, from an
+  address or a file, and fills in the address, method, content type and headers of the call
+  chosen; the parameters of the path and those the query needs are taken from attributes of
+  the same names.
+- **Patience with web services**: HTTP request, STAC search, Fetch geodata and Fetch a place
+  have *Timeout*, *Tries again*, *First wait*, doubled for each try, *Also when the service
+  fails (500)* and *Give up after*. A service that answers 500 now and then, as SCB's does, is
+  asked again: 500 and the other errors of 5xx are tried again unless that is turned off,
+  where before only 429, 502, 503 and 504 were.
+- **Fetch geodata can show what is there**: *Only show what is there*, or the button *Show
+  what is there* in its form, lists the files or items in the area on *Files*, with their
+  years and sizes, and the sum in the log, and fetches nothing; *Fetch them* turns it off and
+  runs.
+- **H3 cells**, a new tool: each feature gets its cell in H3, the grid of hexagons over the
+  whole earth, at a resolution from 0 to 15, as an attribute, as the hexagon itself, or each
+  cell once with how many features are in it.
+- **Overlay areas, Check topology and Eliminate slivers on every core**: on two cores the new
+  performance cases took 7.6, 1.7 and 0.9 s rather than 12.7, 2.8 and 1.2 s. The results are
+  the same as before.
+- **The expression field shows more**: the result for each of the first five features rather
+  than only the first, and for a condition how many of all the features it holds for; and
+  while the cursor is in a function, its help and which argument it is at.
+- **Pictures of before and after** on the help pages of 14 tools, such as Buffer, Dissolve,
+  Generalize, Clip, Contour lines and H3 cells, made by running each tool on the data of the
+  examples.
+- **Heights as XYZ text** (.xyz), as Lantmäteriet gives Markhöjdmodell Nedladdning, grid 50+:
+  a point per line, east, north and height, with a decimal point or a decimal comma as
+  Lantmäteriet writes them. Points on a regular grid are read as a raster;
+  points that are not, as in the HDB version, which was moved from RT 90 point by point, are
+  read as points with their heights, with a note that says so, or with *Cells as* a grid of
+  heights as a grid of their own spacing, 50 m, each cell the mean of its points and a cell
+  without one from its neighbours. A folder of zip files, as Lantmäteriet gives the tiles,
+  with the filter `*.zip` and *File in the zip* `*.xyz`, then becomes one grid. The
+  coordinate system is set in the input, since the files do not say it.
+- **Zip files in zip files**: the input looks into the zip files inside a zip file, three
+  deep, as Lantmäteriet gives its products, a zip file with folders of zip files. *File in
+  the zip* finds a file there by its name, its path or a pattern. Rasters that a pattern such
+  as `*.xyz` matches are read side by side as one raster, and a zip file of rasters and
+  nothing else is read whole.
+- **Generalize keeps neighbours together for real**: with *Keep neighbours together*, a
+  simplified boundary no longer crosses another boundary or passes over one, such as an
+  island in a bay; where it would, it is simplified less. Before, such crossings left white
+  wedges between the areas at a large tolerance. Neighbours whose shared boundary differs by
+  a hair, or has a vertex on the other's edge, as after Clip and Dissolve, are first made to
+  share it.
+- **Generalize rounds the corners** if asked: *Corners* Rounded or Very rounded cuts each
+  corner off in small steps, so that the shapes are soft rather than angular, also with
+  *Keep neighbours together*, where each shared boundary is rounded once and left straight
+  where rounding would make it cross another.
+- **Rain and falling snow over a large scene**: their haze is measured against the size of
+  the scene, so that a little rain over a county seen from 400 km no longer turns the whole
+  picture grey, and the sky clouds over more the more it rains or snows rather than at once.
+- **Lightning is seen when the camera looks down**: the bolts struck beyond what the camera
+  looks at, which for a camera looking down lay above the picture, so that only their flash
+  was seen; they now strike where the ground is seen in the upper part of the picture.
+- **SQL on a Parquet file**: *Query* in Input now also works on a Parquet file, which DuckDB
+  reaches as the table `data`, such as
+  `SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL`. A large
+  file, such as a month of New York's taxi trips, is summed up as it is read, and only the
+  answer is kept in memory.
+  A *Query* set on a file that is neither, as a CSV file, is now said in the log rather
+  than left out without a word.
+- **A folder of many files is followed in the log**: each file as it is read, with what came
+  of it and how long it took, such as `3 of 15, 64_5.zip: 4 019 021 points with heights as
+  a grid of 2000 × 2000 cells of 50 m (12 s)`, and how far the folder has come, with the time
+  left.
+- **The search among the tools finds every word**, in any order: raster points finds
+  Interpolate points to raster.
+- **Make diorama is told what the land is**: *Sea is*, *Lakes and rivers are*, *Coniferous
+  forest is*, *Other forest is*, *Open land is* and *Built-up land is*, first in the form, give
+  the kinds their colours, trees, houses and animals, and *Know the others by their names*
+  turned off stops all guessing. Lakes and rivers are cut out after the land is rounded,
+  rounded less, so that they stay. Gaps between the areas are closed before the land is
+  rounded, which before could eat most of the land and leave water in its place.
+  The water of lakes lies near the edge of the land, a quarter of its height below it, so
+  that it shows also from the side; *Lakes below the land in metres* sets how far.
+  *Colours* has a third choice, *Own*, with a colour for each part: water, coniferous
+  forest, other forest, open land, built-up land, other land, the beach and the edges of the
+  land and the board.
+- **Finer settings**: Buffer has *Corners* (round, sharp or cut off), square *Ends of lines*
+  and *Segments in a quarter circle*. Join by attribute has *Keys match* without regard to
+  case or spaces at the ends. Sort has *Numbers in text by their value*, so that Väg 2 comes
+  before Väg 10. Input of CSV has *Decimals*, *Lines before the names*, *Quote character* and
+  *Date format*, which makes dates such as 31/12/2024 into 2024-12-31. Aggregate has
+  *Figures of attributes*: sum, min, max, mean, median, percentiles, the number of different
+  values, the first and a list, such as `population: sum, median, p90`. Every Output has
+  *If it is already there*, which can also stop the run, or keep the file and go on.
+- **Filter by location**, a new tool: lets through the features that touch, do not touch,
+  lie within, contain, have the same shape as, cross, only touch, overlap or lie within a
+  distance of those in *Filter*, to *Passed*, and the others to *Failed*, each once and with
+  nothing added. *Turn around* lets through those that do not. Those in *Filter* count one
+  by one, or all together as one shape, so that a road across two counties is within them.
+  Join by location has *Have the same shape* among its relations too.
+- **Run for each**, a new tool: runs another model once for each feature, or once for each
+  different value, with attributes as variables of that model, such as a map for each county.
+  *Result* has a row for each run.
+- **More new tools**: *Split areas with lines*, *Line crossings* (a point where lines cross,
+  with the attributes of both), *Add vertices* (no segment longer than a distance), *Random
+  sample* (a number, a share or every nth, by a seed) and *Random points in areas* (a number
+  in each, or from an attribute, for a dot map).
+- **The example IFC files pass the rules of IFC**: hospital.ifc and villa.ifc had placements
+  with a direction along the ground but none up, which IFC does not allow
+  (AxisAndRefDirProvision), so FME refused them; and villa.ifc had GlobalIds that are not
+  128-bit numbers. Both now pass a check of the schema and its rules without a remark,
+  which the check of each push now runs with ifcopenshell (`tools/check_ifc.py`); the tests
+  hold the files to the rules that were broken, without Python.
+- **XML**: *Build XML*, a new tool, writes attributes as XML in an attribute, as Build JSON
+  writes JSON, such as the body of a SOAP request: names with a dot as elements within
+  elements, names starting with @ as XML attributes, lists as the element again, and
+  namespaces. Output writes XML the same way, with namespaces. *Explode XML list*, a new
+  tool, makes a feature of each element of the same name, such as each in a list in the
+  answer of a web service. The XML tools have a category of their own. Input and Extract XML values can keep
+  the prefixes of namespaces, so that gml:name and name are not taken for one another.
+- **More settings**: Find nearest gives *How many nearest*, each with its rank, and with the
+  same stream on both, each feature is not its own nearest. Dissolve has *Figures of
+  attributes* as in Aggregate. Remove duplicates keeps the first, the last, or the one with
+  the largest or smallest value, such as the newest. Create points from x and y takes a
+  height from a *z attribute*. Contour lines has *Smoothing*.
+- **Ographis fills the screen at start on Windows**, now that it is asked for once the window
+  is shown: on Windows a window made hidden came up at its plain size while it still counted
+  as filling the screen.
+
 ## 0.96.9
 
-In short: a release of speed.
+In short: a release of speed, and of memory kept in hand, with the world as a globe.
 
 - **More tools on every core**: Check geometry, Reproject, Change height system, and the
   tools of point clouds: Classify ground points, Height above ground, Filter point cloud,

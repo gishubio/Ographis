@@ -15,7 +15,7 @@ const HELP: &str = "Ographis – spatial ETL from the command line
 
 Usage:
   og run <model.ographis | folder> [--var name=value] [--log file] [--inspect node[:port]] [--rows N] [--sample N]
-             [--recursive] [--quiet] [--report file]
+             [--recursive] [--quiet] [--report file] [--offline]
       Runs a model, or every model in a folder by name, with a summary at the end.
       Paths in a model start from the folder the model is in.
       --var sets a variable of the model, used in its settings as $(name).
@@ -27,6 +27,8 @@ Usage:
       --keep-logs N keeps the logs N days (0 keeps them all).
       --sample N is a trial run: every input reads at most the first N features.
       --no-history keeps neither history nor logs.
+      --offline sends nothing beyond the computer: nodes that would reach the web or a
+      database on another computer stop with an error.
       --no-lock runs even when the model is running already.
       --lock-hours H counts a lock older than H hours as left by a crash (24).
       Exit code: 0 all went well, 3 finished with warnings, 1 a node failed,
@@ -335,6 +337,7 @@ fn cmd_run(args: &[String]) -> ExitCode {
                 }
             }
             "--no-history" => history = false,
+            "--offline" => og_engine::web::set_offline(true),
             "--sample" => {
                 i += 1;
                 match args.get(i).and_then(|v| v.replace([' ', '_'], "").parse().ok()).filter(|v: &usize| *v > 0) {

@@ -249,6 +249,129 @@ impl App {
         }
     }
 
+    /// Turns running offline on or off, and keeps it for the next time.
+    pub fn set_offline(&mut self, on: bool) {
+        og_engine::web::set_offline(on);
+        self.settings.other.insert("offline".into(), serde_json::json!(on));
+        let _ = self.settings.save();
+        og_engine::settings::use_settings(Some(self.settings.clone()));
+    }
+
+    /// Where the model sends requests when it runs, host by host, with the nodes.
+    pub(super) fn outbound_dialog(&mut self, ctx: &egui::Context, pal: &Palette) {
+        if !self.outbound_open {
+            return;
+        }
+        let list = og_engine::outbound::of(&self.workspace());
+        let mut close = false;
+        let mut go_to: Option<String> = None;
+        let modal = egui::Modal::new(egui::Id::new("outbound")).show(ctx, |ui| {
+            ui.set_width(720.0);
+            ui.label(RichText::new("What leaves the computer").font(theme::strong(18.0)).color(pal.ink));
+            let said = if og_engine::web::offline() {
+                "Runs are offline now: none of these is reached, and the nodes stop with an error."
+            } else {
+                "Where the model sends requests when it runs, as its settings say. What a request carries is in the settings of each node."
+            };
+            ui.label(RichText::new(said).small().color(pal.muted));
+            ui.add_space(8.0);
+            if list.is_empty() {
+                ui.label("Nothing: the model reads and writes only on this computer.");
+            } else {
+                egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+                    egui::Grid::new("outbound-grid").num_columns(3).striped(true).spacing([18.0, 6.0]).show(ui, |ui| {
+                        ui.label(RichText::new("To").strong());
+                        ui.label(RichText::new("Node").strong());
+                        ui.label(RichText::new("For").strong());
+                        ui.end_row();
+                        for host in og_engine::outbound::hosts(&list) {
+                            for (k, d) in list.iter().filter(|d| d.host == host).enumerate() {
+                                ui.label(RichText::new(if k == 0 { host.as_str() } else { "" }).font(theme::mono(12.0)));
+                                if ui.link(&d.name).on_hover_text("Go to the node").clicked() {
+                                    go_to = Some(d.node.clone());
+                                }
+                                ui.label(RichText::new(&d.what).color(pal.muted));
+                                ui.end_row();
+                            }
+                        }
+                    });
+                });
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                let mut offline = og_engine::web::offline();
+                if ui.checkbox(&mut offline, "Run offline").clicked() {
+                    self.set_offline(offline);
+                }
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if ui.button("Close").clicked() {
+                        close = true;
+                    }
+                });
+            });
+        });
+        if let Some(id) = go_to {
+            self.focus_node(&id);
+            close = true;
+        }
+        if close || modal.should_close() {
+            self.outbound_open = false;
+        }
+    }
+
+    /// Clears what is kept beside the model of the web and of its runs, after saying what.
+    pub(super) fn clear_dialog(&mut self, ctx: &egui::Context, pal: &Palette) {
+        if !self.clear_open {
+            return;
+        }
+        let Some(path) = self.path.clone() else {
+            self.clear_open = false;
+            return;
+        };
+        let kept = og_engine::outbound::kept(&path, &self.workspace());
+        let id = egui::Id::new("clear-kept");
+        let mut chosen: Vec<bool> = ctx.data(|d| d.get_temp(id)).filter(|c: &Vec<bool>| c.len() == kept.len()).unwrap_or_else(|| vec![true; kept.len()]);
+        let (mut close, mut clear) = (false, false);
+        let modal = egui::Modal::new(id).show(ctx, |ui| {
+            ui.set_width(640.0);
+            ui.label(RichText::new("Clear the web cache and logs").font(theme::strong(18.0)).color(pal.ink));
+            ui.add_space(6.0);
+            if kept.is_empty() {
+                ui.label("There is nothing to clear beside the model.");
+            } else {
+                ui.label(RichText::new("These are deleted, and cannot be brought back:").color(pal.muted));
+                for (k, (p, what, size)) in kept.iter().enumerate() {
+                    let shown = p.strip_prefix(self.base_dir()).map_or_else(|_| p.display().to_string(), |r| r.display().to_string());
+                    ui.checkbox(&mut chosen[k], format!("{}, {} · {}", shown, what, og_engine::overture::size_text(*size)));
+                }
+            }
+            ui.add_space(10.0);
+            ui.horizontal(|ui| {
+                if ui.add_enabled(chosen.iter().any(|c| *c), egui::Button::new("Delete")).clicked() {
+                    clear = true;
+                }
+                if ui.button("Cancel").clicked() {
+                    close = true;
+                }
+            });
+        });
+        ctx.data_mut(|d| d.insert_temp(id, chosen.clone()));
+        if clear {
+            let paths: Vec<std::path::PathBuf> = kept.iter().zip(&chosen).filter(|(_, c)| **c).map(|(k, _)| k.0.clone()).collect();
+            let failed = og_engine::outbound::clear(&paths);
+            if failed.is_empty() {
+                self.say(format!("Deleted {} of what was kept", paths.len()));
+            } else {
+                self.say(format!("Could not delete {}", failed.join("; ")));
+            }
+            close = true;
+        }
+        if close || modal.should_close() {
+            ctx.data_mut(|d| d.remove::<Vec<bool>>(id));
+            self.clear_open = false;
+        }
+    }
+
     pub fn open_schedule(&mut self) {
         self.schedule = Some(ScheduleForm {
             name: self.name.clone(),

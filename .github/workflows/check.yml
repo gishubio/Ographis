@@ -27,3 +27,9 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Tests
         run: cargo test --workspace --exclude og-gui
+      # The example IFC files against the schema and every rule of it, as strict readers such
+      # as FME read them. The tests check a few of the rules too, without Python.
+      - name: IFC files
+        run: |
+          pip install --break-system-packages ifcopenshell
+          python3 tools/check_ifc.py

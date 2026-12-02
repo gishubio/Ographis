@@ -317,6 +317,8 @@ impl Settings {
         }
         for a in s.apis.iter_mut() {
             a.secret.clear();
+            a.refresh.clear();
+            a.certificate_password.clear();
         }
         for m in s.maps.iter_mut() {
             m.secret.clear();
@@ -420,6 +422,12 @@ impl Settings {
                 if a.secret.is_empty() && s.vault.contains(&key) {
                     a.secret = v.get(&key).unwrap_or_default();
                 }
+                // The login in the browser and the password of a certificate, kept beside it.
+                for (key, field) in [(format!("api-login:{}", a.name), &mut a.refresh), (format!("api-cert:{}", a.name), &mut a.certificate_password)] {
+                    if field.is_empty() && s.vault.contains(&key) {
+                        *field = v.get(&key).unwrap_or_default();
+                    }
+                }
             }
             for m in s.maps.iter_mut() {
                 let key = format!("map:{}", m.name);
@@ -471,6 +479,12 @@ impl Settings {
                 if !a.secret.is_empty() && v.set(&key, &a.secret).is_ok() {
                     a.secret.clear();
                     disk.vault.push(key);
+                }
+                for (key, field) in [(format!("api-login:{}", a.name), &mut a.refresh), (format!("api-cert:{}", a.name), &mut a.certificate_password)] {
+                    if !field.is_empty() && v.set(&key, field).is_ok() {
+                        field.clear();
+                        disk.vault.push(key);
+                    }
                 }
             }
             for m in disk.maps.iter_mut() {

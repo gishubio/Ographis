@@ -255,6 +255,30 @@ impl App {
                     self.open_schedule();
                     ui.close();
                 }
+                ui.separator();
+                let mut offline = og_engine::web::offline();
+                if ui
+                    .checkbox(&mut offline, "Run offline")
+                    .on_hover_text("No request leaves the computer: nodes that would reach the web or a database on another computer stop with an error, and the map shows only the tiles it has kept. Answers kept in http-cache are still used")
+                    .clicked()
+                {
+                    self.set_offline(offline);
+                    ui.close();
+                }
+                if ui.button("What leaves the computer…").on_hover_text("Where the model sends requests when it runs, node by node, found in its settings").clicked() {
+                    self.outbound_open = true;
+                    ui.close();
+                }
+                if ui
+                    .add_enabled(self.path.is_some(), egui::Button::new("Clear the web cache and logs…"))
+                    .on_hover_text("Deletes the answers kept in http-cache, the logs of requests and the history of runs beside the model")
+                    .on_disabled_hover_text("Save the model first: they are kept beside it")
+                    .clicked()
+                {
+                    self.clear_open = true;
+                    ui.close();
+                }
+                ui.separator();
                 if ui
                     .button("Copy command line")
                     .on_hover_text("Copies the command that runs this model without the window, for a script or the Task Scheduler of Windows")
@@ -353,6 +377,12 @@ impl App {
                 self.redo();
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                if og_engine::web::offline() {
+                    let r = ui.add(egui::Label::new(RichText::new("Offline").font(theme::mono(12.0)).color(pal.warn)).sense(Sense::click()));
+                    if r.on_hover_text("Runs send nothing beyond the computer. Click to go online again").clicked() {
+                        self.set_offline(false);
+                    }
+                }
                 let (text, color) = self.status(pal);
                 let errors = !self.is_running() && self.message().is_none() && self.result.as_ref().is_some_and(|r| r.errors > 0);
                 let label = egui::Label::new(RichText::new(text).font(theme::mono(12.0)).color(color));

@@ -755,6 +755,8 @@ pub struct Viewer<'a> {
     pub flow_phase: f32,
     /// How many files each reader of a folder stands for, by node id.
     pub files: &'a HashMap<String, usize>,
+    /// The hosts beyond the computer each node reaches, by node id.
+    pub reaches: &'a HashMap<String, Vec<String>>,
     /// The ids of the nodes whose attribute list is folded out.
     pub expanded: &'a HashSet<String>,
     pub groups: &'a [GroupBox],
@@ -1229,6 +1231,12 @@ impl SnarlViewer<GNode> for Viewer<'_> {
         if n.disabled {
             ui.label(RichText::new("disabled").font(theme::mono(10.5)).color(self.pal.muted)).on_hover_text("Right-click the node to enable it");
             return;
+        }
+        if let Some(hosts) = self.reaches.get(&n.id).filter(|h| !h.is_empty()) {
+            let offline = og_engine::web::offline();
+            let color = if offline { self.pal.warn } else { self.pal.muted };
+            let what = if offline { "Reaches beyond the computer, so it stops while running offline" } else { "Reaches beyond the computer" };
+            ui.label(RichText::new("↗").font(theme::mono(12.0)).color(color)).on_hover_text(format!("{}: {}", what, hosts.join(", ")));
         }
         if let Some(count) = self.files.get(&n.id) {
             let text = format!("{} {}", count, if *count == 1 { "file" } else { "files" });
@@ -1889,6 +1897,7 @@ mod tests {
             running: None,
             flow_phase: 0.0,
             files: &HashMap::new(),
+            reaches: &HashMap::new(),
             expanded: &HashSet::new(),
             groups: &[],
             selected_group: None,
@@ -1957,6 +1966,7 @@ mod tests {
             running: None,
             flow_phase: 0.0,
             files: &files,
+            reaches: &HashMap::new(),
             expanded: &expanded,
             groups: &[],
             selected_group: None,

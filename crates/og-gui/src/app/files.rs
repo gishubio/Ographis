@@ -21,6 +21,31 @@ impl App {
         out
     }
 
+    /// The hosts beyond the computer each node reaches, by node id, for the mark on it.
+    pub(super) fn reaches(&self) -> HashMap<String, Vec<String>> {
+        let settings = og_engine::settings::current().ok();
+        let mut out = HashMap::new();
+        for g in self.snarl.nodes().filter(|n| !n.disabled && !n.is_note()) {
+            let node = og_engine::run::Node {
+                id: g.id.clone(),
+                kind: g.kind.clone(),
+                name: g.name.clone(),
+                x: 0.0,
+                y: 0.0,
+                params: g.params.clone(),
+                comment: String::new(),
+                comment_box: None,
+                disabled: false,
+                collapsed: false,
+            };
+            let hosts = og_engine::outbound::hosts(&og_engine::outbound::of_node(&node, settings.as_ref()));
+            if !hosts.is_empty() {
+                out.insert(g.id.clone(), hosts);
+            }
+        }
+        out
+    }
+
     /// Adds a reader for a file or a folder, placed where there is room.
     pub(super) fn add_reader(&mut self, path: &Path, name: Option<String>, layers: &[String], at: Option<egui::Pos2>) -> NodeId {
         let pos = at.map(|p| self.free_spot_from(p)).unwrap_or_else(|| self.free_spot());

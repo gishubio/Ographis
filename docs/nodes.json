@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.96.9",
+  "version": "0.97.0",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -659,7 +659,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it"
+          "hint": "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read"
         },
         {
           "key": "zip_file",
@@ -667,7 +667,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "Such as roads.gpkg, data/roads.gpkg or *.gpkg. Empty: the Shapefiles in it, or else the first data file"
+          "hint": "Such as roads.gpkg, data/roads.gpkg or *.gpkg, also in the zip files inside it. Rasters that a pattern such as *.xyz matches are read side by side. Empty: the Shapefiles in it, or else the first data file, or all its rasters when it holds nothing else"
         },
         {
           "key": "layer",
@@ -1171,6 +1171,24 @@
           "hint": "Where the list of records is in the file, such as results or data.items, or in XML the elements by their path, such as Fastigheter.Fastighet. Empty finds it: the list itself, or a list such as results"
         },
         {
+          "key": "xml_prefixes",
+          "label": "Prefixes of names (XML)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "drop",
+              "label": "Left off, as Fastighet"
+            },
+            {
+              "value": "keep",
+              "label": "Kept, as reg:Fastighet"
+            }
+          ],
+          "default": "drop",
+          "hint": "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The path to the records then has them too"
+        },
+        {
           "key": "json_nested",
           "label": "Objects in a record (JSON, XML)",
           "kind": "choice",
@@ -1285,6 +1303,52 @@
           "shape": "a string",
           "default": "",
           "hint": "Empty detects ; , tab or |"
+        },
+        {
+          "key": "decimals",
+          "label": "Decimals (CSV)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "As the delimiter suggests"
+            },
+            {
+              "value": "point",
+              "label": "Point, as 1.5"
+            },
+            {
+              "value": "comma",
+              "label": "Comma, as 1,5"
+            }
+          ],
+          "default": "auto",
+          "hint": "How decimal numbers are written. As the delimiter suggests: a comma unless the delimiter is a comma"
+        },
+        {
+          "key": "skip_lines",
+          "label": "Lines before the names (CSV)",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Lines at the top to pass over, such as a title and a blank line before the row of names, as from SCB"
+        },
+        {
+          "key": "quote",
+          "label": "Quote character (CSV)",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The character around a cell that holds the delimiter. Empty: \". none: quotes are read as they are"
+        },
+        {
+          "key": "date_format",
+          "label": "Date format (CSV)",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Columns with dates in this format become YYYY-MM-DD, such as DD/MM/YYYY, D.M.YYYY, MM/DD/YY or DD/MM/YYYY hh:mm"
         },
         {
           "key": "filename_attr",
@@ -1743,10 +1807,18 @@
             {
               "value": "append",
               "label": "Add the features to it"
+            },
+            {
+              "value": "stop",
+              "label": "Stop, and write nothing"
+            },
+            {
+              "value": "keep",
+              "label": "Keep it, and go on"
             }
           ],
           "default": "overwrite",
-          "hint": "The table in a GeoPackage, the sheet in a workbook, or the file. New features are matched to the attributes that are there by name"
+          "hint": "The table in a GeoPackage, the sheet in a workbook, or the file. Added features are matched to the attributes that are there by name; pictures, 3D models and the like are always written anew. Stop: the run stops with an error, so that nothing is lost. Keep: the file stays as it is and the run goes on"
         },
         {
           "key": "key",
@@ -2282,7 +2354,15 @@
           "kind": "text",
           "shape": "a string",
           "default": "feature",
-          "hint": "XML: the element of each feature. Names with a dot become elements within it"
+          "hint": "XML: the element of each feature. Names with a dot become elements within it, a name starting with @ an XML attribute, as @id or adress.@typ, and a list in JSON the element once for each"
+        },
+        {
+          "key": "xml_namespaces",
+          "label": "Namespaces",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "XML: such as gml=http://www.opengis.net/gml/3.2, one by one with ;, and an address alone for names without a prefix. Names of attributes may then have the prefix, as gml:name"
         },
         {
           "key": "xml_geometry",
@@ -5015,6 +5095,41 @@
           "shape": "a string",
           "default": "3",
           "hint": "Geometries are the same when their coordinates are, rounded to this many decimals: 3 is a millimetre in metres"
+        },
+        {
+          "key": "keep",
+          "label": "Keep",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "first",
+              "label": "The first"
+            },
+            {
+              "value": "last",
+              "label": "The last"
+            },
+            {
+              "value": "largest",
+              "label": "The one with the largest value"
+            },
+            {
+              "value": "smallest",
+              "label": "The one with the smallest value"
+            }
+          ],
+          "default": "first",
+          "hint": "Which of the alike goes to Unique, such as the newest by a date or the largest by an area. The others go to Duplicate"
+        },
+        {
+          "key": "keep_by",
+          "label": "Value from",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "For the largest or smallest: numbers by their value, other values such as dates as text. Empty values come last"
         }
       ]
     },
@@ -5845,6 +5960,32 @@
           "default": "first"
         },
         {
+          "key": "key_match",
+          "label": "Keys match",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "exact",
+              "label": "Exactly"
+            },
+            {
+              "value": "case",
+              "label": "Without regard to case"
+            },
+            {
+              "value": "trim",
+              "label": "Without spaces at the ends"
+            },
+            {
+              "value": "both",
+              "label": "Without regard to case or spaces"
+            }
+          ],
+          "default": "exact",
+          "hint": "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so"
+        },
+        {
           "key": "prefix",
           "label": "Prefix for Supplier's attributes",
           "kind": "text",
@@ -5877,6 +6018,24 @@
           "port": "Input",
           "default": "",
           "hint": "The first attribute decides, the next breaks ties, and so on. Each has its own order. Empty values always come last"
+        },
+        {
+          "key": "natural",
+          "label": "Numbers in text by their value",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Väg 2 before Väg 10, and 9B before 10A, as people count. No: letter by letter, so Väg 10 comes before Väg 2"
         }
       ]
     },
@@ -5994,7 +6153,7 @@
       "title": "Find nearest",
       "group": "tool",
       "category": "Geometry",
-      "description": "Finds for each feature in Base the nearest feature in Candidates, and gives it the distance and the attributes of that one. Features with nothing within the largest distance go to Unmatched.",
+      "description": "Finds for each feature in Base the nearest feature in Candidates, or the nearest few, and gives it the distance and the attributes of that one, a feature for each of them. With the same stream on both, each feature is not its own nearest: the nearest other school to each school. Features with nothing within the largest distance go to Unmatched.",
       "inputs": [
         "Base",
         "Candidates"
@@ -6021,6 +6180,32 @@
           "shape": "a string",
           "default": "distance",
           "hint": "The distance to the nearest one"
+        },
+        {
+          "key": "count",
+          "label": "How many nearest",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Such as 3 for the three nearest: a feature for each, nearest first, with its rank in near_rank"
+        },
+        {
+          "key": "itself",
+          "label": "When Base and Candidates are the same stream",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "skip",
+              "label": "Each feature is not its own nearest"
+            },
+            {
+              "value": "keep",
+              "label": "Each feature counts too"
+            }
+          ],
+          "default": "skip",
+          "hint": "Such as the nearest other school to each school"
         },
         {
           "key": "attributes",
@@ -6297,6 +6482,15 @@
           ],
           "default": "apart",
           "hint": "What is left apart after merging, such as buildings that do not touch"
+        },
+        {
+          "key": "figures",
+          "label": "Figures of attributes",
+          "kind": "code",
+          "shape": "text over several lines, such as SQL, with {attribute} put in from the stream on the port",
+          "port": "",
+          "default": "",
+          "hint": "One attribute a line with what to give of the areas merged, such as population: sum or name: list, distinct. sum, min, max, mean, median, a percentile such as p90, distinct, first or list. Each becomes an attribute, as population_sum"
         }
       ]
     },
@@ -6627,10 +6821,44 @@
             {
               "value": "flat",
               "label": "Flat"
+            },
+            {
+              "value": "square",
+              "label": "Square"
             }
           ],
           "default": "round",
-          "hint": "Flat ends stop where the line stops"
+          "hint": "Flat ends stop where the line stops; square ones reach the distance past it. Points become squares with square ends"
+        },
+        {
+          "key": "corners",
+          "label": "Corners",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "round",
+              "label": "Round"
+            },
+            {
+              "value": "mitre",
+              "label": "Sharp"
+            },
+            {
+              "value": "bevel",
+              "label": "Cut off"
+            }
+          ],
+          "default": "round",
+          "hint": "Where the buffer turns round a corner: a curve, a sharp corner as the shape has, cut off where it is sharper than about 23°, or cut off straight"
+        },
+        {
+          "key": "segments",
+          "label": "Segments in a quarter circle",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Of round ends and corners: more is smoother, fewer is lighter. Empty: about 8"
         }
       ]
     },
@@ -6770,7 +6998,29 @@
             }
           ],
           "default": "false",
-          "hint": "A boundary that two areas share is simplified once, so that no gaps or overlaps arise. The areas must share their vertices along it"
+          "hint": "A boundary that two areas share is simplified once, so that no gaps or overlaps arise, and no boundary crosses another"
+        },
+        {
+          "key": "shape",
+          "label": "Corners",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "straight",
+              "label": "Straight"
+            },
+            {
+              "value": "round",
+              "label": "Rounded"
+            },
+            {
+              "value": "rounder",
+              "label": "Very rounded"
+            }
+          ],
+          "default": "straight",
+          "hint": "Rounded cuts each corner of the simplified shape off in small steps, twice or four times, so that it is soft rather than angular, as for a map at a small scale or a diorama. The ends of lines stay where they are"
         }
       ]
     },
@@ -6978,7 +7228,7 @@
       "title": "Aggregate",
       "group": "tool",
       "category": "Geometry",
-      "description": "Joins features into one multi-geometry, all of them or one per group. The geometries are kept as they are; to merge areas into one, use Dissolve.",
+      "description": "Joins features into one multi-geometry, all of them or one per group, with figures of their attributes if asked, such as the sum, median, a percentile or the different values. The geometries are kept as they are; to merge areas into one, use Dissolve.",
       "inputs": [
         "Input"
       ],
@@ -7004,6 +7254,15 @@
           "shape": "a string",
           "default": "",
           "hint": "An attribute with the number of features each one was made of, for example count. Empty adds none"
+        },
+        {
+          "key": "figures",
+          "label": "Figures of attributes",
+          "kind": "code",
+          "shape": "text over several lines, such as SQL, with {attribute} put in from the stream on the port",
+          "port": "",
+          "default": "",
+          "hint": "One attribute a line with what to give of it, such as population: sum, median, p90 or name: list, distinct. sum, min, max, mean, median, a percentile such as p10 or p90, distinct (how many different values), first, or list (the different values, with commas). Each becomes an attribute, as population_sum"
         }
       ]
     },
@@ -7065,6 +7324,15 @@
           "port": "Input",
           "default": "",
           "hint": "North, or latitude"
+        },
+        {
+          "key": "z",
+          "label": "z attribute",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "The height of each point, such as a height above the sea. Empty: flat points"
         },
         {
           "key": "crs",
@@ -8336,6 +8604,56 @@
           "shape": "the name of an API connection in the settings of the user",
           "default": "",
           "hint": "For a catalogue that needs a login, such as Lantmäteriet's"
+        },
+        {
+          "key": "timeout",
+          "label": "Timeout in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "30",
+          "hint": "How long to wait for each answer"
+        },
+        {
+          "key": "retries",
+          "label": "Tries again",
+          "kind": "text",
+          "shape": "a string",
+          "default": "3",
+          "hint": "When the service is busy (429), briefly away (502, 503, 504), fails within itself (500, if chosen below) or cannot be reached. 0 tries once"
+        },
+        {
+          "key": "retry_wait",
+          "label": "First wait in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Before the first try again, doubled for each try after it: 1, 2, 4… A service that says how long to wait (Retry-After) is waited for as it says"
+        },
+        {
+          "key": "retry_500",
+          "label": "Also when the service fails (500)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Tries again also on 500 and the other server errors, which some services give now and then, such as SCB's"
+        },
+        {
+          "key": "give_up",
+          "label": "Give up after seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
         }
       ]
     },
@@ -8434,14 +8752,6 @@
           "shape": "a string",
           "default": "_status",
           "hint": "The status code of the answer, such as 200 or 404"
-        },
-        {
-          "key": "timeout",
-          "label": "Timeout in seconds",
-          "kind": "text",
-          "shape": "a string",
-          "default": "30",
-          "hint": "How long to wait for each answer"
         },
         {
           "key": "connection",
@@ -8632,12 +8942,54 @@
           "hint": "A text file, such as requests.log, with a line for each request: when, the method, the address, the status, the size and time of the answer, and the body sent. Added to in each run. Secrets of the API connection are hidden. Empty: none"
         },
         {
+          "key": "timeout",
+          "label": "Timeout in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "30",
+          "hint": "How long to wait for each answer"
+        },
+        {
           "key": "retries",
           "label": "Tries again",
           "kind": "text",
           "shape": "a string",
           "default": "3",
-          "hint": "When the service is busy (429), briefly away (502, 503, 504) or cannot be reached: waits as the service says, or 1, 2, 4… seconds"
+          "hint": "When the service is busy (429), briefly away (502, 503, 504), fails within itself (500, if chosen below) or cannot be reached. 0 tries once"
+        },
+        {
+          "key": "retry_wait",
+          "label": "First wait in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Before the first try again, doubled for each try after it: 1, 2, 4… A service that says how long to wait (Retry-After) is waited for as it says"
+        },
+        {
+          "key": "retry_500",
+          "label": "Also when the service fails (500)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Tries again also on 500 and the other server errors, which some services give now and then, such as SCB's"
+        },
+        {
+          "key": "give_up",
+          "label": "Give up after seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
         }
       ]
     },
@@ -8815,7 +9167,7 @@
       "type": "XmlExtractor",
       "title": "Extract XML values",
       "group": "tool",
-      "category": "JSON",
+      "category": "XML",
       "description": "Takes chosen values out of the XML in an attribute, such as the answer of a web service, each by its path of element names, such as Fastighet.Adress.Ort or Fastighet.Tel[1], into attributes. An XML attribute is taken by its name. A value that is not there is left empty. Features whose attribute is not XML go to Failed.",
       "inputs": [
         "Input"
@@ -8844,6 +9196,24 @@
           "port": "Input",
           "default": "",
           "hint": "A path of element names and the attribute it goes to, such as Fastighet.Adress.Ort or Fastighet.Tel[1], from the outermost element. An XML attribute is taken by its name, as Fastighet.id. An empty name takes the last part of the path"
+        },
+        {
+          "key": "prefixes",
+          "label": "Prefixes of names",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "drop",
+              "label": "Left off, as Fastighet"
+            },
+            {
+              "value": "keep",
+              "label": "Kept, as reg:Fastighet"
+            }
+          ],
+          "default": "drop",
+          "hint": "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The paths then have them too"
         }
       ]
     },
@@ -8914,6 +9284,234 @@
             }
           ],
           "default": "keep"
+        }
+      ]
+    },
+    {
+      "type": "XmlExploder",
+      "title": "Explode XML list",
+      "group": "tool",
+      "category": "XML",
+      "description": "Makes a feature of each element of the same name at a place in XML in an attribute, such as each mottagning in the answer of a web service, with the elements within it and its XML attributes as attributes. Those without such elements go to Other.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Exploded",
+        "Other"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "attribute",
+          "label": "XML in",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "The attribute with the XML, such as the answer of a web service"
+        },
+        {
+          "key": "path",
+          "label": "Elements at",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The path of element names to the elements to make features of, from the outermost element, such as svar.mottagning: a feature for each mottagning in svar. Empty: the elements within the outermost"
+        },
+        {
+          "key": "prefix",
+          "label": "Prefix",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Put before the names of the values of each element. Empty uses the names in the XML, and a name the stream has already gets the name of the element in front"
+        },
+        {
+          "key": "index_attr",
+          "label": "Number the elements",
+          "kind": "optional_name",
+          "shape": "the name of an attribute to add, or empty for none",
+          "default": "",
+          "hint": "The place of each element among the others, from 0, in an attribute"
+        },
+        {
+          "key": "prefixes",
+          "label": "Prefixes of names",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "drop",
+              "label": "Left off, as Fastighet"
+            },
+            {
+              "value": "keep",
+              "label": "Kept, as reg:Fastighet"
+            }
+          ],
+          "default": "drop",
+          "hint": "Kept, when two elements have the same name in different namespaces, such as gml:name and name. The path then has them too"
+        },
+        {
+          "key": "keep",
+          "label": "Keep the XML attribute",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false"
+        }
+      ]
+    },
+    {
+      "type": "XmlBuilder",
+      "title": "Build XML",
+      "group": "tool",
+      "category": "XML",
+      "description": "Writes attributes as XML in an attribute of its own, as Build JSON writes JSON: names with a dot as elements within elements, names starting with @ as XML attributes, lists in JSON as the element again, and namespaces on the outermost element. For a web service that wants XML, such as the body of a SOAP request to HTTP request, or a document for each value.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Output"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "attributes",
+          "label": "Attributes",
+          "kind": "attributes",
+          "shape": "names of attributes of the stream on the port: a list of strings, or one string separated by commas",
+          "port": "Input",
+          "default": "",
+          "hint": "The attributes to put in. Names with a dot become elements within elements, as adress.ort; a name starting with @ an XML attribute, as @id or adress.@typ; #text the text of an element. Empty puts in all of them"
+        },
+        {
+          "key": "result",
+          "label": "Write to",
+          "kind": "text",
+          "shape": "a string",
+          "default": "xml",
+          "hint": "The attribute that gets the XML text"
+        },
+        {
+          "key": "element",
+          "label": "Element of a feature",
+          "kind": "text",
+          "shape": "a string",
+          "default": "feature",
+          "hint": "Such as Fastighet, or soap:Body with a namespace"
+        },
+        {
+          "key": "gather",
+          "label": "Make",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "each",
+              "label": "An element for each feature"
+            },
+            {
+              "value": "all",
+              "label": "One document of all the features"
+            },
+            {
+              "value": "group",
+              "label": "A document for each value of an attribute"
+            }
+          ],
+          "default": "each"
+        },
+        {
+          "key": "gather_by",
+          "label": "Documents by",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "The attribute whose values each get a document. Its feature keeps the value"
+        },
+        {
+          "key": "outer",
+          "label": "Outer element",
+          "kind": "text",
+          "shape": "a string",
+          "default": "features",
+          "hint": "Around the elements of the features, when they are gathered"
+        },
+        {
+          "key": "namespaces",
+          "label": "Namespaces",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as soap=http://schemas.xmlsoap.org/soap/envelope/, one by one with ;, and an address alone for names without a prefix. On the outermost element"
+        },
+        {
+          "key": "geometry",
+          "label": "Geometry",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Left out"
+            },
+            {
+              "value": "wkt",
+              "label": "As WKT, in geometry"
+            }
+          ],
+          "default": "none",
+          "hint": "In the coordinates of the stream"
+        },
+        {
+          "key": "declaration",
+          "label": "With <?xml ...?> first",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Some services want it, most do without"
+        },
+        {
+          "key": "pretty",
+          "label": "Over several lines",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Easier to read, longer"
         }
       ]
     },
@@ -12260,11 +12858,69 @@
         },
         {
           "key": "water_values",
-          "label": "Water is",
+          "label": "Sea is",
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "The values of that attribute that are water, separated by commas. Empty: values with words such as water, lake, sea, vatten, sjö, hav"
+          "hint": "Values of that attribute that are the sea, separated by commas, as Hav: the water of the board, where the land ends. Such areas that are smaller than half the land lie in it and are cut out as lakes. Empty: by words such as hav, sea, vatten, water"
+        },
+        {
+          "key": "lake_values",
+          "label": "Lakes and rivers are",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values cut out of the land as lakes and rivers, as Sjö, Vattendragsyta, rounded less than the land so that they stay. Empty: by words such as sjö, älv, vattendrag, lake, river"
+        },
+        {
+          "key": "pine_values",
+          "label": "Coniferous forest is",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values with pines, as Barrskog. Empty: by words such as barr, gran, tall, conifer"
+        },
+        {
+          "key": "tree_values",
+          "label": "Other forest is",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values with round trees, as Lövskog, Skog. Empty: by words such as skog, löv, forest, wood, and a few trees in parks"
+        },
+        {
+          "key": "sheep_values",
+          "label": "Open land is",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values where farm animals and the large ones graze, as Åker, Öppen mark. Empty: by words such as åker, äng, öppen, field, meadow"
+        },
+        {
+          "key": "house_values",
+          "label": "Built-up land is",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values with houses, dogs and cats, as Bebyggelse. Empty: by words such as bebyggelse, tätort, urban, town"
+        },
+        {
+          "key": "guess",
+          "label": "Know the others by their names",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Kinds that are not in the lists above are known by the words in their names, in Swedish or English, for their colours, trees, houses and animals. No: they are plain land, and only the lists count"
         },
         {
           "key": "theme",
@@ -12279,9 +12935,85 @@
             {
               "value": "pastel",
               "label": "Pastel: soft and light"
+            },
+            {
+              "value": "own",
+              "label": "Own: a colour for each part, as chosen below"
             }
           ],
           "default": "toy"
+        },
+        {
+          "key": "colour_water",
+          "label": "Water",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The sea and the lakes, such as #4cc3e6. Empty: as Toy"
+        },
+        {
+          "key": "colour_conifer",
+          "label": "Coniferous forest",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as #2f8f4e. Empty: as Toy"
+        },
+        {
+          "key": "colour_forest",
+          "label": "Other forest",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as #4daa4f. Empty: as Toy"
+        },
+        {
+          "key": "colour_open",
+          "label": "Open land",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Fields, meadows and open land, such as #8ed36b. Empty: as Toy"
+        },
+        {
+          "key": "colour_built",
+          "label": "Built-up land",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as #f0c9a0. Empty: as Toy"
+        },
+        {
+          "key": "colour_other",
+          "label": "Other land",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Kinds that are none of the above, such as wetland or rock. Empty: #d6dc6a"
+        },
+        {
+          "key": "colour_beach",
+          "label": "Beach",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The rim of sand along the shore, such as #f3e2b1. Empty: as Toy"
+        },
+        {
+          "key": "colour_earth",
+          "label": "Edge of the land",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The side of the land, as the side of a cake, such as #d08a55. Empty: as Toy"
+        },
+        {
+          "key": "colour_board",
+          "label": "Edge of the board",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as #f0dfb8. Empty: as Toy"
         },
         {
           "key": "colours",
@@ -12348,6 +13080,14 @@
           "shape": "a string",
           "default": "",
           "hint": "The edge of the land, as the side of a cake. Empty: 60% of the thickness of the board"
+        },
+        {
+          "key": "lake_depth",
+          "label": "Lakes below the land in metres",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "How far the water of lakes and rivers lies below the edge of the land, so that it shows also from the side. Empty: a quarter of the land above the water. As much as the land above the water: down at the water of the board"
         },
         {
           "key": "beach",
@@ -12421,38 +13161,6 @@
           "shape": "a string",
           "default": "",
           "hint": "Houses, sheep and boats go with it. Empty: about 2% of the width of the area, large as on a toy"
-        },
-        {
-          "key": "pine_values",
-          "label": "Pines on",
-          "kind": "text",
-          "shape": "a string",
-          "default": "",
-          "hint": "Values of the attribute, separated by commas, that get pines, as Barrskog. Empty: by words such as barr, gran, tall, conifer"
-        },
-        {
-          "key": "tree_values",
-          "label": "Round trees on",
-          "kind": "text",
-          "shape": "a string",
-          "default": "",
-          "hint": "Values that get round trees, as Lövskog. Empty: by words such as skog, löv, forest, wood"
-        },
-        {
-          "key": "house_values",
-          "label": "Houses on",
-          "kind": "text",
-          "shape": "a string",
-          "default": "",
-          "hint": "Values that get houses. Empty: by words such as bebyggelse, tätort, urban, town"
-        },
-        {
-          "key": "sheep_values",
-          "label": "Grazing animals on",
-          "kind": "text",
-          "shape": "a string",
-          "default": "",
-          "hint": "Values where farm animals and the large ones graze. Empty: by words such as åker, äng, öppen, field, meadow"
         },
         {
           "key": "seed",
@@ -15968,6 +16676,298 @@
       ]
     },
     {
+      "type": "LocationFilter",
+      "title": "Filter by location",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Lets through the features that lie in a way to those in Filter, such as the schools within a county, the roads that cross a river, or with Turn around the buildings that touch no protected area. Nothing is added to them: those that stand in the relation go to Passed and the others to Failed, each once. Those in Filter can count one by one, or all together as one shape.",
+      "inputs": [
+        "Features",
+        "Filter"
+      ],
+      "outputs": [
+        "Passed",
+        "Failed"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "relation",
+          "label": "Features that",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "intersects",
+              "label": "Touch or overlap in any way"
+            },
+            {
+              "value": "disjoint",
+              "label": "Do not touch at all"
+            },
+            {
+              "value": "within",
+              "label": "Lie within"
+            },
+            {
+              "value": "contains",
+              "label": "Contain"
+            },
+            {
+              "value": "equals",
+              "label": "Have the same shape"
+            },
+            {
+              "value": "crosses",
+              "label": "Cross"
+            },
+            {
+              "value": "touches",
+              "label": "Only touch at the edge"
+            },
+            {
+              "value": "overlaps",
+              "label": "Overlap, of the same kind"
+            },
+            {
+              "value": "near",
+              "label": "Lie within a distance"
+            }
+          ],
+          "default": "intersects",
+          "hint": "How a feature in Features is to lie to those in Filter to pass. Within: the feature lies within one in Filter"
+        },
+        {
+          "key": "distance",
+          "label": "Distance",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "For Lie within a distance, in the units of the coordinate system"
+        },
+        {
+          "key": "against",
+          "label": "To",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "any",
+              "label": "Any one of them"
+            },
+            {
+              "value": "whole",
+              "label": "All of them as one, such as within the land of all the counties together"
+            }
+          ],
+          "default": "any",
+          "hint": "Whether one feature in Filter is enough, or whether those in Filter count as one shape. A feature that lies across two areas is within them together, but within neither"
+        },
+        {
+          "key": "invert",
+          "label": "Turn around",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Yes: those that do not stand in the relation pass, and those that do fail"
+        }
+      ]
+    },
+    {
+      "type": "AreaSplitter",
+      "title": "Split areas with lines",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Cuts areas where lines run across them, such as properties by a new road or a county by its rivers. Each part keeps the attributes of its area. A line that does not run all the way across leaves the area whole. Outlines of areas on Lines cut too.",
+      "inputs": [
+        "Areas",
+        "Lines"
+      ],
+      "outputs": [
+        "Areas",
+        "Other"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "part",
+          "label": "Part number",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The name of an attribute with the number of each part of an area, 1 and up. Empty: none"
+        }
+      ]
+    },
+    {
+      "type": "LineIntersector",
+      "title": "Line crossings",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Makes a point where lines cross or meet, such as where roads cross rivers, with the attributes of both lines. With nothing on Other, the lines on Lines are crossed with each other, each pair once. Lines that run along each other get a point where the shared part starts and one where it ends.",
+      "inputs": [
+        "Lines",
+        "Other"
+      ],
+      "outputs": [
+        "Points"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "prefix",
+          "label": "Before the attributes of the other",
+          "kind": "text",
+          "shape": "a string",
+          "default": "other_",
+          "hint": "Each point gets the attributes of its line in Lines, and those of the line it crosses with this before their names"
+        }
+      ]
+    },
+    {
+      "type": "Densifier",
+      "title": "Add vertices",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Adds vertices along lines and outlines of areas, so that no segment is longer than a distance, such as before reprojecting a long straight border so that it bends as it should, or before draping a line on a terrain. Points are left as they are.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Output"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "distance",
+          "label": "At most between",
+          "kind": "text",
+          "shape": "a string",
+          "default": "10",
+          "hint": "The longest a segment may be. Longer ones get vertices in between, evenly. In metres for degrees too"
+        }
+      ]
+    },
+    {
+      "type": "RandomSampler",
+      "title": "Random sample",
+      "group": "tool",
+      "category": "Attributes",
+      "description": "Takes features at random, a number of them or a share, or every nth, such as a hundred addresses to check by hand, or a tenth of the points to try a model on first. The order they came in is kept. The rest go to Rest.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Sample",
+        "Rest"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "how",
+          "label": "Take",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "count",
+              "label": "A number of them"
+            },
+            {
+              "value": "percent",
+              "label": "A share, in percent"
+            },
+            {
+              "value": "every",
+              "label": "Every nth, from the first"
+            }
+          ],
+          "default": "count"
+        },
+        {
+          "key": "value",
+          "label": "How many",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "The number, the percent, or n for every nth"
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "The same seed takes the same ones each run. Empty: others each time"
+        }
+      ]
+    },
+    {
+      "type": "RandomPointsInArea",
+      "title": "Random points in areas",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Places points at random within each area, a number in each or as many as an attribute says, such as one dot for each ten people living in each area for a dot map, or places to survey. Each point gets the attributes of its area.",
+      "inputs": [
+        "Areas"
+      ],
+      "outputs": [
+        "Points"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "count",
+          "label": "Points in each",
+          "kind": "text",
+          "shape": "a string",
+          "default": "10",
+          "hint": "How many points in each area"
+        },
+        {
+          "key": "count_from",
+          "label": "Or from",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Areas",
+          "default": "",
+          "hint": "An attribute with how many in each area, such as the people living there, for a dot map. Then the number above is left aside"
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "The same seed places the points the same each run. Empty: elsewhere each time"
+        },
+        {
+          "key": "number",
+          "label": "Point number",
+          "kind": "text",
+          "shape": "a string",
+          "default": "point",
+          "hint": "An attribute with the number of each point in its area, 1 and up. Empty: none"
+        }
+      ]
+    },
+    {
       "type": "OutlineFromAbove",
       "title": "Outline from above",
       "group": "tool",
@@ -16374,6 +17374,111 @@
           "shape": "a string",
           "default": "https://earth-search.aws.element84.com/v1",
           "hint": "A STAC API with sentinel-2-l2a, its bands red, green, blue and scl"
+        },
+        {
+          "key": "timeout",
+          "label": "Timeout in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "30",
+          "hint": "How long to wait for each answer"
+        },
+        {
+          "key": "retries",
+          "label": "Tries again",
+          "kind": "text",
+          "shape": "a string",
+          "default": "3",
+          "hint": "When the service is busy (429), briefly away (502, 503, 504), fails within itself (500, if chosen below) or cannot be reached. 0 tries once"
+        },
+        {
+          "key": "retry_wait",
+          "label": "First wait in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Before the first try again, doubled for each try after it: 1, 2, 4… A service that says how long to wait (Retry-After) is waited for as it says"
+        },
+        {
+          "key": "retry_500",
+          "label": "Also when the service fails (500)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Tries again also on 500 and the other server errors, which some services give now and then, such as SCB's"
+        },
+        {
+          "key": "give_up",
+          "label": "Give up after seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
+        }
+      ]
+    },
+    {
+      "type": "H3Indexer",
+      "title": "H3 cells",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Gives each feature its cell in H3, the grid of hexagons over the whole earth that Uber made, at a resolution from 0 to 15: as an attribute, as the hexagon itself, or each cell once with how many features are in it. Data from different sources counted in the same cells can be compared and shared without the features themselves.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Output"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "resolution",
+          "label": "Resolution",
+          "kind": "text",
+          "shape": "a string",
+          "default": "8",
+          "hint": "From 0 to 15, each about 2.6 times as fine as the one before. The side of a hexagon is about 1 100 km at 0, 8.5 km at 5, 530 m at 8, 66 m at 10, 3.5 m at 13 and 0.5 m at 15"
+        },
+        {
+          "key": "attribute",
+          "label": "Attribute of the cell",
+          "kind": "text",
+          "shape": "a string",
+          "default": "h3",
+          "hint": "The cell, as the text H3 writes it, such as 881f1d4887fffff"
+        },
+        {
+          "key": "as",
+          "label": "Out",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "attribute",
+              "label": "Each feature, with its cell"
+            },
+            {
+              "value": "hexagon",
+              "label": "Each feature as the hexagon of its cell"
+            },
+            {
+              "value": "count",
+              "label": "Each cell once, with how many features are in it"
+            }
+          ],
+          "default": "attribute",
+          "hint": "A line or an area is placed by a point within it. Count by other attributes with Aggregate, grouped by the cell"
         }
       ]
     },
@@ -16613,6 +17718,24 @@
           "hint": "The coordinate system of the rectangle"
         },
         {
+          "key": "list_only",
+          "label": "Only show what is there",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Lists the files or items in the area on Files, with their years and sizes and the sum in the log, and fetches nothing. Turn it off to fetch them"
+        },
+        {
           "key": "areas",
           "label": "Several on Extent",
           "kind": "choice",
@@ -16725,6 +17848,56 @@
           "shape": "a string",
           "default": "",
           "hint": "Another address of the STAC API of the product. Empty: the provider's"
+        },
+        {
+          "key": "timeout",
+          "label": "Timeout in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "30",
+          "hint": "How long to wait for each answer"
+        },
+        {
+          "key": "retries",
+          "label": "Tries again",
+          "kind": "text",
+          "shape": "a string",
+          "default": "3",
+          "hint": "When the service is busy (429), briefly away (502, 503, 504), fails within itself (500, if chosen below) or cannot be reached. 0 tries once"
+        },
+        {
+          "key": "retry_wait",
+          "label": "First wait in seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Before the first try again, doubled for each try after it: 1, 2, 4… A service that says how long to wait (Retry-After) is waited for as it says"
+        },
+        {
+          "key": "retry_500",
+          "label": "Also when the service fails (500)",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Tries again also on 500 and the other server errors, which some services give now and then, such as SCB's"
+        },
+        {
+          "key": "give_up",
+          "label": "Give up after seconds",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
         }
       ]
     },
@@ -19424,6 +20597,32 @@
           "shape": "a string",
           "default": "height",
           "hint": "The height of each line. Areas get it with _min and _max after it"
+        },
+        {
+          "key": "smooth",
+          "label": "Smoothing",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "none",
+              "label": "None, as the cells are"
+            },
+            {
+              "value": "light",
+              "label": "Light"
+            },
+            {
+              "value": "strong",
+              "label": "Strong"
+            },
+            {
+              "value": "stronger",
+              "label": "Stronger"
+            }
+          ],
+          "default": "none",
+          "hint": "The heights are evened out over the neighbouring cells first, once, three or eight times, so that the lines are calm rather than following each cell, as for a map at a smaller scale. The lines never cross"
         }
       ]
     },
@@ -19719,6 +20918,83 @@
           ],
           "default": "stop",
           "hint": "Whether what comes after Run model runs when a node of the other model fails"
+        }
+      ]
+    },
+    {
+      "type": "ModelLooper",
+      "title": "Run for each",
+      "group": "tool",
+      "category": "Workflow",
+      "description": "Runs another model once for each feature, or for each different value, with the values of attributes as variables of that model, such as a map for each county with county as a variable in the map model. The runs come one after the other. Result has a row for each run, with how it went.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Result"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "path",
+          "label": "Model",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "The model to run, an .ographis file. Paths in it start from its own folder"
+        },
+        {
+          "key": "by",
+          "label": "Variables from",
+          "kind": "attributes",
+          "shape": "names of attributes of the stream on the port: a list of strings, or one string separated by commas",
+          "port": "Input",
+          "default": "",
+          "hint": "Each of these attributes becomes a variable of the other model by its own name, with the value of the row: county gives $(county). Empty: every attribute"
+        },
+        {
+          "key": "each",
+          "label": "Run once for",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "row",
+              "label": "Each feature"
+            },
+            {
+              "value": "distinct",
+              "label": "Each different combination of the values, once"
+            }
+          ],
+          "default": "distinct"
+        },
+        {
+          "key": "variables",
+          "label": "Other variables",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Values that are the same for every run: year=2026; folder=out. $(name) gives a variable of this model"
+        },
+        {
+          "key": "on_error",
+          "label": "If a run fails",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "stop",
+              "label": "Stop here"
+            },
+            {
+              "value": "go",
+              "label": "Go on with the next"
+            }
+          ],
+          "default": "stop",
+          "hint": "Gone on, Result tells which runs failed and why"
         }
       ]
     }

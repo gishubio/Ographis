@@ -118,6 +118,25 @@ pub(super) const DUPLICATE_PARAMS: &[ParamSpec] = &[
         default: "3",
         hint: "Geometries are the same when their coordinates are, rounded to this many decimals: 3 is a millimetre in metres",
     },
+    ParamSpec {
+        key: "keep",
+        label: "Keep",
+        kind: ParamKind::Choice(&[
+            ("first", "The first"),
+            ("last", "The last"),
+            ("largest", "The one with the largest value"),
+            ("smallest", "The one with the smallest value"),
+        ]),
+        default: "first",
+        hint: "Which of the alike goes to Unique, such as the newest by a date or the largest by an area. The others go to Duplicate",
+    },
+    ParamSpec {
+        key: "keep_by",
+        label: "Value from",
+        kind: ParamKind::Attribute("Input"),
+        default: "",
+        hint: "For the largest or smallest: numbers by their value, other values such as dates as text. Empty values come last",
+    },
 ];
 
 pub(super) fn run_duplicates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -134,8 +153,17 @@ pub(super) fn run_duplicates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<
     let decimals = number_param(p, "decimals", "The decimals")?.unwrap_or(3.0).clamp(0.0, 12.0) as i32;
     let k = 10f64.powi(decimals);
     let (mut unique, mut duplicate) = (table.like(), table.like());
+    let keep = p.get("keep").unwrap_or_else(|| "first".into());
+    let by = match (keep.as_str(), p.get("keep_by")) {
+        ("largest" | "smallest", Some(a)) => Some(table.need_field(&a)?),
+        ("largest" | "smallest", None) => return err("Choose the attribute whose largest or smallest value is kept."),
+        _ => None,
+    };
+    // The alike in groups, in the order each group first came; the one kept by its place.
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut slot: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
     let mut seen = std::collections::HashSet::new();
-    for f in &table.features {
+    for (n, f) in table.features.iter().enumerate() {
         let attrs = group_key(f, &idx);
         let kk = if by_geom != "no" {
             // The coordinates rounded, in their order, and the heights.
@@ -145,7 +173,51 @@ pub(super) fn run_duplicates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<
         } else {
             format!("{:?}", attrs)
         };
-        (if seen.insert(kk) { &mut unique } else { &mut duplicate }).features.push(f.clone());
+        if keep == "first" {
+            (if seen.insert(kk) { &mut unique } else { &mut duplicate }).features.push(f.clone());
+            continue;
+        }
+        let g = *slot.entry(kk).or_insert_with(|| {
+            groups.push(Vec::new());
+            groups.len() - 1
+        });
+        groups[g].push(n);
+    }
+    if keep != "first" {
+        let mut kept = vec![false; table.len()];
+        for members in &groups {
+            let chosen = match (keep.as_str(), by) {
+                ("last", _) => *members.last().expect("a member"),
+                (how, Some(a)) => {
+                    // Empty values come last whichever way; ties keep the first.
+                    let mut best = members[0];
+                    for &m in &members[1..] {
+                        let (x, y) = (&table.features[m].attrs[a], &table.features[best].attrs[a]);
+                        let better = match (x.is_null(), y.is_null()) {
+                            (true, _) => false,
+                            (false, true) => true,
+                            _ => {
+                                let o = super::attr_table::sort_cmp(x, y);
+                                if how == "largest" {
+                                    o == std::cmp::Ordering::Greater
+                                } else {
+                                    o == std::cmp::Ordering::Less
+                                }
+                            }
+                        };
+                        if better {
+                            best = m;
+                        }
+                    }
+                    best
+                }
+                _ => members[0],
+            };
+            kept[chosen] = true;
+        }
+        for (n, f) in table.features.iter().enumerate() {
+            (if kept[n] { &mut unique } else { &mut duplicate }).features.push(f.clone());
+        }
     }
     Ok(vec![("Unique".into(), unique), ("Duplicate".into(), duplicate)])
 }

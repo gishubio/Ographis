@@ -4,6 +4,7 @@
 pub mod app;
 pub mod dbdialog;
 pub mod graph;
+pub mod help_pictures;
 pub mod icons;
 pub mod links;
 pub mod map;

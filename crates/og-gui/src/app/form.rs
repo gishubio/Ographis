@@ -264,12 +264,43 @@ impl App {
                 ui.add_space(4.0);
             }
             // HTTP request sends its first request alone, to show what the service answers.
+            // Fetch geodata can list what there is in the area before anything is fetched.
+            if kind == "GeodataFetcher" {
+                let listing = self.snarl[node_id].params.get("list_only").and_then(|v| v.as_str()) == Some("true");
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(!self.is_running(), egui::Button::new("Show what is there"))
+                        .on_hover_text("Lists the files or items in the area, with their years and sizes, and fetches nothing. The list is shown from Files")
+                        .clicked()
+                    {
+                        self.snarl[node_id].params.insert("list_only".into(), serde_json::Value::String("true".into()));
+                        self.changed(true);
+                        let id = self.snarl[node_id].id.clone();
+                        self.view.node = Some(id.clone());
+                        self.view.port = Some("Files".into());
+                        self.run_to(ui.ctx(), &id);
+                    }
+                    if listing && ui.button("Fetch them").on_hover_text("Turns off Only show what is there, and runs to here").clicked() {
+                        self.snarl[node_id].params.insert("list_only".into(), serde_json::Value::String("false".into()));
+                        self.changed(true);
+                        let id = self.snarl[node_id].id.clone();
+                        self.view.port = Some("Output".into());
+                        self.run_to(ui.ctx(), &id);
+                    }
+                });
+                ui.add_space(4.0);
+            }
             if kind == "HttpCaller" {
                 let busy = self.try_answer.as_ref().is_some_and(|t| t.waiting());
                 let tip = "Sends only the first request and shows the answer as a tree. Click a value to use its path for the pages, or to take it out with Extract JSON values";
-                if ui.add_enabled(!busy, egui::Button::new("Try one request")).on_hover_text(tip).clicked() {
-                    self.try_request_of(node_id);
-                }
+                ui.horizontal(|ui| {
+                    if ui.add_enabled(!busy, egui::Button::new("Try one request")).on_hover_text(tip).clicked() {
+                        self.try_request_of(node_id);
+                    }
+                    if ui.button("From an API description…").on_hover_text("Reads the description of the API, as OpenAPI writes it, and fills in the address, method and headers of the call you choose").clicked() {
+                        self.pick_api_call(node_id);
+                    }
+                });
                 ui.add_space(4.0);
             }
             if open_db {
@@ -330,16 +361,42 @@ impl App {
                 let text = og_engine::run::expand_variables(src, variables_ref).ok()?;
                 let e = og_engine::expr::compile(&text, &names).ok()?;
                 let geographic = og_engine::nodes::is_geographic(Some(backend_ref), table.crs);
-                let row = og_engine::expr::Row { feature: &table.features[0], index: 0, geographic };
-                Some(match e.eval(&row) {
-                    Ok(v) if v.is_null() => "First feature: null".to_string(),
-                    Ok(v) => {
+                // The first features, each with its result, and for a condition how many of
+                // all the features it holds for.
+                let shown = |v: &og_engine::Value| {
+                    if v.is_null() {
+                        "null".to_string()
+                    } else {
                         let t = v.to_text();
-                        let t = if t.chars().count() > 120 { format!("{}…", t.chars().take(120).collect::<String>()) } else { t };
-                        format!("First feature: {}", t)
+                        if t.chars().count() > 80 {
+                            format!("{}…", t.chars().take(80).collect::<String>())
+                        } else {
+                            t
+                        }
                     }
-                    Err(e) => format!("First feature: {}", e.0),
-                })
+                };
+                let mut lines = Vec::new();
+                for (i, f) in table.features.iter().enumerate().take(5) {
+                    let row = og_engine::expr::Row { feature: f, index: i, geographic };
+                    lines.push(match e.eval(&row) {
+                        Ok(v) => format!("{}: {}", i + 1, shown(&v)),
+                        Err(err) => format!("{}: {}", i + 1, err.0),
+                    });
+                }
+                let first = og_engine::expr::Row { feature: &table.features[0], index: 0, geographic };
+                if matches!(e.eval(&first), Ok(og_engine::Value::Bool(_))) {
+                    let n = table.features.len().min(200_000);
+                    let holds = table
+                        .features
+                        .iter()
+                        .take(n)
+                        .enumerate()
+                        .filter(|(i, f)| matches!(e.eval(&og_engine::expr::Row { feature: f, index: *i, geographic }), Ok(og_engine::Value::Bool(true))))
+                        .count();
+                    let of = if n < table.features.len() { format!("the first {}", og_engine::model::fmt_count(n as u64)) } else { og_engine::model::fmt_count(n as u64) };
+                    lines.push(format!("True for {} of {} features", og_engine::model::fmt_count(holds as u64), of));
+                }
+                Some(lines.join("\n"))
             };
             let cx = ParamCtx {
                 preview: &preview,

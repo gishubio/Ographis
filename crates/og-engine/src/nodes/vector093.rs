@@ -87,36 +87,38 @@ fn run_topology(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ..Default::default()
     };
     let mut count = vec![0i64; t.len()];
-    let gate = ctx.gate;
-    for (i, a) in areas.iter().enumerate() {
-        let Some(a) = a else { continue };
-        if i % 500 == 0 && !gate.going() {
-            return err(crate::model::STOPPED);
-        }
-        let r = rect_of(a, 0.0).expect("an area");
-        let env = r.envelope();
-        for c in tree.locate_in_envelope_intersecting(&env) {
-            let j = c.data;
-            if j <= i {
-                continue;
-            }
+    // Each area on a core of its own, met with those after it: each pair once. The pairs
+    // are put together in the order they had on one core.
+    let met: Vec<Vec<(usize, MultiPolygon<f64>, f64)>> = ctx.gate.each(areas.len(), |i| {
+        let Some(a) = &areas[i] else { return Ok(Vec::new()) };
+        let env = rect_of(a, 0.0).expect("an area").envelope();
+        let mut hits: Vec<usize> = tree.locate_in_envelope_intersecting(&env).map(|c| c.data).filter(|j| *j > i).collect();
+        hits.sort_unstable();
+        let mut found = Vec::new();
+        for j in hits {
             let b = areas[j].as_ref().expect("an area");
             let both = a.intersection(b);
             let size = both.unsigned_area();
             if size > smallest && size > 0.0 {
-                count[i] += 1;
-                count[j] += 1;
-                overlaps.features.push(Feature::new(
-                    vec![name_of(t, id_at, i), name_of(t, id_at, j), Value::Real((size * 100.0).round() / 100.0)],
-                    Some(Geometry::MultiPolygon(both)),
-                ));
+                found.push((j, both, size));
             }
+        }
+        Ok(found)
+    })?;
+    for (i, found) in met.into_iter().enumerate() {
+        for (j, both, size) in found {
+            count[i] += 1;
+            count[j] += 1;
+            overlaps.features.push(Feature::new(
+                vec![name_of(t, id_at, i), name_of(t, id_at, j), Value::Real((size * 100.0).round() / 100.0)],
+                Some(Geometry::MultiPolygon(both)),
+            ));
         }
     }
     // Gaps: the holes in all the areas put together, or with a boundary, all of it that no
     // area covers, also gaps that open to the outside.
     let all: Vec<Polygon<f64>> = areas.iter().flatten().flat_map(|m| m.0.iter().cloned()).collect();
-    let union = geo::unary_union(all.iter());
+    let union = union_on_cores(&all, ctx)?;
     let mut gaps = Table { fields: vec![Field::new("gap", FieldType::Real)], crs: t.crs, ..Default::default() };
     let boundary_in = input(inp, "Boundary");
     let boundary: Option<MultiPolygon<f64>> = if boundary_in.features.iter().any(|f| f.geom.is_some()) {
@@ -152,11 +154,14 @@ fn run_topology(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     // Areas that reach out beyond the boundary.
     let mut beyond = Table { fields: vec![Field::new("area", id_ty), Field::new("beyond", FieldType::Real)], crs: t.crs, ..Default::default() };
     if let Some(b) = &boundary {
-        for (i, a) in areas.iter().enumerate() {
-            let Some(a) = a else { continue };
+        let outside: Vec<Option<(MultiPolygon<f64>, f64)>> = ctx.gate.each(areas.len(), |i| {
+            let Some(a) = &areas[i] else { return Ok(None) };
             let out = a.difference(b);
             let size = out.unsigned_area();
-            if size > smallest && size > 0.0 {
+            Ok((size > smallest && size > 0.0).then_some((out, size)))
+        })?;
+        for (i, o) in outside.into_iter().enumerate() {
+            if let Some((out, size)) = o {
                 beyond.features.push(Feature::new(vec![name_of(t, id_at, i), Value::Real((size * 100.0).round() / 100.0)], Some(Geometry::MultiPolygon(out))));
             }
         }
@@ -181,6 +186,35 @@ fn run_topology(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ctx.notes.info(format!("{} overlaps and {} gaps", fmt_count(overlaps.len() as u64), fmt_count(gaps.len() as u64)));
     }
     Ok(vec![("Areas".into(), out), ("Overlaps".into(), overlaps), ("Gaps".into(), gaps), ("Beyond".into(), beyond)])
+}
+
+/// All the areas put together into one, in parts on every core and then the parts
+/// together. The parts are runs of areas in their order, which are mostly near each other,
+/// so that each part stays small.
+fn union_on_cores(all: &[Polygon<f64>], ctx: &NodeCtx) -> Result<MultiPolygon<f64>> {
+    let parts = (rayon::current_num_threads() * 4).clamp(1, 256);
+    let size = all.len().div_ceil(parts).max(64);
+    let chunks: Vec<&[Polygon<f64>]> = all.chunks(size).collect();
+    let mut pieces: Vec<MultiPolygon<f64>> = ctx.gate.each(chunks.len(), |k| Ok(geo::unary_union(chunks[k].iter())))?;
+    // The pieces together two by two, also on every core, until one is left.
+    while pieces.len() > 1 {
+        let pairs: Vec<(MultiPolygon<f64>, Option<MultiPolygon<f64>>)> = {
+            let mut it = std::mem::take(&mut pieces).into_iter();
+            let mut v = Vec::new();
+            while let Some(a) = it.next() {
+                v.push((a, it.next()));
+            }
+            v
+        };
+        pieces = ctx.gate.each(pairs.len(), |k| {
+            let (a, b) = &pairs[k];
+            Ok(match b {
+                Some(b) => a.union(b),
+                None => a.clone(),
+            })
+        })?;
+    }
+    Ok(pieces.pop().unwrap_or_else(|| MultiPolygon::new(Vec::new())))
 }
 
 // ---------- Eliminate slivers (SliverEliminator) ----------
@@ -234,8 +268,31 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     }
     let mut order: Vec<usize> = (0..areas.len()).filter(|i| sliver[*i]).collect();
     order.sort_by(|a, b| areas[*a].as_ref().map(|m| m.unsigned_area()).unwrap_or(0.0).total_cmp(&areas[*b].as_ref().map(|m| m.unsigned_area()).unwrap_or(0.0)));
+    // The heavy part, each sliver put together with each neighbour as they are at first, is
+    // done on every core beforehand. Below, one by one in order, what was worked out is used
+    // where neither has changed since, so that the result is the same as on one core.
+    type Met = HashMap<usize, (MultiPolygon<f64>, f64)>;
+    let first: Vec<Met> = ctx.gate.each(order.len(), |k| {
+        let i = order[k];
+        let Some(s) = &areas[i] else { return Ok(Met::new()) };
+        let env = rect_of(s, grow).expect("an area").envelope();
+        let mut met = Met::new();
+        for c in tree.locate_in_envelope_intersecting(&env) {
+            let j = c.data;
+            if j == i {
+                continue;
+            }
+            if let Some(n) = &areas[j] {
+                let u = s.union(n);
+                let shared = (perimeter(s) + perimeter(n) - perimeter(&u)) / 2.0;
+                met.insert(j, (u, shared));
+            }
+        }
+        Ok(met)
+    })?;
+    let mut changed = vec![false; areas.len()];
     let (mut merged, mut alone) = (0usize, Vec::new());
-    for i in order {
+    for (k, i) in order.into_iter().enumerate() {
         let Some(s) = areas[i].clone() else { continue };
         let env = rect_of(&s, grow).expect("an area").envelope();
         let mut seen: Vec<usize> = Vec::new();
@@ -247,8 +304,14 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             }
             seen.push(j);
             let Some(n) = &areas[j] else { continue };
-            let u = s.union(n);
-            let shared = (perimeter(&s) + perimeter(n) - perimeter(&u)) / 2.0;
+            let (u, shared) = match first[k].get(&j) {
+                Some((u, shared)) if !changed[i] && !changed[j] => (u.clone(), *shared),
+                _ => {
+                    let u = s.union(n);
+                    let shared = (perimeter(&s) + perimeter(n) - perimeter(&u)) / 2.0;
+                    (u, shared)
+                }
+            };
             if shared <= grow {
                 continue;
             }
@@ -264,6 +327,7 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 areas[j] = Some(u);
                 areas[i] = None;
                 owner[i] = j;
+                changed[j] = true;
                 merged += 1;
             }
             None => alone.push(i),

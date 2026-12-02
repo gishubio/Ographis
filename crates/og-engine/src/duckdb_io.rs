@@ -101,6 +101,29 @@ fn comment_of(conn: &Connection, table: &str, column: &str) -> Option<u32> {
 /// Reads a table of a database, or what a query gives: the first table when none is named.
 pub fn read(path: &Path, table: Option<&str>, sql: Option<&str>, crs_given: Option<u32>, limit: Option<usize>, notes: &mut Notes) -> Result<Table> {
     let conn = open_read(path)?;
+    read_from(&conn, path, table, sql, crs_given, limit, notes)
+}
+
+/// Runs SQL on a Parquet file, which the query reaches as the table `data`, such as
+/// SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, so that a
+/// large file is summed up as it is read and only the answer is kept.
+pub fn query_file(file: &Path, sql: &str, crs_given: Option<u32>, limit: Option<usize>, notes: &mut Notes) -> Result<Table> {
+    let conn = Connection::open_in_memory().map_err(named(file))?;
+    offline(&conn, file)?;
+    let name = file.to_string_lossy().replace('\\', "/").replace('\'', "''");
+    conn.execute_batch(&format!("CREATE VIEW data AS SELECT * FROM read_parquet('{}');", name)).map_err(named(file))?;
+    read_from(&conn, file, None, Some(sql), crs_given, limit, notes)
+}
+
+fn read_from(
+    conn: &Connection,
+    path: &Path,
+    table: Option<&str>,
+    sql: Option<&str>,
+    crs_given: Option<u32>,
+    limit: Option<usize>,
+    notes: &mut Notes,
+) -> Result<Table> {
     let (source, table_name) = match (sql.filter(|s| !s.trim().is_empty()), table) {
         (Some(q), _) => (format!("({})", q.trim().trim_end_matches(';')), None),
         (None, Some(t)) => (quote(t), Some(t.to_string())),
@@ -111,14 +134,14 @@ pub fn read(path: &Path, table: Option<&str>, sql: Option<&str>, crs_given: Opti
             (quote(&first), Some(first))
         }
     };
-    let cols = columns(&conn, &format!("SELECT * FROM {}", source), path)?;
+    let cols = columns(conn, &format!("SELECT * FROM {}", source), path)?;
     let geom = cols.iter().position(|(n, t)| is_geometry(n, t));
     if cols.iter().filter(|(n, t)| is_geometry(n, t)).count() > 1 {
         notes.info(format!("the geometry is taken from {}, the first of its geometry columns", cols[geom.expect("there is one")].0));
     }
     let crs = crs_given.or_else(|| {
         let (n, t) = &cols[geom?];
-        epsg_in(t).or_else(|| table_name.as_deref().and_then(|tn| comment_of(&conn, tn, n)))
+        epsg_in(t).or_else(|| table_name.as_deref().and_then(|tn| comment_of(conn, tn, n)))
     });
     // Each value as one that Ographis keeps: whole numbers, decimals, text and WKB.
     let select: Vec<String> = cols
@@ -243,6 +266,31 @@ pub fn write(t: &Table, path: &Path, name: &str, append: bool) -> Result<u64> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn sql_sums_up_a_parquet_file_as_it_is_read() {
+        let dir = std::env::temp_dir().join(format!("og-duck-pq-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("trips.parquet");
+        let c = Connection::open_in_memory().unwrap();
+        c.execute_batch(&format!(
+            "COPY (SELECT * FROM (VALUES (1, 2), (1, 2), (2, 1), (3, 3)) t(PULocationID, DOLocationID)) TO '{}' (FORMAT parquet);",
+            file.to_string_lossy().replace('\\', "/")
+        ))
+        .unwrap();
+        let t = super::query_file(
+            &file,
+            "SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL ORDER BY trips DESC",
+            None,
+            None,
+            &mut Notes::default(),
+        )
+        .unwrap();
+        assert_eq!(t.field_names(), ["PULocationID", "DOLocationID", "trips"]);
+        assert_eq!(t.features[0].attrs, vec![Value::Int(1), Value::Int(2), Value::Int(2)]);
+        assert_eq!(t.len(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
     use geo::{point, Geometry};
 

@@ -32,7 +32,8 @@ pub(super) fn run_viewer(_p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
 pub(super) const CSV_GEOMETRY: &[(&str, &str)] =
     &[("none", "None"), ("xy", "x and y, for points"), ("wkt", "WKT"), ("auto", "x and y for points, WKT for the rest")];
 /// What an output does when its layer, sheet or file is already there.
-pub(super) const WRITE_MODES: &[(&str, &str)] = &[("overwrite", "Overwrite it"), ("append", "Add the features to it")];
+pub(super) const WRITE_MODES: &[(&str, &str)] =
+    &[("overwrite", "Overwrite it"), ("append", "Add the features to it"), ("stop", "Stop, and write nothing"), ("keep", "Keep it, and go on")];
 /// The fonts a sheet can be written in. Empty leaves the font of the program that opens it.
 pub const SHEET_FONTS: &[(&str, &str)] = &[
     ("", "Standard"),
@@ -301,7 +302,7 @@ pub(super) const WRITER_PARAMS: &[ParamSpec] = &[
         label: "If it is already there",
         kind: ParamKind::Choice(WRITE_MODES),
         default: "overwrite",
-        hint: "The table in a GeoPackage, the sheet in a workbook, or the file. New features are matched to the attributes that are there by name",
+        hint: "The table in a GeoPackage, the sheet in a workbook, or the file. Added features are matched to the attributes that are there by name; pictures, 3D models and the like are always written anew. Stop: the run stops with an error, so that nothing is lost. Keep: the file stays as it is and the run goes on",
     },
     ParamSpec { key: "key", label: "Primary key", kind: ParamKind::Choice(KEYS), default: "new", hint: "The column that tells the rows apart" },
     ParamSpec { key: "key_name", label: "Key column", kind: ParamKind::Text, default: "fid", hint: "The name of the new column of numbers" },
@@ -548,7 +549,14 @@ pub(super) const WRITER_PARAMS: &[ParamSpec] = &[
         hint: "OpenUSD: a variant for each value, such as today and plan, to switch between in the 3D program. Empty: none",
     },
     ParamSpec { key: "xml_root", label: "Outer element", kind: ParamKind::Text, default: "features", hint: "XML: the element around all of it" },
-    ParamSpec { key: "xml_row", label: "Element of a feature", kind: ParamKind::Text, default: "feature", hint: "XML: the element of each feature. Names with a dot become elements within it" },
+    ParamSpec { key: "xml_row", label: "Element of a feature", kind: ParamKind::Text, default: "feature", hint: "XML: the element of each feature. Names with a dot become elements within it, a name starting with @ an XML attribute, as @id or adress.@typ, and a list in JSON the element once for each" },
+    ParamSpec {
+        key: "xml_namespaces",
+        label: "Namespaces",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "XML: such as gml=http://www.opengis.net/gml/3.2, one by one with ;, and an address alone for names without a prefix. Names of attributes may then have the prefix, as gml:name",
+    },
     ParamSpec {
         key: "xml_geometry",
         label: "Geometry in XML",
@@ -982,6 +990,35 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     }
     let path = ctx.resolve(&writer_file(&stored, p.get("format").as_deref()));
     let ext = ext_of(&path);
+    // A file that is already there: kept, or the run stops, as asked. A table or a sheet in
+    // a file that holds others is only there when that table is.
+    let layered = matches!(ext.as_str(), "gpkg" | "xlsx" | "ods" | "sqlite" | "duckdb" | "ddb");
+    if !layered && path.exists() {
+        match p.get("mode").as_deref() {
+            Some("stop") => {
+                return err(format!(
+                    "{} is already there, and the output is set to stop rather than overwrite it. Move it away, or choose Overwrite it under If it is already there.",
+                    path.display()
+                ))
+            }
+            Some("keep") => {
+                ctx.notes.info(format!("{} is already there and was kept as it is: nothing was written", path.display()));
+                return Ok(Vec::new());
+            }
+            _ => {}
+        }
+    }
+    if layered && matches!(p.get("mode").as_deref(), Some("stop" | "keep")) && path.exists() {
+        let name = p.get("layer").unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+        let there = ctx.backend.and_then(|b| b.layers(&path).ok()).is_some_and(|l| l.iter().any(|l| l.name.eq_ignore_ascii_case(&name)));
+        if there && p.get("mode").as_deref() == Some("stop") {
+            return err(format!("{} already holds {}, and the output is set to stop rather than overwrite it.", path.display(), name));
+        }
+        if there {
+            ctx.notes.info(format!("{} in {} is already there and was kept as it is: nothing was written", name, path.display()));
+            return Ok(Vec::new());
+        }
+    }
     if p.get("format").as_deref() == Some("json") {
         return write_json(p, input(inp, "Input"), &path, ctx);
     }
@@ -1001,7 +1038,12 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let table = input(inp, "Input");
         let root = p.get("xml_root").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "features".into());
         let row = p.get("xml_row").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "feature".into());
-        let text = crate::xml::write(table, &root, &row, p.get("xml_geometry").as_deref() == Some("wkt"));
+        let ns = crate::xml::namespaces(&p.get("xml_namespaces").unwrap_or_default())?;
+        let geometry = if p.get("xml_geometry").as_deref() == Some("wkt") { "wkt" } else { "none" };
+        let all: Vec<usize> = (0..table.fields.len()).collect();
+        // Each feature as Build XML makes it: names with a dot within, @ as XML attributes, lists again.
+        let items: Vec<serde_json::Value> = table.features.iter().map(|f| super::json::feature_object(table, f, &all, true, true, geometry)).collect();
+        let text = crate::xml::document(Some(&root), &row, &items, &ns, true, true);
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(|e| GbError(format!("Cannot create the folder {}: {}", dir.display(), e)))?;
         }

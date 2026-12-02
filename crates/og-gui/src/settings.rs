@@ -44,6 +44,17 @@ pub fn trial_features(s: &Settings) -> usize {
     s.other.get("trial_features").and_then(|v| v.as_u64()).filter(|n| *n > 0).map_or(1000, |n| n as usize)
 }
 
+/// Whether runs are offline: no request leaves the computer, and the map in the window
+/// shows only the tiles it has kept.
+pub fn offline(s: &Settings) -> bool {
+    s.other.get("offline").and_then(|v| v.as_bool()).unwrap_or(false)
+}
+
+/// Where the description of an API was read from last, to read it again.
+pub fn last_api_description(s: &Settings) -> String {
+    s.other.get("last_api_description").and_then(|v| v.as_str()).unwrap_or("").to_string()
+}
+
 /// Whether expressions get suggestions while they are written.
 pub fn suggestions(s: &Settings) -> bool {
     s.other.get("suggestions").and_then(|v| v.as_bool()).unwrap_or(true)
@@ -97,6 +108,9 @@ pub fn import_settings(settings: &mut Settings, file: &std::path::Path) -> Resul
     Ok(said)
 }
 
+/// What a login in the browser gave: what to fetch new tokens with, if anything.
+type LoginAnswer = Result<Option<String>, String>;
+
 pub struct SettingsWindow {
     pub tab: Tab,
     /// The connection that is shown, by its place in the list.
@@ -107,6 +121,8 @@ pub struct SettingsWindow {
     /// The answer to Test for an API connection, and the connection it was for.
     pub api_tested: Option<(usize, Result<String, String>)>,
     api_testing: Option<(usize, Receiver<Result<String, String>>)>,
+    /// A login in the browser that is waited for, for the API connection by its place.
+    api_login: Option<(usize, Receiver<LoginAnswer>)>,
     /// What exporting or importing the settings did.
     pub moved: Option<Result<String, String>>,
     /// What went wrong when the settings were written, if anything.
@@ -126,6 +142,7 @@ impl SettingsWindow {
             testing: None,
             api_tested: None,
             api_testing: None,
+            api_login: None,
             moved: None,
             save_error: None,
             api: if settings.apis.is_empty() { None } else { Some(0) },
@@ -134,7 +151,7 @@ impl SettingsWindow {
     }
 
     pub fn busy(&self) -> bool {
-        self.testing.is_some() || self.api_testing.is_some()
+        self.testing.is_some() || self.api_testing.is_some() || self.api_login.is_some()
     }
 
     /// Tries an API connection in a thread: a token, and a request to its test address.
@@ -183,6 +200,28 @@ impl SettingsWindow {
             if let Ok(answer) = rx.try_recv() {
                 self.api_tested = Some((*i, answer));
                 self.api_testing = None;
+            } else {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            }
+        }
+        if let Some((i, rx)) = &self.api_login {
+            if let Ok(answer) = rx.try_recv() {
+                let i = *i;
+                self.api_tested = Some((
+                    i,
+                    match answer {
+                        Ok(Some(refresh)) => {
+                            if let Some(c) = settings.apis.get_mut(i) {
+                                c.refresh = refresh;
+                                changed = true;
+                            }
+                            Ok("Logged in. Runs fetch their tokens with this login until it runs out or is taken back.".to_string())
+                        }
+                        Ok(None) => Ok("Logged in for now, but the service gave nothing to fetch new tokens with, so runs will ask to log in again after Ographis is closed. Ask for the scope offline_access, or what the service calls it.".to_string()),
+                        Err(e) => Err(e),
+                    },
+                ));
+                self.api_login = None;
             } else {
                 ctx.request_repaint_after(std::time::Duration::from_millis(100));
             }
@@ -593,6 +632,8 @@ impl SettingsWindow {
             };
             ui.vertical(|ui| {
                 let c = &mut settings.apis[i];
+                // Changes in the rows of their own, beside those of row().
+                let more = std::cell::Cell::new(false);
                 let kind_changed = egui::Grid::new("api-form").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
                     let mut row = |ui: &mut egui::Ui, label: &str, v: &mut String, secret: bool, hint: &str, id: &str| {
                         ui.label(RichText::new(label).color(pal.muted));
@@ -630,6 +671,31 @@ impl SettingsWindow {
                             row(ui, "Client secret", &mut c.secret, true, "", "api-secret");
                             row(ui, "Scope", &mut c.scope, false, "if the service asks for one", "api-scope");
                         }
+                        "oauth2_browser" => {
+                            ui.label(RichText::new("Service").color(pal.muted));
+                            let known = og_engine::web::LOGIN_SERVICES.iter().find(|s| s.1 == c.authorize_url.trim()).map_or("My own", |s| s.0);
+                            egui::ComboBox::from_id_salt(("api-service", i)).selected_text(known).width(300.0).show_ui(ui, |ui| {
+                                for (name, authorize, token, scope) in og_engine::web::LOGIN_SERVICES {
+                                    if ui.selectable_label(known == *name, *name).clicked() {
+                                        c.authorize_url = authorize.to_string();
+                                        c.token_url = token.to_string();
+                                        if c.scope.trim().is_empty() {
+                                            c.scope = scope.to_string();
+                                        }
+                                        more.set(true);
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                            row(ui, "Login address", &mut c.authorize_url, false, "https://…/authorize", "api-authorize");
+                            row(ui, "Token address", &mut c.token_url, false, "https://…/token", "api-token");
+                            row(ui, "Client id", &mut c.user, false, "from registering Ographis with the service", "api-user");
+                            row(ui, "Client secret", &mut c.secret, true, "only if the service gave one", "api-secret");
+                            row(ui, "Scope", &mut c.scope, false, "if the service asks for one", "api-scope");
+                            ui.label(RichText::new("Logged in").color(pal.muted));
+                            ui.label(if c.refresh.trim().is_empty() { RichText::new("Not yet").color(pal.warn) } else { RichText::new("Yes").color(pal.ok) });
+                            ui.end_row();
+                        }
                         "google" => {
                             // The key file Google gives for a service account, read whole.
                             ui.label(RichText::new("Key").color(pal.muted));
@@ -657,11 +723,40 @@ impl SettingsWindow {
                         }
                         _ => row(ui, "Key", &mut c.secret, true, "", "api-secret"),
                     }
+                    // A client certificate, for services that ask for one, with any kind.
+                    ui.label(RichText::new("Client certificate").color(pal.muted));
+                    ui.horizontal(|ui| {
+                        let typed = ui
+                            .add(
+                                TextEdit::singleline(&mut c.certificate)
+                                    .id_salt(("api-cert", i))
+                                    .desired_width(200.0)
+                                    .hint_text("only if the service asks for one"),
+                            )
+                            .on_hover_text(
+                                "For services that want a certificate of the client (mTLS): a .pem with the certificate and its key, or a .pfx or .p12",
+                            )
+                            .changed();
+                        if typed {
+                            more.set(true);
+                        }
+                        if ui.button("File…").clicked() {
+                            if let Some(f) = rfd::FileDialog::new().add_filter("Certificate", &["pfx", "p12", "pem"]).pick_file() {
+                                c.certificate = f.to_string_lossy().into_owned();
+                                more.set(true);
+                            }
+                        }
+                    });
+                    ui.end_row();
+                    let pfx = c.certificate.trim().to_lowercase();
+                    if pfx.ends_with(".pfx") || pfx.ends_with(".p12") {
+                        row(ui, "Its password", &mut c.certificate_password, true, "", "api-cert-password");
+                    }
                     row(ui, "Only for addresses", &mut c.base_url, false, "such as https://api.trafikinfo.trafikverket.se/", "api-base");
                     row(ui, "Test address", &mut c.test_url, false, "an address that answers when the key is right", "api-test");
                     kind_changed || key_read
                 });
-                changed |= kind_changed.inner;
+                changed |= kind_changed.inner || more.get();
                 ui.label(RichText::new("With an address, the key is only ever sent to addresses that begin with it.").small().color(pal.muted));
                 if c.name.trim().is_empty() {
                     ui.label(RichText::new("Give the connection a name, which models use.").small().color(pal.warn));
@@ -670,14 +765,41 @@ impl SettingsWindow {
                 let c = c.clone();
                 ui.horizontal(|ui| {
                     let tip = match c.auth.as_str() {
-                        "oauth2" | "google" => "Fetches a new token, and asks the test address, or else the address the connection is for",
+                        "oauth2" | "oauth2_browser" | "google" => "Fetches a new token, and asks the test address, or else the address the connection is for",
                         _ => "Asks the test address, or else the address the connection is for, with the key",
                     };
+                    if c.auth == "oauth2_browser"
+                        && ui
+                            .add_enabled(!self.busy(), egui::Button::new("Log in in the browser"))
+                            .on_hover_text(
+                                "Opens the login of the service in the browser; afterwards the browser comes back to Ographis, which keeps the login",
+                            )
+                            .clicked()
+                    {
+                        let (tx, rx) = channel();
+                        let (conn, backend, ctx) = (c.clone(), backend.clone(), ui.ctx().clone());
+                        std::thread::spawn(move || {
+                            let open = |url: &str| -> Result<(), String> {
+                                ctx.open_url(egui::OpenUrl::new_tab(url));
+                                ctx.request_repaint();
+                                Ok(())
+                            };
+                            let got = og_engine::web::login_in_browser(&*backend as &dyn Backend, &conn, &open, std::time::Duration::from_secs(300));
+                            let _ = tx.send(got.map_err(|e| e.0));
+                            ctx.request_repaint();
+                        });
+                        self.api_login = Some((i, rx));
+                        self.api_tested = None;
+                    }
                     if ui.add_enabled(!self.busy(), egui::Button::new("Test the connection")).on_hover_text(tip).clicked() {
                         self.test_api(i, &c, backend.clone());
                     }
                     if self.api_testing.as_ref().is_some_and(|t| t.0 == i) {
                         ui.spinner();
+                    }
+                    if self.api_login.as_ref().is_some_and(|t| t.0 == i) {
+                        ui.spinner();
+                        ui.label(RichText::new("Waiting for the login in the browser…").small().color(pal.muted));
                     }
                 });
                 if let Some((k, answer)) = &self.api_tested {

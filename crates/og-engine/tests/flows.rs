@@ -4554,3 +4554,155 @@ fn a_map_is_drawn_as_a_globe() {
     assert!(r.nodes["scaled"].error.as_ref().unwrap().starts_with("A globe has no one scale"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_query_that_cannot_be_run_is_said() {
+    // Query is for DuckDB databases and Parquet files: on a CSV file it is said, not left out
+    // without a word.
+    let dir = tmp("query_said");
+    std::fs::write(dir.join("towns.csv"), "name\nAle\n").unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [{"id": "t", "type": "Reader", "params": {"path": "towns.csv", "duckdb_sql": "SELECT count(*) FROM data"}}], "edges": []}"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    assert!(r.log.iter().any(|l| l.level == Level::Warn && l.msg.contains("Query is run only on")), "{:?}", r.log.iter().map(|l| &l.msg).collect::<Vec<_>>());
+}
+
+#[test]
+fn each_file_of_a_folder_is_said_as_it_is_read() {
+    let dir = tmp("folder_log");
+    std::fs::create_dir_all(dir.join("in")).unwrap();
+    std::fs::write(dir.join("in/a.csv"), "name\nAle\nBorås\n").unwrap();
+    std::fs::write(dir.join("in/b.csv"), "name\nDals-Ed\n").unwrap();
+    let ws = Workspace::from_json(r#"{"nodes": [{"id": "t", "type": "Reader", "params": {"path": "in", "pattern": "*.csv"}}], "edges": []}"#).unwrap();
+    let r = run(&ws, None, &dir);
+    let msgs: Vec<&String> = r.log.iter().map(|l| &l.msg).collect();
+    assert!(msgs.iter().any(|m| m.contains("1 of 2, a.csv: 2 features")), "{:?}", msgs);
+    assert!(msgs.iter().any(|m| m.contains("2 of 2, b.csv: 1 feature,")), "{:?}", msgs);
+}
+
+#[test]
+fn a_model_runs_once_for_each_value() {
+    let dir = tmp("each097");
+    std::fs::create_dir_all(dir.join("steg")).unwrap();
+    std::fs::write(dir.join("steg/towns.csv"), "name;county\nBorås;O\nSkövde;O\nKarlstad;S\n").unwrap();
+    // The other model writes the towns of one county to a file of its own.
+    std::fs::write(
+        dir.join("steg/county.ographis"),
+        r#"{"format": "ographis/1", "name": "One county", "variables": [{"name": "county", "value": "X"}],
+            "nodes": [{"id": "in", "type": "Reader", "params": {"path": "towns.csv"}},
+                      {"id": "one", "type": "Tester", "params": {"test": "county = '$(county)'"}},
+                      {"id": "out", "type": "Writer", "params": {"path": "towns_$(county).csv"}}],
+            "edges": [{"from": ["in", "Output"], "to": ["one", "Input"]}, {"from": ["one", "Passed"], "to": ["out", "Input"]}]}"#,
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [{"id": "in", "type": "Reader", "params": {"path": "steg/towns.csv"}},
+                      {"id": "each", "type": "ModelLooper", "params": {"path": "steg/county.ographis", "by": "county"}}],
+            "edges": [{"from": ["in", "Output"], "to": ["each", "Input"]}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let result = r.output("each", "Result").unwrap();
+    assert_eq!(col(result, "county"), [text("O"), text("S")], "each county once");
+    assert_eq!(col(result, "status"), [text("ok"), text("ok")]);
+    let o = std::fs::read_to_string(dir.join("steg/towns_O.csv")).unwrap();
+    assert!(o.contains("Skövde") && !o.contains("Karlstad"), "{}", o);
+    assert!(std::fs::read_to_string(dir.join("steg/towns_S.csv")).unwrap().contains("Karlstad"));
+}
+
+#[test]
+fn dissolve_gives_figures_and_nearest_skips_itself() {
+    let dir = tmp("dissolve097");
+    std::fs::write(
+        dir.join("plots.csv"),
+        "county;pop;shape\nA;10;POLYGON ((0 0, 1 0, 1 1, 0 1, 0 0))\nA;20;POLYGON ((1 0, 2 0, 2 1, 1 1, 1 0))\nA;5;POLYGON ((5 0, 6 0, 6 1, 5 1, 5 0))\nB;7;POLYGON ((0 5, 1 5, 1 6, 0 6, 0 5))\n",
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [{"id": "r", "type": "Reader", "params": {"path": "plots.csv"}},
+                      {"id": "g", "type": "GeometryFromText", "params": {"attribute": "shape", "crs": "EPSG:3006"}},
+                      {"id": "d", "type": "Dissolver", "params": {"group_by": "county", "figures": "pop: sum, max"}},
+                      {"id": "n", "type": "NeighborFinder", "params": {}}],
+            "edges": [{"from": ["r", "Output"], "to": ["g", "Input"]}, {"from": ["g", "Output"], "to": ["d", "Input"]},
+                      {"from": ["g", "Output"], "to": ["n", "Base"]}, {"from": ["g", "Output"], "to": ["n", "Candidates"]}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let d = r.output("d", "Dissolved").unwrap();
+    // Apart: the two that touch are one, the one alone keeps its own figures.
+    assert_eq!(col(d, "pop_sum"), [Value::Real(30.0), Value::Real(5.0), Value::Real(7.0)]);
+    let n = r.output("n", "Matched").unwrap();
+    let d0 = col(n, "distance");
+    assert_eq!(n.len(), 4);
+    assert_eq!(d0[0].as_f64(), Some(0.0), "the neighbour that touches");
+    assert_eq!(d0[2].as_f64(), Some(3.0), "not itself");
+}
+
+#[test]
+fn xml_lists_are_exploded_and_xml_is_built_with_attributes_and_namespaces() {
+    let dir = tmp("xml097");
+    std::fs::write(
+        dir.join("answers.csv"),
+        "id;answer\n1;<svar><mottagning><namn>Borås</namn></mottagning><mottagning><namn>Skövde</namn></mottagning></svar>\n2;<svar><mottagning id='7'><namn>Lidköping</namn></mottagning></svar>\n",
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("places.xml"),
+        r#"<r:Register xmlns:r="urn:r" xmlns:g="urn:g"><r:Plats><r:name>Borås</r:name><g:name>P1</g:name></r:Plats><r:Plats><r:name>Skövde</r:name><g:name>P2</g:name></r:Plats></r:Register>"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("towns.csv"),
+        "@id;name;adress.@typ;adress.ort;tel\n5;Borås 1:2;post;Borås;\"[\"\"033-1\"\",\"\"033-2\"\"]\"\n6;Skövde 3:4;post;Skövde;\n",
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r#"{
+      "nodes": [
+        {"id": "answers", "type": "Reader", "params": {"path": "answers.csv"}},
+        {"id": "explode", "type": "XmlExploder", "params": {"attribute": "answer", "path": "svar.mottagning"}},
+        {"id": "places", "type": "Reader", "params": {"path": "places.xml", "xml_prefixes": "keep", "json_records": "r:Register.r:Plats"}},
+        {"id": "towns", "type": "Reader", "params": {"path": "towns.csv"}},
+        {"id": "build", "type": "XmlBuilder", "params": {"attributes": "@id,name,adress.@typ,adress.ort,tel", "element": "f:Fastighet", "namespaces": "f=urn:f"}},
+        {"id": "all", "type": "XmlBuilder", "params": {"attributes": "@id,name", "element": "Fastighet", "gather": "all", "outer": "Fastigheter"}},
+        {"id": "write", "type": "Writer", "params": {"path": "out/towns.xml", "xml_root": "f:Fastigheter", "xml_row": "f:Fastighet", "xml_namespaces": "f=urn:f"}}
+      ],
+      "edges": [
+        {"from": ["answers", "Output"], "to": ["explode", "Input"]},
+        {"from": ["towns", "Output"], "to": ["build", "Input"]},
+        {"from": ["towns", "Output"], "to": ["all", "Input"]},
+        {"from": ["towns", "Output"], "to": ["write", "Input"]}
+      ]
+    }"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    let e = r.output("explode", "Exploded").unwrap();
+    assert_eq!(col(e, "namn"), [text("Borås"), text("Skövde"), text("Lidköping")], "one element alone is a list of one");
+    assert_eq!(col(e, "mottagning.id")[2], Value::Int(7));
+    let p = r.output("places", "Output").unwrap();
+    assert_eq!(col(p, "g:name"), [text("P1"), text("P2")], "the names of two namespaces kept apart");
+    let b = r.output("build", "Output").unwrap();
+    assert_eq!(
+        col(b, "xml")[0],
+        text(
+            r#"<f:Fastighet xmlns:f="urn:f" id="5"><name>Borås 1:2</name><adress typ="post"><ort>Borås</ort></adress><tel>033-1</tel><tel>033-2</tel></f:Fastighet>"#
+        )
+    );
+    let all = r.output("all", "Output").unwrap();
+    assert_eq!(all.len(), 1);
+    assert_eq!(
+        col(all, "xml")[0],
+        text(r#"<Fastigheter><Fastighet id="5"><name>Borås 1:2</name></Fastighet><Fastighet id="6"><name>Skövde 3:4</name></Fastighet></Fastigheter>"#)
+    );
+    let w = std::fs::read_to_string(dir.join("out/towns.xml")).unwrap();
+    assert!(w.contains(r#"<f:Fastigheter xmlns:f="urn:f">"#) && w.contains(r#"<f:Fastighet id="6">"#), "{}", w);
+}

@@ -1023,6 +1023,23 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
         });
         warnings += 1;
     }
+    // Where the run sends requests, or that it sends none.
+    {
+        let settings = crate::settings::current().ok();
+        let reached: Vec<crate::outbound::Destination> =
+            ws.nodes.iter().filter(|n| in_scope(&n.id)).flat_map(|n| crate::outbound::of_node(n, settings.as_ref())).collect();
+        let hosts = crate::outbound::hosts(&reached);
+        if crate::web::offline() {
+            let msg = if hosts.is_empty() {
+                "Running offline: nothing leaves the computer.".to_string()
+            } else {
+                format!("Running offline: nothing is sent, so the nodes that reach {} will stop.", hosts.join(", "))
+            };
+            log.push(LogEntry { level: Level::Info, node: None, msg });
+        } else if !hosts.is_empty() {
+            log.push(LogEntry { level: Level::Info, node: None, msg: format!("This run reaches beyond the computer: {}", hosts.join(", ")) });
+        }
+    }
 
     // Connections that point to nodes or ports that do not exist give an error on the target node.
     let mut bad_edges: HashMap<&str, String> = HashMap::new();

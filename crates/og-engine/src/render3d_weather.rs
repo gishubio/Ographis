@@ -147,7 +147,18 @@ pub(super) fn bolt_places(cam: &Cam, target: V3, ground: f32, count: u32) -> Vec
         .map(|k| {
             let ahead = cam.reach * (0.7 + 0.5 * rng.next() + 0.35 * k as f32);
             let across = cam.reach * (rng.next() - 0.5) * if k == 0 { 0.5 } else { 1.4 };
-            let g = add(add([target[0], target[1], ground], mul(flat, ahead)), mul(side, across));
+            let (sx, sy) = (rng.next(), rng.next());
+            let mut g = add(add([target[0], target[1], ground], mul(flat, ahead)), mul(side, across));
+            // A camera that looks down sees no ground that far beyond: then where the ground is
+            // seen in the upper half of the picture, beyond what it looks at.
+            let seen = cam.project(g).is_some_and(|(x, y, _)| x >= 0.0 && x <= cam.width as f32 && y >= 0.0 && y <= cam.height as f32);
+            if !seen {
+                let x = (sx - 0.5) * if k == 0 { 0.6 } else { 1.5 };
+                let y = 0.2 + 0.45 * sy;
+                if let Some(hit) = ground_seen_at(cam, x, y, ground) {
+                    g = hit;
+                }
+            }
             // The height at which the line straight up from where it strikes leaves the picture.
             let top = if cam.parallel {
                 cam.reach * 1.2
@@ -165,6 +176,21 @@ pub(super) fn bolt_places(cam: &Cam, target: V3, ground: f32, count: u32) -> Vec
             (g, add(g, [0.0, 0.0, top.max(cam.reach * 0.2)]))
         })
         .collect()
+}
+
+/// The ground at height `ground` seen at x and y in the picture (from -1 to 1), if it is
+/// seen there at all.
+fn ground_seen_at(cam: &Cam, x: f32, y: f32, ground: f32) -> Option<V3> {
+    let (o, d) = if cam.parallel {
+        (add(cam.eye, add(mul(cam.right, x * cam.half_w), mul(cam.up, y * cam.half_h))), cam.fwd)
+    } else {
+        (cam.eye, norm(add(cam.fwd, add(mul(cam.right, x * cam.half_w), mul(cam.up, y * cam.half_h)))))
+    };
+    if d[2] >= -1e-4 {
+        return None;
+    }
+    let t = (ground - o[2]) / d[2];
+    (t > 0.0).then(|| add(o, mul(d, t)))
 }
 
 /// A bolt of lightning: a crooked path from the cloud to the ground with a few branches, a

@@ -323,6 +323,13 @@ pub(super) const MERGER_PARAMS: &[ParamSpec] = &[
     },
     ParamSpec { key: "matches", label: "When several match", kind: ParamKind::Choice(JOIN_MATCHES), default: "first", hint: "" },
     ParamSpec {
+        key: "key_match",
+        label: "Keys match",
+        kind: ParamKind::Choice(KEY_MATCHES),
+        default: "exact",
+        hint: "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so",
+    },
+    ParamSpec {
         key: "prefix",
         label: "Prefix for Supplier's attributes",
         kind: ParamKind::Text,
@@ -335,9 +342,27 @@ pub(super) fn key_of(f: &Feature, idx: &[usize]) -> Option<Vec<String>> {
     idx.iter().map(|i| f.attrs[*i].key()).collect()
 }
 
+const KEY_MATCHES: &[(&str, &str)] =
+    &[("exact", "Exactly"), ("case", "Without regard to case"), ("trim", "Without spaces at the ends"), ("both", "Without regard to case or spaces")];
+
+/// A key as Keys match asks: without regard to case, or without spaces at its ends. A key
+/// that is only spaces then counts as empty.
+fn key_matching(f: &Feature, idx: &[usize], how: &str) -> Option<Vec<String>> {
+    let k = key_of(f, idx)?;
+    let (case, trim) = (matches!(how, "case" | "both"), matches!(how, "trim" | "both"));
+    k.into_iter()
+        .map(|v| {
+            let v = if trim { v.trim().to_string() } else { v };
+            let v = if case { v.to_lowercase() } else { v };
+            (!v.is_empty()).then_some(v)
+        })
+        .collect()
+}
+
 pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let (req, sup) = (input(inp, "Requestor"), input(inp, "Supplier"));
     let (rk, sk) = (p.list("requestor_key"), p.list("supplier_key"));
+    let how = p.get("key_match").unwrap_or_else(|| "exact".into());
     if rk.is_empty() || sk.is_empty() {
         return err("Choose key attributes for both Requestor and Supplier.");
     }
@@ -356,7 +381,7 @@ pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
 
     let mut index: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
     for (i, f) in sup.features.iter().enumerate() {
-        if let Some(k) = key_of(f, &si) {
+        if let Some(k) = key_matching(f, &si, &how) {
             index.entry(k).or_default().push(i);
         }
     }
@@ -378,7 +403,7 @@ pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
     let mut matched = vec![false; sup.len()];
     let width = merged.fields.len();
     for f in &req.features {
-        let hits: &[usize] = key_of(f, &ri).and_then(|k| index.get(&k)).map(|v| v.as_slice()).unwrap_or(&[]);
+        let hits: &[usize] = key_matching(f, &ri, &how).and_then(|k| index.get(&k)).map(|v| v.as_slice()).unwrap_or(&[]);
         // A feature of Supplier whose key matches is not left over in a full join, also when
         // only the first is taken; the others still come out on UnusedSupplier.
         for &s in hits {
@@ -608,13 +633,22 @@ pub(super) fn run_stats(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
 // ---------- Sort (Sorter) ----------
 
 pub(super) const SORT_ORDERS: &[(&str, &str)] = &[("ascending", "Ascending"), ("descending", "Descending")];
-pub(super) const SORTER_PARAMS: &[ParamSpec] = &[ParamSpec {
-    key: "sort_keys",
-    label: "Sort by",
-    kind: ParamKind::SortKeys("Input"),
-    default: "",
-    hint: "The first attribute decides, the next breaks ties, and so on. Each has its own order. Empty values always come last",
-}];
+pub(super) const SORTER_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "sort_keys",
+        label: "Sort by",
+        kind: ParamKind::SortKeys("Input"),
+        default: "",
+        hint: "The first attribute decides, the next breaks ties, and so on. Each has its own order. Empty values always come last",
+    },
+    ParamSpec {
+        key: "natural",
+        label: "Numbers in text by their value",
+        kind: ParamKind::Choice(YES_NO),
+        default: "false",
+        hint: "Väg 2 before Väg 10, and 9B before 10A, as people count. No: letter by letter, so Väg 10 comes before Väg 2",
+    },
+];
 /// The orders of a Sort, for the form.
 pub const SORT_DIRECTIONS: &[(&str, &str)] = SORT_ORDERS;
 
@@ -652,7 +686,43 @@ pub fn sort_cmp(a: &Value, b: &Value) -> std::cmp::Ordering {
     }
 }
 
+/// Text with the numbers in it compared by their value: Väg 2 before Väg 10. The rest
+/// without regard to case; ties by case, then as written.
+pub fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    // Runs of digits and of other characters.
+    fn runs(s: &str) -> Vec<(bool, String)> {
+        let mut out: Vec<(bool, String)> = Vec::new();
+        for c in s.chars() {
+            let d = c.is_ascii_digit();
+            match out.last_mut() {
+                Some((was, run)) if *was == d => run.push(c),
+                _ => out.push((d, c.to_string())),
+            }
+        }
+        out
+    }
+    let (x, y) = (runs(a), runs(b));
+    for (p, q) in x.iter().zip(&y) {
+        let o = match (p.0, q.0) {
+            (true, true) => {
+                let (m, n) = (p.1.trim_start_matches('0'), q.1.trim_start_matches('0'));
+                m.len().cmp(&n.len()).then_with(|| m.cmp(n)).then_with(|| p.1.len().cmp(&q.1.len()))
+            }
+            // A number before text, as 2 before B.
+            (true, false) => Ordering::Less,
+            (false, true) => Ordering::Greater,
+            (false, false) => p.1.to_lowercase().cmp(&q.1.to_lowercase()),
+        };
+        if o != Ordering::Equal {
+            return o;
+        }
+    }
+    x.len().cmp(&y.len()).then_with(|| a.cmp(b))
+}
+
 pub(super) fn run_sorter(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<Outputs> {
+    let natural = p.flag("natural");
     let table = input(inp, "Input");
     let by = sort_keys(p.values);
     if by.is_empty() {
@@ -672,7 +742,10 @@ pub(super) fn run_sorter(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<Outp
                 (true, false) => std::cmp::Ordering::Greater,
                 (false, true) => std::cmp::Ordering::Less,
                 (false, false) => {
-                    let o = sort_cmp(x, y);
+                    let o = match (natural, x, y) {
+                        (true, Value::Text(a), Value::Text(b)) => natural_cmp(a, b),
+                        _ => sort_cmp(x, y),
+                    };
                     if descending {
                         o.reverse()
                     } else {
