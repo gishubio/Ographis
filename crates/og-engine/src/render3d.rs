@@ -1285,6 +1285,23 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
     }
     if s.background == Background::Sky && terrain.is_none() && s.look != Look::Sketch {
         if let Some(z) = world.floor {
+            // Gravel goes around the buildings, not around the foot of trees.
+            let of_trees: Vec<bool> = match mesh {
+                Some(m) => world
+                    .bvh
+                    .prims
+                    .iter()
+                    .map(|p| {
+                        !p.terrain
+                            && m.tris.get(p.index as usize).and_then(|t| m.materials.get(t.material as usize)).is_some_and(|x| {
+                                let n = x.name.to_lowercase();
+                                ["leaves", "needles", "trunk", "blossom", "branches"].iter().any(|w| n.contains(w))
+                            })
+                    })
+                    .collect(),
+                None => Vec::new(),
+            };
+            let skip = |k: usize| skip(k) || of_trees.get(k).copied().unwrap_or(false);
             let pl = look::plinth(&world.bvh.tris, z, s.gravel.clamp(0.0, 3.0), &skip);
             world.lawn = true;
             world.plinth = pl;

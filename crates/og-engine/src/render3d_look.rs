@@ -28,7 +28,8 @@ pub(super) fn make_of(name: &str, albedo: V3, n: V3) -> Make {
     let has = |words: &[&str]| words.iter().any(|w| l.contains(w));
     let up = n[2].abs();
     let sloped = up > 0.15 && up < 0.97;
-    if has(&["glass", "glas", "pane"]) {
+    // Trees are not buildings: their crowns would otherwise be roofs of tiles where they slope.
+    if has(&["glass", "glas", "pane", "leaves", "needles", "trunk", "blossom", "branches", "bark", "foliage"]) {
         return Make::None;
     }
     if has(&["brick", "tegel", "masonry", "murverk"]) {
@@ -663,6 +664,8 @@ mod tests {
         assert_eq!(make_of("IfcWallStandardCase", [0.7, 0.7, 0.6], wall), Make::Plaster);
         assert_eq!(make_of("IfcWindow glass", [0.5, 0.6, 0.7], wall), Make::None);
         assert_eq!(make_of("IfcDoor", [0.2, 0.1, 0.05], wall), Make::Boards);
+        // The sloping crown of a red autumn tree is no roof of tiles.
+        assert_eq!(make_of("tree leaves #c0392b", [0.5, 0.1, 0.05], slope), Make::None);
         assert_eq!(make_of("Brick_red", [0.3, 0.1, 0.05], wall), Make::Brick);
         assert_eq!(make_of("IfcSlab", [0.5, 0.5, 0.5], up), Make::Concrete);
         assert_eq!(make_of("something", [0.5, 0.5, 0.5], wall), Make::Plaster);

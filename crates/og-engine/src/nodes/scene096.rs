@@ -161,7 +161,15 @@ pub(super) fn trees(points: &[([f64; 2], f64, bool)], ground: &dyn Fn(f64, f64) 
         let object = k as u32;
         // The trunk, a prism of eight sides.
         let r = (h * 0.035).max(0.08);
-        let top = z0 + h * if *conifer { 0.25 } else { 0.45 };
+        // Up into the crown, so that the clumps of a leafy tree sit on it.
+        let top = z0
+            + h * if *conifer {
+                0.25
+            } else if season == "winter" {
+                0.45
+            } else {
+                0.62
+            };
         let ring = |z: f64, r: f64| -> Vec<[f64; 3]> {
             (0..sides)
                 .map(|s| {
@@ -179,17 +187,23 @@ pub(super) fn trees(points: &[([f64; 2], f64, bool)], ground: &dyn Fn(f64, f64) 
             m.tris.push(Tri { v: [base + s, base + sides as u32 + n, base + sides as u32 + s], n: [NONE; 3], t: [NONE; 3], material: 0, object });
         }
         if *conifer {
-            // A cone from a quarter of the height to the top.
-            let cr = h * 0.22;
-            let b2 = m.positions.len() as u32;
-            m.positions.extend(ring(z0 + h * 0.2, cr));
-            m.positions.push([x, y, z0 + h]);
-            m.positions.push([x, y, z0 + h * 0.2]);
-            let (tip, mid) = (b2 + sides as u32, b2 + sides as u32 + 1);
-            for s in 0..sides as u32 {
-                let n = (s + 1) % sides as u32;
-                m.tris.push(Tri { v: [b2 + s, b2 + n, tip], n: [NONE; 3], t: [NONE; 3], material: 2, object });
-                m.tris.push(Tri { v: [b2 + n, b2 + s, mid], n: [NONE; 3], t: [NONE; 3], material: 2, object });
+            // Three cones, one over the other, each narrower, from a fifth of the height to the
+            // top, as the tiers of branches of a spruce or a pine.
+            let cr = h * 0.24;
+            for tier in 0..3u32 {
+                let t = tier as f64;
+                let (zb, w) = (z0 + h * (0.2 + 0.24 * t), cr * (1.0 - 0.27 * t));
+                let tip_z = if tier == 2 { z0 + h } else { zb + h * 0.42 };
+                let b2 = m.positions.len() as u32;
+                m.positions.extend(ring(zb, w));
+                m.positions.push([x, y, tip_z]);
+                m.positions.push([x, y, zb]);
+                let (tip, mid) = (b2 + sides as u32, b2 + sides as u32 + 1);
+                for s in 0..sides as u32 {
+                    let n = (s + 1) % sides as u32;
+                    m.tris.push(Tri { v: [b2 + s, b2 + n, tip], n: [NONE; 3], t: [NONE; 3], material: 2, object });
+                    m.tris.push(Tri { v: [b2 + n, b2 + s, mid], n: [NONE; 3], t: [NONE; 3], material: 2, object });
+                }
             }
         } else if season == "winter" {
             // Bare branches: from the top of the trunk up and out, each with two twigs.
@@ -223,28 +237,46 @@ pub(super) fn trees(points: &[([f64; 2], f64, bool)], ground: &dyn Fn(f64, f64) 
             // The trunk goes on up among the branches.
             pb([x, y, top], [x, y, z0 + h * 0.95], r * 0.6);
         } else {
-            // A round crown: a sphere of rings, a little flattened.
+            // A crown of five clumps of leaves, one in the middle and four around it a little
+            // lower, each a lumpy ball, so that it is not one round ball on a stick.
             let cr = h * 0.3;
             let cz = z0 + h - cr * 0.95;
-            let (rings, b3) = (6usize, m.positions.len() as u32);
-            m.positions.push([x, y, cz + cr * 0.95]);
-            for i in 1..rings {
-                let phi = i as f64 / rings as f64 * std::f64::consts::PI;
-                for s in 0..sides {
-                    let a = s as f64 / sides as f64 * std::f64::consts::TAU;
-                    m.positions.push([x + cr * phi.sin() * a.cos(), y + cr * phi.sin() * a.sin(), cz + cr * 0.95 * phi.cos()]);
-                }
-            }
-            m.positions.push([x, y, cz - cr * 0.95]);
-            let at = |i: usize, s: usize| b3 + 1 + ((i - 1) * sides + s % sides) as u32;
             let material = leaves_of(k);
-            let bottom = b3 + 1 + ((rings - 1) * sides) as u32;
-            for s in 0..sides {
-                m.tris.push(Tri { v: [b3, at(1, s), at(1, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
-                m.tris.push(Tri { v: [bottom, at(rings - 1, s + 1), at(rings - 1, s)], n: [NONE; 3], t: [NONE; 3], material, object });
-                for i in 1..rings - 1 {
-                    m.tris.push(Tri { v: [at(i, s), at(i + 1, s), at(i + 1, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
-                    m.tris.push(Tri { v: [at(i, s), at(i + 1, s + 1), at(i, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
+            // The same small unevenness for the same tree every time.
+            let jitter = |a: u64, b: u64| -> f64 {
+                let v = (k as u64 + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ a.wrapping_mul(0xBF58_476D_1CE4_E5B9) ^ b.wrapping_mul(0x94D0_49BB_1331_11EB);
+                let v = (v ^ (v >> 31)).wrapping_mul(0xD6E8_FEB8_6659_FD93);
+                ((v >> 40) as f64 / (1u64 << 24) as f64) - 0.5
+            };
+            let turn = jitter(99, 0) * 3.0;
+            let mut clumps = vec![([x, y, cz + cr * 0.12], cr * 0.72)];
+            for c in 0..4u64 {
+                let a = turn + c as f64 / 4.0 * std::f64::consts::TAU;
+                let d = cr * (0.42 + 0.1 * jitter(c, 1));
+                clumps.push(([x + d * a.cos(), y + d * a.sin(), cz - cr * (0.12 + 0.12 * jitter(c, 2))], cr * (0.55 + 0.1 * jitter(c, 3))));
+            }
+            let (rings, around) = (7usize, 12usize);
+            for (c, (o, r)) in clumps.iter().enumerate() {
+                let b3 = m.positions.len() as u32;
+                m.positions.push([o[0], o[1], o[2] + r * 0.9]);
+                for i in 1..rings {
+                    let phi = i as f64 / rings as f64 * std::f64::consts::PI;
+                    for s in 0..around {
+                        let a = s as f64 / around as f64 * std::f64::consts::TAU;
+                        let rr = r * (1.0 + 0.16 * jitter(c as u64 * 1000 + i as u64, s as u64));
+                        m.positions.push([o[0] + rr * phi.sin() * a.cos(), o[1] + rr * phi.sin() * a.sin(), o[2] + rr * 0.9 * phi.cos()]);
+                    }
+                }
+                m.positions.push([o[0], o[1], o[2] - r * 0.9]);
+                let at = |i: usize, s: usize| b3 + 1 + ((i - 1) * around + s % around) as u32;
+                let bottom = b3 + 1 + ((rings - 1) * around) as u32;
+                for s in 0..around {
+                    m.tris.push(Tri { v: [b3, at(1, s), at(1, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
+                    m.tris.push(Tri { v: [bottom, at(rings - 1, s + 1), at(rings - 1, s)], n: [NONE; 3], t: [NONE; 3], material, object });
+                    for i in 1..rings - 1 {
+                        m.tris.push(Tri { v: [at(i, s), at(i + 1, s), at(i + 1, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
+                        m.tris.push(Tri { v: [at(i, s), at(i + 1, s + 1), at(i, s + 1)], n: [NONE; 3], t: [NONE; 3], material, object });
+                    }
                 }
             }
         }

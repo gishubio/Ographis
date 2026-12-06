@@ -27,6 +27,15 @@ for what a tool rejects.
 - **Examples**: `life_expectancy.ographis`, a world map from the World Bank's API;
   `aircraft_now.ographis`, the aircraft over Scandinavia now as arrows; and
   `lynx_sweden.ographis`, observations of lynx from GBIF in hexagons.
+- **Example** `church.ographis`: the church of the made-up village rendered as a photo of
+  an autumn evening.
+- **Make buildings**: a church, chapel, mosque or temple without storeys of its own has
+  windows as tall as its walls, up to some 8 m, rather than a row of them every 3 m as a
+  block of flats.
+- **Render 3D scene**: leafy trees have crowns of five lumpy clumps of leaves on a trunk
+  that reaches into them, and conifers three tiers of branches, rather than a ball and a
+  cone; their leaves are no longer taken for roof tiles where they slope; and the gravel
+  goes around the buildings only, not around the foot of each tree.
 - **CARTO's background maps are no longer built in.** Since August 2026 CARTO asks a key
   of its own for Positron, Voyager and Dark Matter, and draws "API key required" over the
   map without one. Draw map, Web map and QGIS project offer OpenStreetMap, one's own

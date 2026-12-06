@@ -1,0 +1,195 @@
+{
+  "format": "ographis/1",
+  "name": "The church on an autumn evening",
+  "description": "The church of the made-up village rendered as a photo: the nave and the tower raised by Make buildings from the attributes of OpenStreetMap, in a churchyard of oaks, birches and pines, on an autumn evening with a golden sun, upright walls as from an architect's camera, the surfaces showing what they are made of. About ten minutes at quality 64; set 16 for a quick look",
+  "nodes": [
+    {
+      "id": "trees",
+      "type": "Reader",
+      "name": "Input",
+      "x": 2.0,
+      "y": 276.0,
+      "params": {
+        "path": "church_trees.geojson"
+      },
+      "comment": "Made-up trees of the churchyard: oaks along it, birches and pines behind, each with its height",
+      "comment_box": [
+        -10.0,
+        -92.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "town",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
+      "params": {
+        "path": "town.geojson"
+      },
+      "comment": "The made-up village, with the attributes of OpenStreetMap",
+      "comment_box": [
+        -34.0,
+        -56.0,
+        178.0,
+        42.0
+      ]
+    },
+    {
+      "id": "church",
+      "type": "Tester",
+      "name": "Test",
+      "x": 264.0,
+      "y": 70.0,
+      "params": {
+        "test": "building = 'church'"
+      },
+      "comment": "The church: its nave and its tower"
+    },
+    {
+      "id": "make",
+      "type": "BuildingMaker",
+      "name": "Make buildings",
+      "x": 484.0,
+      "y": 70.0,
+      "params": {},
+      "comment": "Raised by their heights and roofs: a gabled nave and a tower with a pyramid roof"
+    },
+    {
+      "id": "render",
+      "type": "SceneRenderer",
+      "name": "Render 3D scene",
+      "x": 724.0,
+      "y": 70.0,
+      "params": {
+        "background": "sky",
+        "bounces": "2",
+        "clock": "swedish",
+        "clouds": "20",
+        "date": "2026-09-20",
+        "denoise": "true",
+        "detail": "true",
+        "elevation": "6",
+        "finish": "photo",
+        "fov": "40",
+        "gravel": "1.5",
+        "haze": "10",
+        "height": "1000",
+        "mood": "golden",
+        "quality": "64",
+        "reflections": "true",
+        "round_edges": "true",
+        "season": "autumn",
+        "sun": "date",
+        "time": "17:45",
+        "tree_height_by": "height",
+        "tree_kind_by": "kind",
+        "verticals": "upright",
+        "view_azimuth": "145",
+        "width": "1600",
+        "woods": "true",
+        "zoom": "230"
+      },
+      "comment": "The church as a photo of an autumn evening: low from the south-east with upright walls, a sky with a few clouds and the sun low in the west, lawn and gravel around it, the trees, glass that mirrors and light that bounces twice. Quality 64 is slow; 16 is a quick look"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 969.0,
+      "y": 228.0,
+      "params": {
+        "path": "out/church.png"
+      },
+      "comment": "Picture as PNG",
+      "comment_box": [
+        0.0,
+        -44.0,
+        96.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "church",
+        "Passed"
+      ],
+      "to": [
+        "make",
+        "Buildings"
+      ]
+    },
+    {
+      "from": [
+        "make",
+        "Buildings"
+      ],
+      "to": [
+        "render",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "render",
+        "Image"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town",
+        "Output"
+      ],
+      "to": [
+        "church",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "trees",
+        "Output"
+      ],
+      "to": [
+        "render",
+        "Trees"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -34.0,
+      "y": -80.0,
+      "w": 214.0,
+      "h": 475.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 949.0,
+      "y": 140.0,
+      "w": 132.0,
+      "h": 182.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Render 3D scene",
+      "x": 244.0,
+      "y": -84.0,
+      "w": 666.0,
+      "h": 375.0,
+      "color": "purple",
+      "locked": true
+    }
+  ]
+}

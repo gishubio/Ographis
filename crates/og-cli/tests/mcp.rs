@@ -116,8 +116,22 @@ fn the_protocol_is_spoken() {
     let again = old.ask("initialize", json!({"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}));
     assert_eq!(again["result"]["protocolVersion"], "2024-11-05");
     // Resources: the guide, the reference, the examples and the models of the folder.
-    let res = s.ask("resources/list", json!({}));
-    let uris: Vec<String> = res["result"]["resources"].as_array().unwrap().iter().filter_map(|r| r["uri"].as_str().map(str::to_string)).collect();
+    // A hundred at a time: the pages are followed by their cursor until there are no more.
+    let (mut uris, mut cursor, mut pages): (Vec<String>, Option<String>, usize) = (Vec::new(), None, 0);
+    loop {
+        let res = s.ask("resources/list", cursor.as_ref().map_or(json!({}), |c| json!({"cursor": c})));
+        let page = res["result"]["resources"].as_array().unwrap();
+        assert!(page.len() <= 100);
+        uris.extend(page.iter().filter_map(|r| r["uri"].as_str().map(str::to_string)));
+        pages += 1;
+        match res["result"]["nextCursor"].as_str() {
+            Some(c) if pages < 20 => cursor = Some(c.to_string()),
+            _ => break,
+        }
+    }
+    assert!(pages > 1, "the examples are more than a page");
+    let unique: std::collections::HashSet<&String> = uris.iter().collect();
+    assert_eq!(unique.len(), uris.len(), "no resource twice");
     assert!(uris.contains(&"ographis://docs/AGENTS.md".to_string()));
     assert!(uris.iter().any(|u| u == "ographis://examples/skaraborg.ographis"), "{:?}", &uris[..uris.len().min(8)]);
     let guide = s.ask("resources/read", json!({"uri": "ographis://docs/AGENTS.md"}));

@@ -603,7 +603,10 @@ fn run_buildings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         if approx {
             approached += 1;
         }
-        let storeys = n_levels.unwrap_or((walls / storey).round()).max(1.0);
+        // A church is a hall: when its storeys are not given, its windows are as tall as
+        // its walls up to some 8 m, rather than a row for every 3 m, as a block of flats.
+        let tall = if matches!(style, Style::Civic) { 8.0_f64.max(storey) } else { storey };
+        let storeys = n_levels.unwrap_or((walls / tall).round()).max(1.0);
         // The colours: as given, else of the material, else of the kind.
         let (wall_c, flat_c, slope_c) = style.colours();
         let glass_wall = wall_material.text(src).is_some_and(|m| m.trim().eq_ignore_ascii_case("glass"));
@@ -699,6 +702,7 @@ mod tests {
                 row(square(30.0, 0.0, 20.0, 30.0), "office", "", "", Some(24.0)),
                 row(square(80.0, 0.0, 40.0, 60.0), "industrial", "", "", None),
                 row(square(0.0, 40.0, 3.0, 6.0), "garage", "1", "", None),
+                row(square(0.0, 80.0, 12.0, 26.0), "church", "", "gabled", Some(16.0)),
             ],
             crs: Some(3006),
             ..Default::default()
@@ -717,12 +721,15 @@ mod tests {
         assert_eq!(at(1, "storeys"), Value::Int(8));
         assert_eq!(at(2, "look"), Value::Text("industry".into()));
         assert_eq!(at(3, "look"), Value::Text("plain".into()));
+        // A church is a hall: its walls of some 8 m are one storey of tall windows.
+        assert_eq!(at(4, "look"), Value::Text("civic".into()));
+        assert_eq!(at(4, "storeys"), Value::Int(1));
         let mesh = t.mesh.as_deref().unwrap();
         // The top of the house is at its ridge, and its facade has its windows.
         let top = mesh.tris.iter().filter(|tr| tr.object == 0).flat_map(|tr| tr.v).map(|v| mesh.positions[v as usize][2]).fold(0.0, f64::max);
         assert!((top - 8.8).abs() < 0.01, "{}", top);
         let facades: Vec<&Material> = mesh.materials.iter().filter(|m| m.texture.is_some()).collect();
-        assert_eq!(facades.len(), 3, "{:?}", mesh.materials.iter().map(|m| &m.name).collect::<Vec<_>>());
+        assert_eq!(facades.len(), 4, "{:?}", mesh.materials.iter().map(|m| &m.name).collect::<Vec<_>>());
         let textured = mesh.tris.iter().filter(|tr| tr.t[0] != NONE).count();
         assert!(textured > 0 && mesh.uvs.iter().all(|uv| uv[0] >= 0.0 && uv[1] >= 0.0));
         // The long wall of the house, 12 m, has four bays, and its two storeys.

@@ -1,0 +1,278 @@
+{
+ "type": "FeatureCollection",
+ "name": "church_trees",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:EPSG::3006"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 12.471498294499487
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472480
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 11.952547521773505
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472488
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 13.452803419119562
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472496
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 11.717308860002628
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472504
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 13.107646012920068
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472512
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 12.597066750737756
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472520
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 11.67399677432412
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418343,
+     6472528
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 11.029742932757681
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418352,
+     6472532
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 9.149982633767939
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418366,
+     6472535
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 10.734582734649543
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418374,
+     6472529
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 9.279421694298476
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418358,
+     6472541
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 9.36285205337546
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418380,
+     6472540
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "pine",
+    "height": 17.12259594571257
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418330,
+     6472550
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "pine",
+    "height": 19.13426062336019
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418345,
+     6472556
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "pine",
+    "height": 15.619009805748227
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418395,
+     6472552
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "pine",
+    "height": 16.116194823035073
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418410,
+     6472545
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "pine",
+    "height": 18.13716611202795
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418318,
+     6472525
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "oak",
+    "height": 14
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418340,
+     6472468
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "kind": "birch",
+    "height": 10
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     418393,
+     6472514
+    ]
+   }
+  }
+ ]
+}
