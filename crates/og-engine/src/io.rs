@@ -587,6 +587,12 @@ pub trait Backend: Sync {
             Err(crate::model::GbError(format!("This build cannot send keys to {}", url)))
         }
     }
+    /// Opens a stream of messages that keeps coming: a websocket (wss:// or ws://), whose
+    /// messages are the messages, or a TCP connection (tcp://host:port), whose lines are.
+    fn open_stream(&self, url: &str, headers: &[(String, String)]) -> Result<Box<dyn MessageStream>> {
+        let _ = headers;
+        Err(crate::model::GbError(format!("This build cannot listen to streams: {}", url)))
+    }
     /// Sends a GET request. An answer with any status code is Ok; an error is when no
     /// answer came, such as when the server cannot be reached or does not answer in time.
     fn http_get(&self, url: &str, headers: &[(String, String)], timeout_s: u64) -> Result<HttpAnswer> {
@@ -630,6 +636,15 @@ pub trait Backend: Sync {
             Err(crate::model::GbError(format!("This build cannot send {} requests: {}", method, url)))
         }
     }
+}
+
+/// Messages as they come, from a websocket or a TCP connection.
+pub trait MessageStream: Send {
+    /// The next message, waiting at most so long: None when none came in that time. An error
+    /// when the stream is closed or broken.
+    fn next(&mut self, wait: std::time::Duration) -> Result<Option<Vec<u8>>>;
+    /// Sends a text, such as the subscription a websocket asks for first.
+    fn send(&mut self, text: &str) -> Result<()>;
 }
 
 /// What a web server answered.

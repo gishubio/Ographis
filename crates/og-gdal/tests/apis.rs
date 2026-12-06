@@ -242,7 +242,11 @@ fn keys_tokens_and_busy_services() {
             *n += 1;
             let ok =
                 r.headers.get("authorization").map(|s| s.as_str()) == Some("Basic Y2xpZW50OnM3Y3JldA==") && r.body.contains("grant_type=client_credentials");
-            if ok {
+            // As Västtrafik: the client id and the secret both in the header and the body
+            // are refused.
+            if r.headers.contains_key("authorization") && r.body.contains("client_secret") {
+                (400, vec![], "{\"error\": \"invalid_request\"}".into())
+            } else if ok {
                 (200, vec![], format!("{{\"access_token\": \"tok{}\", \"expires_in\": 3600, \"token_type\": \"Bearer\"}}", n))
             } else {
                 (401, vec![], "{\"error\": \"invalid_client\"}".into())

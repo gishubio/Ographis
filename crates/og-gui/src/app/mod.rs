@@ -35,6 +35,7 @@ mod manual;
 mod navigator;
 mod openapi;
 mod palette;
+mod player;
 mod run;
 pub mod shared;
 mod tools;
@@ -370,6 +371,8 @@ pub struct App {
     pub view: View,
     pub tab: Tab,
     pub map: MapView,
+    /// Plays the frames of an animation in the map and 3D views.
+    pub player: player::Player,
     backend: Arc<GdalBackend>,
     pub transform: TSTransform,
     fit: Option<TSTransform>,
@@ -585,6 +588,7 @@ impl App {
             view: View::default(),
             tab: Tab::Data,
             map: MapView::default(),
+            player: player::Player::default(),
             backend: Arc::new(GdalBackend::new()),
             transform: TSTransform::IDENTITY,
             fit: None,

@@ -3,6 +3,131 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.1
+
+In short: BIM, with IFC files checked against their specification and against IDS, issues
+as BCF and Revit projects read; animations of vehicles and ships as MP4 and GIF; and a port
+for what a tool rejects.
+
+- **IFC files are checked against their specification**, in Input with *Check the file*:
+  the syntax of STEP (ISO 10303-21), the schema of the version the file names, IFC2X3 TC1,
+  IFC4 ADD2 TC1 or IFC4.3 ADD2 as buildingSMART publishes them (classes, attributes and
+  their types, required values, enumerations, lists, how many records may point back), and
+  with *Also the rules* every rule of the schema, run from its EXPRESS as it is written, with
+  the functions it uses: some 360 rules in IFC2X3, 680 in IFC4 and 780 in IFC4.3. Also
+  GlobalIds that are malformed or not unique, and good practice: units and a place on the
+  map. What a file does not keep comes out on the new port *Remarks*, a row for each with
+  the file, the record, its line, class and GlobalId, the rule, error or warning, and why,
+  to filter, count or write to Excel; the log sums up each file. *When the file has errors*
+  can stop the run. A rule that cannot be worked out is said to be not checked rather than
+  kept.
+- **Examples**: `sea_temperature.ographis`, the sea surface temperature of the latest day in
+  the Mediterranean and the North Atlantic with isotherms, and `fires_now.ographis`, a map
+  of where in the world it burns the most now, from NASA FIRMS.
+- **Examples**: `life_expectancy.ographis`, a world map from the World Bank's API;
+  `aircraft_now.ographis`, the aircraft over Scandinavia now as arrows; and
+  `lynx_sweden.ographis`, observations of lynx from GBIF in hexagons.
+- **CARTO's background maps are no longer built in.** Since August 2026 CARTO asks a key
+  of its own for Positron, Voyager and Dark Matter, and draws "API key required" over the
+  map without one. Draw map, Web map and QGIS project offer OpenStreetMap, one's own
+  background maps and addresses; a model that chose CARTO gets OpenStreetMap. To keep CARTO,
+  add it under Settings → Background maps with the key, such as
+  `https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png`.
+- **Draw map**: an **icon turned by Arrow by**: a layer with both an icon and *Arrow by*
+  turns each icon the way of its point, such as `airport` for aircraft the way they fly,
+  and coloured by a value the legend shows the icon in each colour.
+- **`og check`** no longer takes the order of the ports that the window keeps after they
+  are moved (`_port_order`) for a setting the node does not have.
+- **Draw map**: a title or a subtitle in a light colour gets a dark halo, so that it can be
+  read on a dark map, and `"label_halo": false` in a model leaves the labels without one.
+- **Draw map**: a map of the whole world with *Frame along the degrees* is edged by the
+  meridians of 180°, curved as Equal Earth, Robinson and the like have them, and the grid
+  ends there: the parallels no longer reach past the earth, and no meridian is cut in two
+  at the equator. The equator and the prime meridian are written 0°.
+- **Draw map**: a layer with a name of its own no longer has the attribute it is coloured
+  or sized by after the name in the legend, such as "· value"; classes of whole numbers,
+  such as counts, have whole limits, 1 – 7 rather than 1 – 6,8; and *Classes* by `jenks`,
+  as Classify values names them, are natural breaks, as `natural` is, and not equal ones.
+- **Revit projects** (.rvt) are read by Input without Revit: rvt-rs (Apache-2.0) reads the
+  file and writes its building as IFC4, which is then read as any IFC file, with its storeys,
+  elements, materials and property sets, and can be checked, against an IDS too, and written
+  as BCF; the check of a Revit project is of the IFC that rvt-rs wrote from it, which the log
+  and the error say, as what is wrong there is rather rvt-rs's than the project's. The log
+  says the release of Revit and how well it is read (best Revit 2024 and
+  2025; 2023 partly, with elements as their bounding boxes; 2026 and 2027 experimentally),
+  how many elements came out and which only as boxes, and what was left out. Revit keeps
+  no place on the map that rvt-rs reads, so the origin is given in Input as for an IFC file
+  without one. Families (.rfa) are not read.
+- **`og check-ifc`** checks IFC files and folders of them the same way from the command
+  line, also as JSON, with exit code 1 when a file has an error.
+- **The same as ifcopenshell**: `tools/compare_ifc_checks.py` breaks the example files on
+  purpose and checks that Ographis and ifcopenshell find the same rules broken, at every
+  push. On buildingSMART's 35 sample files and 140 broken copies of them, the two find
+  the same rules broken in every file that ifcopenshell could check.
+- **Render 3D scene looks more like a photo**:
+  - Surfaces show what they are made of, by the names of their materials (for IFC the
+    class, so that a sloping IfcSlab is a roof) and how they lie: roof tiles in rows that
+    stand out over each other, sheet metal with its seams, brick in courses, wooden boards
+    with their gaps and grain, plaster with its splashes at the foot of the wall, concrete;
+    each with its relief and play of tone. Surfaces with a texture of their own keep it.
+  - Glass shows a dim room behind it and what it mirrors, as windows by day, rather than
+    the far side of a model without rooms.
+  - Sharp outer edges are rounded a little, so that they catch the light.
+  - Upright lines stay upright when the camera is lower than 20°, as with the shifted lens
+    of an architect's camera (*Upright lines*).
+  - Under a sky, without a terrain: a lawn of mown grass in patches, a strip of gravel with
+    a stone edge around the buildings (*Gravel around the buildings*), and woods on the
+    horizon.
+  - The grain that few rays leave is smoothed, keeping edges, textures and shadows
+    (*Smooth the grain*), so that Good gives a smooth picture.
+  - *Finish* as a photo: a glow around the brightest, a little more depth and darker
+    corners.
+  - Each can be turned off, for the look of earlier versions.
+- **Make diorama**: the own colours have a colour picker beside them, which starts from the
+  colour the diorama would otherwise have.
+- **Check against IDS checks the whole of IDS 1.0** on the IFC model itself, with *IFC model*
+  chosen: classifications, with the values of their parents, what objects are part of
+  (aggregates, groups and systems, spatial structure, nesting, openings), data types,
+  values in the units of the project, what occurrences have from their types, predefined
+  types as the user defines them, and the least and most objects a specification asks for.
+  All 334 of buildingSMART's test cases for IDS 1.0 pass, and are checked at every push.
+  The new port *Specifications* tells for each how many objects it applies to, how many
+  fail and whether the model meets it. **`og check-ids`** does the same from the command line.
+- **BCF**: Output writes issues as BCF 2.1 (.bcf), a topic for each feature with the object
+  selected by its GlobalId and a viewpoint on it, for Solibri, BIMcollab, Revit and other
+  BIM viewers: what fails Check against IDS, or the remarks of the IFC check.
+  `og check-ids --bcf` writes them too.
+- **Rejected**: any tool can be set to *Send what it fails on to Rejected*. The
+  features it stops on, such as a text in a calculation, go to the port Rejected with why
+  in rejected_why, and the tool works on the rest, rather than the run stopping.
+- **Animations**: where vehicles and ships are, collected and played as a moving picture.
+  - **Collect positions** reads them for a while: a web API in JSON again and again, such as
+    the vehicle positions of Västtrafik; GTFS Realtime vehicle positions; AIS of ships from
+    aisstream.io over a websocket; or AIS as NMEA from a receiver over TCP or a file, with
+    the name, kind, length and width each ship tells of itself. Each position is a point with
+    who, when, speed and heading, kept once, to save with Output and add to with each run. The log
+    tells of each reading as it comes, and of a stream every 15 seconds.
+  - **Animate positions** makes frames of them: each one moved smoothly between its
+    positions, turning the way it goes, with a trail behind; as points for Draw map to draw
+    as arrows coloured by kind, or as simple 3D shapes of buses, trams, trains, cars and
+    ships as long and wide as AIS says.
+  - **Frames by** in Draw map and Render 3D scene draws a picture a frame, with the map or
+    the camera still, and Output writes them as **MP4** (AV1, free of royalties) or
+    GIF at so many frames a second.
+  - The map and 3D views **play the frames**, with a bar to play, pause, step and drag.
+  - A stream takes messages of at most 16 MB: a websocket frame or a TCP line said or found
+    to be larger, or a websocket message whose pieces come out of order, is refused before
+    it fills the memory, and the stream is opened again with a warning in the log.
+  - Examples: made-up ships in the made-up archipelago (`ships.ographis`), and the vehicles of
+    Västtrafik and the ships off Göteborg live (`apis/`).
+- **API connections with OAuth2** send the client id and the secret as Basic first, and in
+  the form only when the service will not take them so: some services, as Västtrafik,
+  refuse a token when they come both ways.
+- **Large files take less memory**: XML from 32 MB on is read record by record as it
+  streams by, a quarter of the memory it took; JSON and XML keep the names of their
+  attributes once rather than with each value; and the IFC check holds its records in a
+  third less.
+
 ## 0.97.0
 
 In short: what leaves the computer, logging in and patience with web services; new tools

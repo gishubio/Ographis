@@ -434,6 +434,21 @@ impl App {
             let format_before = node.params.get("format").and_then(|v| v.as_str()).unwrap_or("").to_string();
             let edited = params::node_form(ui, node, &cx);
             self.class_counts = class_counts;
+            // Any tool can send the features it cannot handle to Rejected, rather than stop.
+            if let Some(ty) = self.snarl[node_id].ty().filter(|t| t.can_reject()) {
+                let node = &mut self.snarl[node_id];
+                let mut on = ty.rejects(&node.params);
+                ui.add_space(6.0);
+                let tip = "When the tool stops on some features, such as a broken geometry or a value it cannot work out, they go to the port Rejected with why in rejected_why, and the tool runs on the rest. Off: the tool stops, and the run tells why";
+                if ui.checkbox(&mut on, "Send what it fails on to Rejected").on_hover_text(tip).changed() {
+                    if on {
+                        node.params.insert(og_engine::nodes::REJECTED_KEY.into(), serde_json::Value::Bool(true));
+                    } else {
+                        node.params.remove(og_engine::nodes::REJECTED_KEY);
+                    }
+                    self.changed(true);
+                }
+            }
             // What an output wrote in the latest run can be opened from its form.
             if group == Some(Group::Writer) {
                 let id = self.snarl[node_id].id.clone();

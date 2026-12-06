@@ -288,14 +288,7 @@ pub(in crate::nodes) fn run_layered_pdf(p: &P, _inp: &Inputs, ctx: &mut NodeCtx)
     Ok(Vec::new())
 }
 
-pub(in crate::nodes) const QGIS_BASEMAPS: &[(&str, &str)] = &[
-    ("none", "None"),
-    ("osm", "OpenStreetMap"),
-    ("carto_light", "Light grey (CARTO Positron)"),
-    ("carto_voyager", "Soft colours (CARTO Voyager)"),
-    ("carto_dark", "Dark (CARTO Dark Matter)"),
-    ("own", "One of my own, or an address"),
-];
+pub(in crate::nodes) const QGIS_BASEMAPS: &[(&str, &str)] = &[("none", "None"), ("osm", "OpenStreetMap"), ("own", "One of my own, or an address")];
 
 pub(in crate::nodes) const QGIS_PARAMS: &[ParamSpec] = &[
     ParamSpec {

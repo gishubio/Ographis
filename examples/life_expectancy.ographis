@@ -1,0 +1,162 @@
+{
+  "format": "ographis/1",
+  "name": "Life expectancy in the world",
+  "description": "Life expectancy at birth in each country of the world, the latest year from the World Bank, on Natural Earth's countries in Equal Earth. Another indicator: change SP.DYN.LE00.IN in the address, such as NY.GDP.PCAP.CD for GDP a person. Needs the internet",
+  "nodes": [
+    {
+      "id": "world_bank",
+      "type": "HttpCaller",
+      "x": 20,
+      "y": 20,
+      "comment": "Life expectancy at birth from the World Bank's API, the latest year each country has (mrnev=1), all in one page",
+      "params": {
+        "url": "'https://api.worldbank.org/v2/country/all/indicator/SP.DYN.LE00.IN?format=json&per_page=400&mrnev=1'"
+      }
+    },
+    {
+      "id": "rows",
+      "type": "JsonExploder",
+      "x": 240,
+      "y": 20,
+      "comment": "The answer is a list of two: what it is, and the values. Each value a feature",
+      "params": {
+        "attribute": "_response",
+        "path": "1"
+      }
+    },
+    {
+      "id": "countries",
+      "type": "Reader",
+      "x": 20,
+      "y": 220,
+      "comment": "Countries of the world, Natural Earth 1:50 million, public domain",
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
+        "keep_download": "true"
+      }
+    },
+    {
+      "id": "join",
+      "type": "FeatureMerger",
+      "x": 460,
+      "y": 120,
+      "comment": "The value of each country on its area, by its ISO code. Regions of the World Bank, such as Euro area, find no area and are left out",
+      "params": {
+        "requestor_key": "ADM0_A3",
+        "supplier_key": "countryiso3code",
+        "join": "inner"
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 700,
+      "y": 120,
+      "comment": "World map in Equal Earth: the countries in seven classes of natural breaks, those without a value in grey beneath",
+      "params": {
+        "width": "2400",
+        "margin": "2",
+        "crs": "EPSG:8857",
+        "background": "#ffffff",
+        "grid": "degrees",
+        "grid_every": "30",
+        "grid_frame": "true",
+        "layers": [
+          {
+            "from": "join:Merged",
+            "name": "Life expectancy at birth, years",
+            "fill": "#cccccc",
+            "stroke": "#ffffff",
+            "width": 0.4,
+            "color_by": "value",
+            "ramp": "viridis",
+            "classes": 7,
+            "method": "natural"
+          },
+          {
+            "from": "countries:Output",
+            "name": "No value",
+            "fill": "#e3e1dc",
+            "stroke": "#ffffff",
+            "width": 0.4
+          }
+        ],
+        "legend": "bottom-left",
+        "title": "Life expectancy at birth",
+        "subtitle": "The latest year of each country, World Bank (SP.DYN.LE00.IN)"
+      }
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 920,
+      "y": 120,
+      "comment": "Map as PNG",
+      "params": {
+        "path": "out/life_expectancy.png"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "world_bank",
+        "Output"
+      ],
+      "to": [
+        "rows",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "join",
+        "Requestor"
+      ]
+    },
+    {
+      "from": [
+        "rows",
+        "Exploded"
+      ],
+      "to": [
+        "join",
+        "Supplier"
+      ]
+    },
+    {
+      "from": [
+        "join",
+        "Merged"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    }
+  ]
+}

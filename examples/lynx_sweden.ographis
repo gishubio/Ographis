@@ -1,0 +1,401 @@
+{
+  "format": "ographis/1",
+  "name": "Lynx in Sweden",
+  "description": "Where lynx have been seen in Sweden, from the observations in GBIF, counted in hexagons of 30 km. Another species: change taxonKey in the address to its key in GBIF, such as 5219243 for the wolf. Needs the internet",
+  "nodes": [
+    {
+      "id": "gbif",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": 20.0,
+      "y": 20.0,
+      "params": {
+        "items_path": "results",
+        "max_pages": "40",
+        "page_param": "offset",
+        "page_size": "300",
+        "paging": "offset",
+        "size_param": "limit",
+        "start": "0",
+        "url": "'https://api.gbif.org/v1/occurrence/search?taxonKey=2435240&country=SE&hasCoordinate=true&hasGeospatialIssue=false'"
+      },
+      "comment": "Observations of lynx (Lynx lynx, taxon 2435240) in Sweden with a place, from GBIF, 300 at a time until all have come"
+    },
+    {
+      "id": "countries",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 299.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
+      },
+      "comment": "Countries, Natural Earth 1:50 million"
+    },
+    {
+      "id": "observations",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 305.0,
+      "y": 22.0,
+      "params": {
+        "attribute": "_response",
+        "path": "results"
+      },
+      "comment": "Each observation a feature",
+      "comment_box": [
+        14.0,
+        -53.0,
+        116.0,
+        41.0
+      ]
+    },
+    {
+      "id": "sweden",
+      "type": "Tester",
+      "name": "Test",
+      "x": 305.0,
+      "y": 301.0,
+      "params": {
+        "test": "ADM0_A3 = 'SWE'"
+      },
+      "comment": "Find Sweden",
+      "comment_box": [
+        12.0,
+        -42.0,
+        84.0,
+        26.0
+      ]
+    },
+    {
+      "id": "points",
+      "type": "PointCreator",
+      "name": "Create points from x and y",
+      "x": 505.0,
+      "y": 23.0,
+      "params": {
+        "crs": "EPSG:4326",
+        "x": "decimalLongitude",
+        "y": "decimalLatitude"
+      },
+      "comment": "Create points from x and y",
+      "comment_box": [
+        23.0,
+        -43.0,
+        160.0,
+        26.0
+      ]
+    },
+    {
+      "id": "sweden_sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 525.0,
+      "y": 301.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "EPSG 4326 -> 3006",
+      "comment_box": [
+        26.0,
+        -44.0,
+        119.0,
+        26.0
+      ]
+    },
+    {
+      "id": "sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 758.0,
+      "y": 22.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "EPSG 4326 -> 3006",
+      "comment_box": [
+        29.0,
+        -43.0,
+        119.0,
+        26.0
+      ]
+    },
+    {
+      "id": "hexagons",
+      "type": "GridCreator",
+      "name": "Create grid",
+      "x": 782.0,
+      "y": 263.0,
+      "params": {
+        "keep": "touching",
+        "shape": "hexagon",
+        "size": "30000"
+      },
+      "comment": "Hexagons 30 km across over Sweden",
+      "comment_box": [
+        0.0,
+        -60.0,
+        125.0,
+        42.0
+      ]
+    },
+    {
+      "id": "counted",
+      "type": "SpatialJoiner",
+      "name": "Join by location",
+      "x": 1025.0,
+      "y": 162.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Join",
+            "Features"
+          ]
+        },
+        "count": "observations",
+        "mode": "count",
+        "relation": "intersects"
+      },
+      "comment": "How many observations in each hexagon"
+    },
+    {
+      "id": "some",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1245.0,
+      "y": 162.0,
+      "params": {
+        "test": "observations > 0"
+      },
+      "comment": "The hexagons with at least one",
+      "comment_box": [
+        0.0,
+        -60.0,
+        120.0,
+        42.0
+      ]
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1469.0,
+      "y": 373.0,
+      "params": {
+        "background": "#ffffff",
+        "crs": "EPSG:3006",
+        "layers": [
+          {
+            "from": "some:Passed",
+            "name": "Observations in 30 km",
+            "fill": "#cccccc",
+            "stroke": "#ffffff",
+            "width": 0.3,
+            "color_by": "observations",
+            "ramp": "oranges",
+            "classes": 5,
+            "method": "natural"
+          },
+          {
+            "from": "sweden_sweref:Reprojected",
+            "name": "Sweden",
+            "fill": "#efede8",
+            "stroke": "#9b978c",
+            "width": 0.8,
+            "legend": false
+          }
+        ],
+        "legend": "bottom-right",
+        "margin": "4",
+        "scale_bar": "bottom-left",
+        "subtitle": "Observations with a place in GBIF",
+        "title": "Lynx in Sweden",
+        "width": "1200"
+      },
+      "comment": "Map of Sweden with the hexagons in five classes",
+      "comment_box": [
+        -18.0,
+        -60.0,
+        149.0,
+        42.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1668.0,
+      "y": 371.0,
+      "params": {
+        "path": "out/lynx_sweden.png"
+      },
+      "comment": "Map as PNG",
+      "comment_box": [
+        12.0,
+        -43.0,
+        83.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "counted",
+        "Joined"
+      ],
+      "to": [
+        "some",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "sweden",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "gbif",
+        "Output"
+      ],
+      "to": [
+        "observations",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "hexagons",
+        "Grid"
+      ],
+      "to": [
+        "counted",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "observations",
+        "Exploded"
+      ],
+      "to": [
+        "points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "points",
+        "Points"
+      ],
+      "to": [
+        "sweref",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "some",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sweden",
+        "Passed"
+      ],
+      "to": [
+        "sweden_sweref",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sweden_sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "hexagons",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "sweden_sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "counted",
+        "Join"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -116.0,
+      "w": 219.0,
+      "h": 561.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1648.0,
+      "y": 284.0,
+      "w": 147.0,
+      "h": 181.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Prepare data for map",
+      "x": 272.0,
+      "y": -66.0,
+      "w": 1109.0,
+      "h": 500.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Create map",
+      "x": 1426.0,
+      "y": 268.0,
+      "w": 185.0,
+      "h": 230.0,
+      "color": "orange",
+      "locked": true
+    }
+  ]
+}

@@ -172,7 +172,21 @@ pub const FORMATS: &[Format] = &[
         files: ".xml",
         read: OWN,
         write: OWN,
-        note: "Read as records found in it, as JSON is; values picked by path with Extract XML values; written with an element for each feature and for each attribute",
+        note: "Read as records found in it, as JSON is, and a large file record by record as it streams by; values picked by path with Extract XML values; written with an element for each feature and for each attribute",
+    },
+    Format {
+        name: "MP4 video",
+        files: ".mp4",
+        read: "",
+        write: OWN,
+        note: "The frames of an animation as AV1 video, free of royalties, from Draw map or Render 3D scene with Frames by, at so many frames a second: plays in browsers, VLC and on newer computers and phones",
+    },
+    Format {
+        name: "BCF",
+        files: ".bcf, .bcfzip",
+        read: "",
+        write: OWN,
+        note: "BCF 2.1 issues about a BIM model, for Solibri, BIMcollab, Revit and other viewers: a topic for each feature, with the objects selected by GlobalId and a viewpoint on them, such as what fails Check against IDS",
     },
     Format {
         name: "LandXML",
@@ -251,6 +265,13 @@ pub const FORMATS: &[Format] = &[
         read: OWN,
         write: "",
         note: "IFC2x3 and IFC4: extrusions, breps, advanced breps with curved surfaces, openings and property sets",
+    },
+    Format {
+        name: "Revit projects",
+        files: ".rvt",
+        read: OWN,
+        write: "",
+        note: "Read without Revit by rvt-rs and written as IFC4 for the reader of IFC: best Revit 2024 and 2025, 2023 partly, 2026 and 2027 experimentally. No families (.rfa)",
     },
     Format {
         name: "CityGML and CityJSON",

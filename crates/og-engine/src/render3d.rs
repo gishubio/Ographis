@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[path = "render3d_weather.rs"]
 mod weather;
 
+#[path = "render3d_look.rs"]
+mod look;
 #[path = "render3d_more.rs"]
 mod more;
 
@@ -466,6 +468,9 @@ pub struct Settings {
     /// How much is blurred in front of and behind the focus, 0 to 1: 0 all sharp, 0.3 as a
     /// model photographed close up.
     pub blur: f32,
+    /// The box the camera frames, in the units of the scene: the whole of an animation, so
+    /// that the camera stands still while what moves comes and goes. None: the models.
+    pub bounds: Option<([f64; 3], [f64; 3])>,
     /// How far from the camera things are sharp. None: what it looks at.
     pub focus: Option<f64>,
     /// Parallel rays, as in an isometric drawing or a model seen from far off with a long
@@ -531,6 +536,21 @@ pub struct Settings {
     pub fireworks: u32,
     /// Tilt-shift, 0 to 1: sharp in a band across the picture, blurred above and below.
     pub tilt_shift: f32,
+    /// The grain that few rays leave smoothed, without blurring edges and textures.
+    pub denoise: bool,
+    /// Surfaces with what they are made of: roof tiles, sheet metal, brick, wooden boards,
+    /// plaster and concrete, by their names and how they lie.
+    pub detail: bool,
+    /// Edges rounded a little, so that they catch the light.
+    pub round_edges: bool,
+    /// Upright lines kept upright, as with the shifted lens of an architect's camera.
+    pub upright: bool,
+    /// Under a sky: a strip of gravel this wide around the buildings, in metres, and woods
+    /// on the horizon.
+    pub gravel: f32,
+    pub woods: bool,
+    /// The finish of a photo: a glow around the brightest, more depth, darker corners.
+    pub finish: bool,
 }
 
 /// A light at a point, as a street lamp, in the coordinates of the models.
@@ -582,6 +602,7 @@ impl Default for Settings {
             windows: false,
             lights: Vec::new(),
             blur: 0.0,
+            bounds: None,
             focus: None,
             snow_fall: 0.0,
             rain: 0.0,
@@ -611,6 +632,13 @@ impl Default for Settings {
             trail_strength: 1.0,
             fireworks: 0,
             tilt_shift: 0.0,
+            denoise: false,
+            detail: false,
+            round_edges: false,
+            upright: false,
+            gravel: 0.0,
+            woods: false,
+            finish: false,
         }
     }
 }
@@ -863,6 +891,16 @@ struct World<'a> {
     cloud_offset: [f32; 3],
     /// Where the icicles begin among the triangles of the terrain, which they are kept with.
     icicles_from: u32,
+    /// Surfaces with what they are made of.
+    detail: bool,
+    /// The sharp edges of the models, and how wide they are rounded: 0 not at all.
+    creases: Option<look::Creases>,
+    round: f32,
+    /// Under a sky: the lawn, the strip of gravel around the buildings, and woods on the
+    /// horizon.
+    lawn: bool,
+    plinth: Option<look::Plinth>,
+    woods: bool,
 }
 
 /// Fog lying low: how thick it is at its foot, how fast it thins upwards, where its foot is,
@@ -962,7 +1000,7 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
     };
     let mesh = mesh.filter(|m| !m.tris.is_empty());
     // The middle: of the models, or of the terrain without them.
-    let bounds = mesh.and_then(|m| m.bounds());
+    let bounds = s.bounds.or_else(|| mesh.and_then(|m| m.bounds()));
     let (lo, hi) = match (bounds, terrain) {
         (Some(b), _) => b,
         (None, Some(g)) => {
@@ -1230,8 +1268,30 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
             [-d[0] * scale * 0.5 * s.wind, -d[1] * scale * 0.5 * s.wind, scale]
         },
         icicles_from,
+        detail: s.detail && s.look == Look::Materials,
+        creases: None,
+        round: 0.0,
+        lawn: false,
+        plinth: None,
+        woods: false,
     };
     let mut world = world;
+    // The sharp edges, to round; the lawn, its gravel and the woods under a sky.
+    let of_terrain: Vec<bool> = world.bvh.prims.iter().map(|p| p.terrain).collect();
+    let skip = |k: usize| of_terrain[k];
+    if s.round_edges && mesh.is_some() {
+        let c = look::creases(&world.bvh.tris, &skip);
+        world.creases = Some(c);
+    }
+    if s.background == Background::Sky && terrain.is_none() && s.look != Look::Sketch {
+        if let Some(z) = world.floor {
+            let pl = look::plinth(&world.bvh.tris, z, s.gravel.clamp(0.0, 3.0), &skip);
+            world.lawn = true;
+            world.plinth = pl;
+        }
+        world.woods = s.woods;
+    }
+    drop(of_terrain);
 
     // The camera, far enough away to see everything at the angle it has.
     let size = [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32, (hi[2] - lo[2]) as f32];
@@ -1250,7 +1310,13 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
     let span = radius * 1.05 / s.zoom.max(0.05) as f32 / aspect.min(1.0);
     let (az, el) = ((s.azimuth as f32).to_radians(), (s.elevation.clamp(-10.0, 90.0) as f32).to_radians());
     let eye = add(target, mul([az.sin() * el.cos(), az.cos() * el.cos(), el.sin()], dist));
-    let fwd = norm(sub(target, eye));
+    let look_at = norm(sub(target, eye));
+    // Upright lines kept upright: the camera looks level and the picture is shifted up or
+    // down to what it looks at, as with the shifted lens of an architect's camera.
+    let level = (look_at[0] * look_at[0] + look_at[1] * look_at[1]).sqrt();
+    let upright = s.upright && !s.parallel && level > 0.3;
+    let fwd = if upright { norm([look_at[0], look_at[1], 0.0]) } else { look_at };
+    let shift = if upright { look_at[2] / level } else { 0.0 };
     let right = norm(cross(fwd, [0.0, 0.0, 1.0]));
     let right = if dot(right, right) < 0.5 { [1.0, 0.0, 0.0] } else { right };
     let up = cross(right, fwd);
@@ -1270,7 +1336,7 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         let colour = add(mul(horizon, light.sky_k * 1.15), mul(light.sun_col, 0.1 * light.sun[2].max(0.0)));
         // Thick enough that a ray down through it at the angle of the camera is mostly hidden
         // at full fog. Its foot is at the foot of the scene, and lower down it is thicker.
-        let steep = (-fwd[2]).max(0.1);
+        let steep = (-look_at[2]).max(0.1);
         world.fog = Some(Fog { thick: s.fog.clamp(0.0, 1.0) * 1.6 * steep / depth, depth, foot: 0.0, colour });
     }
     let cam = weather::Cam {
@@ -1284,7 +1350,14 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         width: s.width,
         height: s.height,
         reach: dot(sub(target, eye), fwd).max(1.0),
+        shift,
     };
+    // Edges rounded over about a pixel and a half where the camera looks, and not less than
+    // a centimetre.
+    if world.creases.is_some() {
+        let pixel = 2.0 * half_h * if s.parallel { 1.0 } else { dot(sub(target, eye), fwd) } / s.height.max(1) as f32;
+        world.round = (pixel * 1.5).clamp(0.01, 0.06);
+    }
     // Where the bolts of lightning strike; the flash of the first lights the scene.
     let bolts = if s.lightning > 0 { weather::bolt_places(&cam, target, 0.0, s.lightning.min(5)) } else { Vec::new() };
     if let Some((g, top)) = bolts.first() {
@@ -1334,23 +1407,53 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         || (s.lamp_cones > 0.0 && !s.lights.is_empty())
         || (!s.trails.is_empty() && s.trail_strength > 0.0)
         || !bursts.is_empty();
-    type Line = (Vec<V3>, Vec<f32>, Vec<f32>, Vec<u32>, Vec<V3>);
+    type Line = (Vec<V3>, Vec<f32>, Vec<f32>, Vec<u32>, Vec<V3>, Vec<look::Px>);
+    // What the middle of each pixel sees, to steer the denoiser.
+    let guide = |x: usize, y: usize| -> look::Px {
+        let px = ((x as f32 + 0.5) / s.width as f32 * 2.0 - 1.0) * half_w;
+        let py = (1.0 - (y as f32 + 0.5) / s.height as f32 * 2.0) * half_h;
+        let (from, d) =
+            if s.parallel { (add(eye, add(mul(right, px), mul(up, py))), fwd) } else { (eye, norm(add(fwd, add(mul(right, px), mul(up, py + shift))))) };
+        let none = look::Px { depth: f32::INFINITY, ..Default::default() };
+        match meet(&world, from, d, 1e7) {
+            None => none,
+            Some(Met::Water(t)) => look::Px { albedo: [1.0; 3], normal: [0.0, 0.0, 1.0], pos: add(from, mul(d, t)), depth: t, id: u32::MAX - 1, var: 0.0 },
+            Some(Met::Floor(t)) => {
+                let p = add(from, mul(d, t));
+                let (albedo, normal) = floor_look(&world, s, p);
+                look::Px { albedo, normal, pos: p, depth: t, id: u32::MAX - 2, var: 0.0 }
+            }
+            Some(Met::Tri(h)) => {
+                let prim = world.bvh.prims[h.k as usize];
+                let surf = surface(&world, &h, from, d);
+                let id = if prim.terrain { u32::MAX - 3 } else { world.mesh.map_or(1, |m| m.tris[prim.index as usize].object + 1) };
+                // Glass and lit windows are left as they are: what is seen through them is
+                // not their own colour.
+                let albedo = if surf.opacity < 0.98 || surf.pane || surf.glow != [0.0; 3] { [1.0; 3] } else { surf.albedo };
+                look::Px { albedo, normal: surf.normal, pos: add(from, mul(d, h.t)), depth: h.t, id, var: 0.0 }
+            }
+        }
+    };
     let lines: Vec<Line> = (0..s.height)
         .into_par_iter()
         .map(|y| {
             let mut row = vec![[0.0f32; 3]; s.width];
             let mut alphas = vec![0.0f32; s.width];
             let (mut depths, mut ids, mut normals) = (Vec::new(), Vec::new(), Vec::new());
+            let mut guides: Vec<look::Px> = if s.denoise { (0..s.width).map(|x| guide(x, y)).collect() } else { Vec::new() };
             if stop.load(Ordering::Relaxed) {
-                return (row, alphas, depths, ids, normals);
+                return (row, alphas, depths, ids, normals, guides);
             }
             if gbuffer {
                 depths.reserve(s.width);
                 for x in 0..s.width {
                     let px = ((x as f32 + 0.5) / s.width as f32 * 2.0 - 1.0) * half_w;
                     let py = (1.0 - (y as f32 + 0.5) / s.height as f32 * 2.0) * half_h;
-                    let (from, d) =
-                        if s.parallel { (add(eye, add(mul(right, px), mul(up, py))), fwd) } else { (eye, norm(add(fwd, add(mul(right, px), mul(up, py))))) };
+                    let (from, d) = if s.parallel {
+                        (add(eye, add(mul(right, px), mul(up, py))), fwd)
+                    } else {
+                        (eye, norm(add(fwd, add(mul(right, px), mul(up, py + shift)))))
+                    };
                     let (t, id, nrm) = match meet(&world, from, d, 1e7) {
                         None => (f32::INFINITY, 0, [0.0; 3]),
                         Some(Met::Water(t)) => (t, u32::MAX - 1, [0.0, 0.0, 1.0]),
@@ -1375,6 +1478,8 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
             for x in 0..s.width {
                 let mut acc = [0.0f32; 3];
                 let mut alpha = 0.0f32;
+                // How much the rays disagree, for the denoiser.
+                let (mut l1, mut l2) = (0.0f32, 0.0f32);
                 for k in 0..n {
                     // Stratified over the pixel.
                     let side = (n as f32).sqrt().ceil() as usize;
@@ -1383,7 +1488,7 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
                     let jy = (sy + rng.next()) / side as f32;
                     let px = ((x as f32 + jx) / s.width as f32 * 2.0 - 1.0) * half_w;
                     let py = (1.0 - (y as f32 + jy) / s.height as f32 * 2.0) * half_h;
-                    let d = norm(add(fwd, add(mul(right, px), mul(up, py))));
+                    let d = norm(add(fwd, add(mul(right, px), mul(up, py + shift))));
                     let (from, d) = if s.parallel {
                         (add(eye, add(mul(right, px), mul(up, py))), fwd)
                     } else if lens > 0.0 {
@@ -1407,24 +1512,37 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
                     let (c, a) = trace(&world, from, d, s, &light, &mut rng, 0, spread);
                     acc = add(acc, c);
                     alpha += a;
+                    let lc = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]) * exposure;
+                    l1 += lc;
+                    l2 += lc * lc;
                 }
                 row[x] = mul(acc, exposure / n as f32);
                 alphas[x] = alpha / n as f32;
+                if let Some(g) = guides.get_mut(x) {
+                    let mean = l1 / n as f32;
+                    g.var = ((l2 / n as f32 - mean * mean).max(0.0) / n as f32).min(4.0);
+                }
             }
             rows.fetch_add(1, Ordering::Relaxed);
-            (row, alphas, depths, ids, normals)
+            (row, alphas, depths, ids, normals, guides)
         })
         .collect();
     if stop.load(Ordering::Relaxed) {
         return None;
     }
-    let (mut colour, mut alpha_all, mut depth, mut ids, mut normals) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
-    for (c, a, d, i, n) in lines {
+    let (mut colour, mut alpha_all, mut depth, mut ids, mut normals, mut guides) = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    for (c, a, d, i, n, g) in lines {
         colour.extend(c);
         alpha_all.extend(a);
         depth.extend(d);
         ids.extend(i);
         normals.extend(n);
+        guides.extend(g);
+    }
+    // Fewer grains: fewer passes when the picture is blurred anyway, by depth of field.
+    if s.denoise {
+        look::denoise(&mut colour, &guides, s.width, s.height, if lens > 0.0 { 2 } else { 4 });
+        drop(guides);
     }
     // What is in the air, and the lines of a drawing, before the lamps that shine through.
     if gbuffer {
@@ -1492,7 +1610,7 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         if world.bvh.through(eye, dir, dist - 0.3, &|_| 1.0) <= 0.0 {
             continue;
         }
-        let (sx, sy) = if s.parallel { (dot(v, right), dot(v, up)) } else { (dot(v, right) / z, dot(v, up) / z) };
+        let (sx, sy) = if s.parallel { (dot(v, right), dot(v, up)) } else { (dot(v, right) / z, dot(v, up) / z - shift) };
         let (cx, cy) = ((sx / half_w + 1.0) / 2.0 * s.width as f32, (1.0 - sy / half_h) / 2.0 * s.height as f32);
         // The bulb is about 0.4 m across; the glow a little wider, and never less than a few
         // pixels, so that far lamps still twinkle.
@@ -1517,6 +1635,9 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
         // Sharp where the camera looks.
         let band = cam.project(target).map_or(0.55, |(_, y, _)| (y / s.height as f32).clamp(0.2, 0.8));
         more::tilt_shift(&mut colour, s.width, s.height, s.tilt_shift.clamp(0.0, 1.0), band);
+    }
+    if s.finish && s.background != Background::Clear {
+        look::finish(&mut colour, s.width, s.height);
     }
     let mut rgba = Vec::with_capacity(s.width * s.height * 4);
     for (c, a) in colour.iter().zip(&alpha) {
@@ -1741,12 +1862,30 @@ fn surface(w: &World, h: &Hit, o: V3, d: V3) -> Surface {
             albedo = hadamard([linear(c[0]), linear(c[1]), linear(c[2])], own.albedo);
         }
     }
+    // Edges rounded, so that they catch the light.
+    if let Some(c) = &w.creases {
+        n = look::rounded(c, h.k as usize, w.bvh.tris[h.k as usize], wgt, n, w.round);
+    }
+    // What it is made of: its relief and the play of its tone.
+    let mut more_shine = 0.0;
+    if w.detail && uv_at.is_none() && own.opacity >= 0.98 && own.glow == [0.0; 3] {
+        let make = look::make_of(&mat.name, albedo, geo_n);
+        let p = add(o, mul(d, h.t));
+        let base = w.object_base.get(t.object as usize).copied().unwrap_or(0.0);
+        let (a, nn, k) = look::detail(make, p, n, albedo, base);
+        albedo = a;
+        // Never turned away from the eye.
+        if dot(nn, d) < 0.0 {
+            n = nn;
+        }
+        more_shine = k;
+    }
     let spec = (mat.specular[0] + mat.specular[1] + mat.specular[2]) / 3.0;
     let mut out = Surface {
         albedo: albedo.map(|v| v.min(0.95)),
         normal: n,
         opacity: own.opacity,
-        specular: if own.textured { spec * 0.12 } else { 0.02 },
+        specular: if own.textured { spec * 0.12 } else { 0.02 } + more_shine,
         shininess: mat.shininess.clamp(2.0, 600.0),
         mirror: own.mirror,
         gloss: own.gloss,
@@ -1865,7 +2004,10 @@ fn trace(w: &World, o: V3, d: V3, s: &Settings, l: &Light, rng: &mut Rng, depth:
             (_, Look::Sketch) => 1.75,
             _ => 1.45,
         };
-        let bg = if depth == 0 { fogged(w, mul(w.sky.seen(d), lift), o, d, far) } else { mul(w.sky.seen(d), l.sky_k) };
+        let seen = mul(w.sky.seen(d), lift);
+        // Woods far off on the horizon.
+        let seen = if w.woods { look::woods(d, seen).unwrap_or(seen) } else { seen };
+        let bg = if depth == 0 { fogged(w, seen, o, d, far) } else { mul(w.sky.seen(d), l.sky_k) };
         return (bg, if depth == 0 { 0.0 } else { 1.0 });
     };
     if let Met::Water(t) = met {
@@ -1911,28 +2053,8 @@ fn trace(w: &World, o: V3, d: V3, s: &Settings, l: &Light, rng: &mut Rng, depth:
     let (t, surf) = match met {
         Met::Tri(h) => (h.t, surface(w, &h, o, d)),
         Met::Floor(t) => {
-            // Under a sky the floor is a lawn; in the studio, a light floor.
-            let c = if w.look == Look::Sketch {
-                [0.80, 0.79, 0.76]
-            } else if s.background == Background::Sky {
-                [0.16, 0.24, 0.09]
-            } else {
-                [0.78, 0.78, 0.78]
-            };
-            (
-                t,
-                Surface {
-                    albedo: c,
-                    normal: [0.0, 0.0, 1.0],
-                    opacity: 1.0,
-                    specular: 0.0,
-                    shininess: 1.0,
-                    mirror: 0.0,
-                    gloss: 0.0,
-                    glow: [0.0; 3],
-                    pane: false,
-                },
-            )
+            let (c, normal) = floor_look(w, s, add(o, mul(d, t)));
+            (t, Surface { albedo: c, normal, opacity: 1.0, specular: 0.0, shininess: 1.0, mirror: 0.0, gloss: 0.0, glow: [0.0; 3], pane: false })
         }
         Met::Water(_) => unreachable!(),
     };
@@ -1987,14 +2109,47 @@ fn trace(w: &World, o: V3, d: V3, s: &Settings, l: &Light, rng: &mut Rng, depth:
     }
     // Glass: some of what is behind shows through, and what is around mirrors in it.
     if surf.opacity < 0.98 && depth < 4 {
-        let behind = trace(w, add(p, mul(d, 1e-3 + t * 2e-5)), d, s, l, rng, depth + 1, spread).0;
+        let through = add(p, mul(d, 1e-3 + t * 2e-5));
+        // Through a window into a building the eye meets a wall or a floor of it near behind
+        // the glass: there a room is seen, dim, as through real windows by day, not the far
+        // side of the house as it is modelled, without its rooms.
+        let inside = w.detail && {
+            // Past the other side of the pane, and any glass beyond it.
+            let (mut from, mut left, mut found) = (through, 25.0f32, false);
+            for _ in 0..4 {
+                match meet(w, from, d, left) {
+                    Some(Met::Tri(h)) => {
+                        let prim = w.bvh.prims[h.k as usize];
+                        if prim.terrain {
+                            break;
+                        }
+                        if opacity(prim) >= 0.98 {
+                            found = true;
+                            break;
+                        }
+                        from = add(from, mul(d, h.t + 1e-3));
+                        left -= h.t;
+                    }
+                    _ => break,
+                }
+            }
+            found
+        };
+        let behind = if inside {
+            let day = add(mul(w.sky.light([0.0, 0.0, 1.0]), l.sky_k), mul(l.sun_col, 0.25 * l.sun[2].max(0.0)));
+            let tone = 0.7 + 0.6 * hash01(p[0].to_bits() >> 20, p[1].to_bits() >> 20, 5);
+            hadamard(mul(day, 0.035 * tone), [1.0, 0.93, 0.85])
+        } else {
+            trace(w, through, d, s, l, rng, depth + 1, spread).0
+        };
         let cos_i = (-dot(d, n)).clamp(0.0, 1.0);
         let fresnel = 0.04 + 0.96 * (1.0 - cos_i).powi(5);
         let refl_dir = norm(sub(d, mul(n, 2.0 * dot(d, n))));
         let again = Spread::random(rng);
         let mirrored = if depth < 2 { trace(w, lift, refl_dir, s, l, rng, depth + 1, again).0 } else { mul(w.sky.light(refl_dir), l.sky_k) };
         let own = shade(w, &surf, lift, d, s, l, spread, rng, &opacity);
-        let a = surf.opacity;
+        // A pane before a room is mostly what it mirrors and the dim room: little of its own.
+        let a = if inside { surf.opacity * 0.35 } else { surf.opacity };
         let c = add(add(mul(own, a), mul(behind, (1.0 - a) * (1.0 - fresnel))), mul(mirrored, fresnel * (1.0 - a * 0.5)));
         let c = if depth == 0 { hazed(w, c, o, d, t, l) } else { c };
         return (c, 1.0);
@@ -2034,6 +2189,20 @@ fn trace(w: &World, o: V3, d: V3, s: &Settings, l: &Light, rng: &mut Rng, depth:
     }
     let c = if depth == 0 { hazed(w, c, o, d, t, l) } else { c };
     (c, 1.0)
+}
+
+/// The floor: under a sky a lawn, with a strip of gravel around the buildings when asked; in
+/// the studio, a light floor.
+fn floor_look(w: &World, s: &Settings, p: V3) -> (V3, V3) {
+    if w.look == Look::Sketch {
+        ([0.80, 0.79, 0.76], [0.0, 0.0, 1.0])
+    } else if w.lawn {
+        look::lawn(p, w.plinth.as_ref())
+    } else if s.background == Background::Sky {
+        ([0.16, 0.24, 0.09], [0.0, 0.0, 1.0])
+    } else {
+        ([0.78, 0.78, 0.78], [0.0, 0.0, 1.0])
+    }
 }
 
 /// The light that leaves a surface towards the eye: from the sun, if it reaches, and from
@@ -2199,6 +2368,65 @@ mod tests {
         more(&mut s);
         render(&[m], None, None, &s, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap()
     }
+    #[test]
+    fn upright_lines_stay_upright_and_grain_is_smoothed() {
+        // A tower seen from low down: its side edges lean in as the camera tilts up, and stand
+        // straight with upright lines.
+        let mut tower = cube();
+        for p in tower.positions.iter_mut() {
+            if p[2] > 0.0 {
+                p[2] = 20.0;
+            }
+        }
+        let edge = |img: &RasterImage, y: usize| {
+            (0..img.width).find(|x| {
+                let c = px(img, *x, y);
+                c[0] > c[1] + 40
+            })
+        };
+        let lean = |img: &RasterImage| {
+            let rows: Vec<usize> = (0..img.height).filter(|y| edge(img, *y).is_some()).collect();
+            let (top, bottom) = (rows[rows.len() / 8], rows[rows.len() * 7 / 8]);
+            (edge(img, top).unwrap() as i32 - edge(img, bottom).unwrap() as i32).abs()
+        };
+        let low = |s: &mut Settings| {
+            s.azimuth = 180.0;
+            s.elevation = 50.0;
+            s.width = 160;
+            s.height = 240;
+        };
+        let tilted = shot(&tower, low);
+        let upright = shot(&tower, |s| {
+            low(s);
+            s.upright = true;
+        });
+        assert!(lean(&tilted) >= 4, "it leans as the camera tilts: {}", lean(&tilted));
+        assert!(lean(&upright) <= 1, "upright: {}", lean(&upright));
+        // The floor in the shade of the box: grainy with few rays, smooth with the denoiser.
+        let m = cube();
+        // How much each pixel differs from the next: grain, and the few edges, which stay.
+        let grain = |img: &RasterImage| {
+            let mut sum = 0i64;
+            for y in 0..img.height {
+                for x in 0..img.width - 1 {
+                    sum += (px(img, x, y)[1] - px(img, x + 1, y)[1]).abs() as i64;
+                }
+            }
+            sum as f32
+        };
+        let rough = shot(&m, |s| s.samples = 2);
+        let smooth = shot(&m, |s| {
+            s.samples = 2;
+            s.denoise = true;
+        });
+        assert!(grain(&smooth) < grain(&rough) * 0.7, "{} → {}", grain(&rough), grain(&smooth));
+        // The finish of a photo: the corners darker than the middle of the edges.
+        let plain = shot(&m, |_| {});
+        let photo = shot(&m, |s| s.finish = true);
+        let corner = |img: &RasterImage| px(img, 1, 1).iter().sum::<i32>();
+        assert!(corner(&photo) < corner(&plain), "{} {}", corner(&photo), corner(&plain));
+    }
+
     fn px(img: &RasterImage, x: usize, y: usize) -> [i32; 3] {
         let k = (y * img.width + x) * 4;
         [img.rgba[k] as i32, img.rgba[k + 1] as i32, img.rgba[k + 2] as i32]

@@ -67,6 +67,9 @@ pub struct Picture {
     /// The pages after this one, each named, as in a map series: written as more pages of
     /// a PDF, or as files of their own.
     pub pages: Vec<(String, std::sync::Arc<crate::model::RasterImage>)>,
+    /// The pages are the frames of a moving picture, as from Frames by: written as GIF or
+    /// MP4, one after another at a steady pace.
+    pub moving: bool,
 }
 
 /// A picture to draw on, which keeps what is drawn when it is to be a vector picture too.
@@ -279,7 +282,7 @@ impl Canvas {
         used.dedup();
         let layers: Vec<String> = used.iter().map(|k| self.layers[*k].clone()).collect();
         let starts = starts.into_iter().map(|(at, k)| (at, used.iter().position(|u| *u == k).unwrap_or(0))).collect();
-        Some(Picture { width: self.pm.width() as f32, height: self.pm.height() as f32, ops: ops.clone(), layers, starts, pages: Vec::new() })
+        Some(Picture { width: self.pm.width() as f32, height: self.pm.height() as f32, ops: ops.clone(), layers, starts, pages: Vec::new(), moving: false })
     }
 
     pub fn fill(&mut self, c: tiny_skia::Color) {

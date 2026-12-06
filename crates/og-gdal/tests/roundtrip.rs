@@ -3895,7 +3895,8 @@ fn layers_are_written_as_a_web_map_with_leaflet_or_maplibre() {
     assert!(html.contains("leaflet@1.9.4/dist/leaflet.js") && html.contains("<title>Areas and stops</title>"), "{}", html);
     // The areas are under the stops: their data comes first.
     assert!(html.find("data/areas.js").unwrap() < html.find("data/stops.js").unwrap());
-    assert!(html.contains("basemaps.cartocdn.com"));
+    // CARTO, chosen by models before 0.97.1, is OpenStreetMap now: CARTO asks a key.
+    assert!(html.contains("tile.openstreetmap.org") && !html.contains("cartocdn"), "{}", html);
     // A text cannot end the script it is in.
     let data = |f: &str| -> serde_json::Value {
         let text = std::fs::read_to_string(web.join("data").join(f)).unwrap();

@@ -1,0 +1,145 @@
+{
+  "format": "ographis/1",
+  "name": "Västtrafik vehicles on the move",
+  "description": "Where the buses, trams and boats of Västtrafik are, read every ten seconds for ten minutes from Planera Resa v4 within central Göteborg, saved, and played as a moving picture on a background map with arrows by kind of vehicle and a trail behind each, as MP4. Needs an API connection named Västtrafik: OAuth2 with the key and secret of an application in Västtrafik's API portal, the token from https://ext-api.vasttrafik.se/token.",
+  "variables": [],
+  "nodes": [
+    {
+      "id": "vehicles",
+      "type": "PositionCollector",
+      "x": 40,
+      "y": 40,
+      "comment": "The vehicles within the area, every ten seconds. The API gives at most 200 at a time, so the area is kept small",
+      "params": {
+        "source": "web",
+        "connection": "Västtrafik",
+        "every": "10",
+        "minutes": "10",
+        "url": "https://ext-api.vasttrafik.se/pr/v4/positions?lowerLeftLat=57.695&lowerLeftLong=11.93&upperRightLat=57.715&upperRightLong=11.99&limit=200",
+        "id_field": "detailsReference",
+        "area": "11.93, 57.695, 11.99, 57.715"
+      }
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "x": 360,
+      "y": -80,
+      "comment": "Added to with each run",
+      "params": {
+        "path": "out/vasttrafik/positions.gpkg",
+        "mode": "append"
+      }
+    },
+    {
+      "id": "play",
+      "type": "PositionAnimator",
+      "x": 360,
+      "y": 40,
+      "comment": "A frame every five seconds, with a minute of the way behind",
+      "params": {
+        "frames": "120",
+        "trail": "60",
+        "gap": "2",
+        "kind": "line.transportMode"
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 680,
+      "y": 40,
+      "params": {
+        "width": "1280",
+        "title": "Västtrafik on the move",
+        "title_place": "top-left",
+        "title_fill": "#ffffffdd",
+        "frames_by": "frame",
+        "background": "map",
+        "scale_bar": "bottom-right",
+        "legend": "bottom-left",
+        "layers": [
+          {
+            "from": "play:Trails",
+            "name": "The way behind",
+            "stroke": "#333333",
+            "width": 1.2,
+            "opacity": 50,
+            "no_legend": true
+          },
+          {
+            "from": "play:Frames",
+            "name": "Vehicles",
+            "size": 18,
+            "width": 3,
+            "arrow_by": "heading",
+            "color_by": "shape",
+            "ramp": "categories"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "x": 1000,
+      "y": 40,
+      "params": {
+        "path": "out/vasttrafik/vasttrafik.mp4",
+        "fps": "12"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "vehicles",
+        "Output"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "vehicles",
+        "Output"
+      ],
+      "to": [
+        "play",
+        "Positions"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Trails"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Frames"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    }
+  ]
+}

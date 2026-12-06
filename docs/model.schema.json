@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.0. Written by og schema.",
+  "description": "A model of Ographis 0.97.1. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -236,6 +236,8 @@
             "BuildingGeneralizer",
             "FeatureDisplacer",
             "GeodataFetcher",
+            "PositionCollector",
+            "PositionAnimator",
             "HotSpots",
             "SpatialAutocorrelation",
             "PointClusters",
@@ -736,6 +738,41 @@
                     ],
                     "default": "all"
                   },
+                  "ifc_check": {
+                    "title": "Check the file",
+                    "description": "one of the values in choices, as a string. Against the specification of its version, IFC2X3, IFC4 or IFC4.3, as buildingSMART publishes it. What the file does not keep comes out on Remarks, a row for each with the file, the record, the rule and why. Of a Revit project, the IFC that rvt-rs writes from it is checked: what is wrong there is rather rvt-rs's than the project's",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "off",
+                          "schema",
+                          "all"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "off"
+                  },
+                  "ifc_check_stop": {
+                    "title": "When the file has errors",
+                    "description": "one of the values in choices, as a string. Stop, for a model that must not go on with a file that breaks the specification",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "go",
+                          "stop"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "go"
+                  },
                   "splat_up": {
                     "title": "Upwards in the scene",
                     "description": "one of the values in choices, as a string. Gaussian splats and PLY points: which axis of the file points up",
@@ -1076,6 +1113,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -1102,7 +1140,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -1543,6 +1582,15 @@
                     "title": "Variants by",
                     "description": "the name of one attribute of the stream on the port. OpenUSD: a variant for each value, such as today and plan, to switch between in the 3D program. Empty: none"
                   },
+                  "fps": {
+                    "title": "Frames a second",
+                    "description": "a string. GIF and MP4 of the frames of an animation, as from Frames by of Draw map or Render 3D scene: how many are shown each second. A map series or a sun study as GIF shows each picture for a while, whatever this is",
+                    "default": "10"
+                  },
+                  "bcf_model": {
+                    "title": "IFC model",
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. BCF: the IFC file the issues are about. Viewpoints are written in the model's own coordinates, and with the file they are moved back there from the map, by its map conversion. Without it, objects placed on a map get no viewpoint, only their selection"
+                  },
                   "xml_root": {
                     "title": "Outer element",
                     "description": "a string. XML: the element around all of it",
@@ -1927,6 +1975,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -1953,7 +2002,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -2061,6 +2111,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -2087,7 +2138,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -2357,6 +2409,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -2383,7 +2436,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -2409,9 +2463,6 @@
                         "enum": [
                           "none",
                           "osm",
-                          "carto_light",
-                          "carto_voyager",
-                          "carto_dark",
                           "own"
                         ]
                       },
@@ -2478,6 +2529,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -2504,7 +2556,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -2547,9 +2600,6 @@
                         "enum": [
                           "none",
                           "osm",
-                          "carto_light",
-                          "carto_voyager",
-                          "carto_dark",
                           "own"
                         ]
                       },
@@ -2805,6 +2855,7 @@
                           "jpg",
                           "webp",
                           "gif",
+                          "mp4",
                           "tif",
                           "cog",
                           "pdf",
@@ -2831,7 +2882,8 @@
                           "dwg",
                           "step",
                           "stl",
-                          "3mf"
+                          "3mf",
+                          "bcf"
                         ]
                       },
                       {
@@ -6824,9 +6876,6 @@
                       {
                         "enum": [
                           "osm",
-                          "carto_light",
-                          "carto_voyager",
-                          "carto_dark",
                           "own"
                         ]
                       },
@@ -7413,6 +7462,10 @@
                   "atlas_by": {
                     "title": "A page for each feature, named by",
                     "description": "a string. An attribute of a layer, such as kommunnamn: a map of each feature of it, centred on it and named by it, as pages of one PDF or a file each. Empty: one map"
+                  },
+                  "frames_by": {
+                    "title": "Frames by",
+                    "description": "a string. An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
                   },
                   "focus": {
                     "title": "The map is about",
@@ -8116,6 +8169,10 @@
                     "title": "Each picture also in",
                     "description": "a string. A folder beside the model where each picture is written as PNG, named by date and time. Empty: only the sheet of them all"
                   },
+                  "frames_by": {
+                    "title": "Frames by",
+                    "description": "a string. An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture"
+                  },
                   "gif": {
                     "title": "Also as a moving picture",
                     "description": "a string. A file beside the model, such as out/the_day.gif, where the pictures of the sun study or the day are shown one after another. Empty: none"
@@ -8575,6 +8632,114 @@
                     "title": "Tilt-shift in %",
                     "description": "a string. Sharp in a band across the middle and blurred above and below it, with livelier colours, so that a town looks like a model of itself. Best from above",
                     "default": "0"
+                  },
+                  "detail": {
+                    "title": "What surfaces are made of",
+                    "description": "one of the values in choices, as a string. Roof tiles in rows, sheet metal with its seams, brick, wooden boards, plaster and concrete, each with its relief and play of tone, by the names of the materials (for IFC the class, as IfcRoof) and how the surfaces lie. Glass shows a dim room behind it. Not on surfaces with a texture of their own",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "true"
+                  },
+                  "round_edges": {
+                    "title": "Rounded edges",
+                    "description": "one of the values in choices, as a string. Sharp outer edges rounded a little, so that they catch the light as real edges do",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "true"
+                  },
+                  "verticals": {
+                    "title": "Upright lines",
+                    "description": "one of the values in choices, as a string. Upright, as an architect's camera with a shifted lens keeps walls upright, rather than leaning in as the camera tilts",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "auto",
+                          "upright",
+                          "tilt"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "auto"
+                  },
+                  "gravel": {
+                    "title": "Gravel around the buildings in m",
+                    "description": "a string. Under a sky, without a terrain: a strip of gravel this wide around the foot of the buildings, with a stone edge to the lawn. 0: none",
+                    "default": "0.5"
+                  },
+                  "woods": {
+                    "title": "Woods on the horizon",
+                    "description": "one of the values in choices, as a string. Under a sky, without a terrain: a hazy edge of woods far off, where the lawn meets the sky",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "true"
+                  },
+                  "denoise": {
+                    "title": "Smooth the grain",
+                    "description": "one of the values in choices, as a string. The grain that few rays per pixel leave smoothed, without blurring edges, textures and shadows. A smooth picture at Good rather than Best",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "true"
+                  },
+                  "finish": {
+                    "title": "Finish",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "photo",
+                          "plain"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "photo"
                   },
                   "season": {
                     "title": "Trees, season",
@@ -11999,6 +12164,10 @@
                   "path": {
                     "title": "IDS file",
                     "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The requirements as buildingSMART's Information Delivery Specification (.ids), such as a client's demands on the model"
+                  },
+                  "model": {
+                    "title": "IFC model",
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The IFC file to check. With it, every facet of IDS 1.0 is checked on the model itself, as buildingSMART's test cases have it: classifications, what objects are part of, data types, units and what occurrences have from their types. Objects that come in are then sorted by their GlobalId. Without it, the objects that come in are checked by their columns."
                   }
                 }
               }
@@ -12575,6 +12744,192 @@
                   "give_up": {
                     "title": "Give up after seconds",
                     "description": "a string. At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "PositionCollector"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "source": {
+                    "title": "Source",
+                    "description": "one of the values in choices, as a string. Where the positions come from",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "web",
+                          "gtfsrt",
+                          "aisstream",
+                          "nmea"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "web"
+                  },
+                  "url": {
+                    "title": "Address",
+                    "description": "a string. The address of the API or feed, such as https://ext-api.vasttrafik.se/pr/v4/positions?… or the GTFS Realtime VehiclePositions.pb of Trafiklab. For NMEA tcp://host:port of a receiver, such as tcp://153.44.253.27:5631 of the Norwegian Coastal Administration, or a file of NMEA lines. For aisstream.io it may be left empty"
+                  },
+                  "connection": {
+                    "title": "API connection",
+                    "description": "the name of an API connection in the settings of the user. The key or login the source needs, kept in the settings, never in the model. aisstream.io: a connection with the key"
+                  },
+                  "area": {
+                    "title": "Area",
+                    "description": "a string. West, south, east, north in degrees (WGS 84), such as 11.5, 57.5, 12.2, 57.9 for Göteborg. Only positions within it are kept; aisstream.io sends only those. Empty: all"
+                  },
+                  "every": {
+                    "title": "Read every",
+                    "description": "a string. Seconds between two readings of a web API or feed. Streams send as positions come",
+                    "default": "15"
+                  },
+                  "minutes": {
+                    "title": "For",
+                    "description": "a string. Minutes to collect, then the positions go on in the model. 0: read once. A file is read whole",
+                    "default": "5"
+                  },
+                  "most": {
+                    "title": "At most",
+                    "description": "a string. Positions. Collecting stops when so many have come. Empty: no limit"
+                  },
+                  "records": {
+                    "title": "Records at",
+                    "description": "a string. Web API: the path in the JSON to the list of vehicles, such as data.vehicles. Empty: found"
+                  },
+                  "id_field": {
+                    "title": "Who",
+                    "description": "a string. Web API: the name in each record that tells the vehicles apart, such as id or detailsReference. Empty: found by its name"
+                  },
+                  "lon_field": {
+                    "title": "Longitude",
+                    "description": "a string. Web API: the name of the longitude, such as longitude, lon or lng. Empty: found"
+                  },
+                  "lat_field": {
+                    "title": "Latitude",
+                    "description": "a string. Web API: the name of the latitude. Empty: found"
+                  },
+                  "time_field": {
+                    "title": "When",
+                    "description": "a string. Web API: the name of when the position was taken, as ISO 8601 or seconds since 1970. Empty: found, or else when it was read"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "PositionAnimator"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "title": "Who",
+                    "description": "the name of one attribute of the stream on the port. What tells the vehicles or ships apart, such as id or mmsi",
+                    "default": "id"
+                  },
+                  "time": {
+                    "title": "When",
+                    "description": "the name of one attribute of the stream on the port. When each position was taken: ISO 8601 such as 2026-12-04T09:15:00Z, or seconds since 1970",
+                    "default": "time"
+                  },
+                  "from": {
+                    "title": "From",
+                    "description": "a string. The first moment, such as 2026-12-04 10:00 in local time. Empty: the first position"
+                  },
+                  "to": {
+                    "title": "To",
+                    "description": "a string. The last moment. Empty: the last position"
+                  },
+                  "frames": {
+                    "title": "Frames",
+                    "description": "a string. How many moments to show, evenly spread from the first to the last. 10 frames a second gives 12 seconds",
+                    "default": "120"
+                  },
+                  "gap": {
+                    "title": "Gone after",
+                    "description": "a string. Minutes without a position. A vehicle is moved smoothly between its positions and kept where it was last seen for so long; beyond it, it is not shown",
+                    "default": "5"
+                  },
+                  "trail": {
+                    "title": "Trail",
+                    "description": "a string. Seconds of the way behind each, as lines on Trails. 0: none",
+                    "default": "60"
+                  },
+                  "look": {
+                    "title": "As",
+                    "description": "one of the values in choices, as a string. Points to draw on a map, or 3D shapes to render",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "points",
+                          "shapes"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "points"
+                  },
+                  "shape": {
+                    "title": "Shape",
+                    "description": "one of the values in choices, as a string. 3D shapes: one for all, or by what each is, as the attribute below tells",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "auto",
+                          "bus",
+                          "tram",
+                          "train",
+                          "ship",
+                          "car",
+                          "arrow"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "auto"
+                  },
+                  "kind": {
+                    "title": "What each is",
+                    "description": "the name of one attribute of the stream on the port. An attribute that tells, such as kind of AIS, line.transportMode of Västtrafik or route_type of GTFS: bus, tram, train, ferry or the kind of a ship. Empty: found by its name"
+                  },
+                  "size": {
+                    "title": "Larger by",
+                    "description": "a string. 3D shapes: times their size, so that they are seen from afar. Ships take their length and width from AIS",
+                    "default": "1"
+                  },
+                  "crs": {
+                    "title": "Coordinate system",
+                    "description": "a coordinate system, such as \"EPSG:3006\". In metres, for the shapes and the movement. Empty: positions in degrees are put in SWEREF 99 TM in Sweden, and in their UTM zone elsewhere"
                   }
                 }
               }

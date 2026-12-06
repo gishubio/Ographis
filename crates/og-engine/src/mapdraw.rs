@@ -701,6 +701,13 @@ pub fn icon_size(size: f32) -> f32 {
 /// Draws an icon in its style, with its middle at (x, y).
 #[allow(clippy::too_many_arguments)]
 pub fn draw_icon(pm: &mut Canvas, name: &str, x: f32, y: f32, size: f32, style: &str, fill: Option<[u8; 4]>, stroke: Option<[u8; 4]>) {
+    draw_icon_turned(pm, name, x, y, size, 0, style, fill, stroke)
+}
+
+/// As draw_icon, with the icon turned clockwise by `turn` degrees, such as an aircraft the
+/// way it flies.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_icon_turned(pm: &mut Canvas, name: &str, x: f32, y: f32, size: f32, turn: i32, style: &str, fill: Option<[u8; 4]>, stroke: Option<[u8; 4]>) {
     if style == "circle" {
         let mut pb = PathBuilder::new();
         pb.push_circle(x, y, size / 2.0);
@@ -710,18 +717,19 @@ pub fn draw_icon(pm: &mut Canvas, name: &str, x: f32, y: f32, size: f32, style: 
                 pm.stroke_path(&path, &paint(c), &Stroke { width: (size / 14.0).max(1.0), ..Stroke::default() }, Transform::identity(), None);
             }
         }
-        icon_patch(pm, name, x, y, size * 0.62, [255, 255, 255, 255], None);
+        icon_patch(pm, name, x, y, size * 0.62, turn, [255, 255, 255, 255], None);
     } else {
-        icon_patch(pm, name, x, y, size, fill.or(stroke).unwrap_or([0x33, 0x33, 0x33, 255]), stroke.filter(|_| fill.is_some()));
+        icon_patch(pm, name, x, y, size, turn, fill.or(stroke).unwrap_or([0x33, 0x33, 0x33, 255]), stroke.filter(|_| fill.is_some()));
     }
 }
 
 /// An icon drawn in a little picture of its own, laid on the map, so that a PDF of the map
 /// gets it too.
-fn icon_patch(pm: &mut Canvas, name: &str, x: f32, y: f32, size: f32, colour: [u8; 4], halo: Option<[u8; 4]>) {
+#[allow(clippy::too_many_arguments)]
+fn icon_patch(pm: &mut Canvas, name: &str, x: f32, y: f32, size: f32, turn: i32, colour: [u8; 4], halo: Option<[u8; 4]>) {
     let side = (size.ceil() as u32 + 6).max(8);
     let (x0, y0) = ((x - side as f32 / 2.0).floor() as i32, (y - side as f32 / 2.0).floor() as i32);
-    pm.patch(x0, y0, side, side, |p| crate::icons::draw(p, name, x - x0 as f32, y - y0 as f32, size, colour, halo));
+    pm.patch(x0, y0, side, side, |p| crate::icons::draw_turned(p, name, x - x0 as f32, y - y0 as f32, size, turn, colour, halo));
 }
 
 /// A line of text with its baseline at y, from x, or with `align` of it before x: 0.5 has
@@ -2619,7 +2627,8 @@ fn draw_themed(
 /// An arrow centred on a point, pointing `angle` radians clockwise from up, `length` pixels
 /// long: a shaft and a head, in the colour of the line, or of the fill when it has none.
 fn arrow(pixmap: &mut Canvas, x: f32, y: f32, angle: f32, length: f32, look: &crate::thematic::Look, width: f32) {
-    let colour = look.stroke.or(look.fill).unwrap_or([0x22, 0x22, 0x22, 255]);
+    // The colour of the fill first: that is what colours by an attribute set.
+    let colour = look.fill.or(look.stroke).unwrap_or([0x22, 0x22, 0x22, 255]);
     let (dx, dy) = (angle.sin(), -angle.cos());
     let half = length.max(4.0) / 2.0;
     let (tx, ty) = (x + dx * half, y + dy * half);
@@ -2720,9 +2729,11 @@ fn draw_icons(
             Geometry::MultiPoint(m) => m.0.clone(),
             _ => continue,
         };
+        // With Arrow by, the icon is turned the way of the point, as an aircraft or a ship.
+        let turn = theme.and_then(|t| t.angles.as_ref()).and_then(|a| a[i]).map_or(0, |a| a.to_degrees().round() as i32);
         for p in pts {
             let (x, y) = to_px(p.x(), p.y());
-            draw_icon(pm, name, x, y, icon_size(size), &icons.style, fill, stroke);
+            draw_icon_turned(pm, name, x, y, icon_size(size), turn, &icons.style, fill, stroke);
         }
     }
 }
@@ -4356,7 +4367,10 @@ fn halo_text(pixmap: &mut Canvas, t: &crate::chart::Text, s: &str, x: f32, y: f3
     if let Some(path) = t.path(s, size, bold) {
         let at = Transform::from_translate(x, y);
         let edge = Stroke { width: size * 0.25, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-        pixmap.stroke_path(&path, &paint([255, 255, 255, 230]), &edge, at, None);
+        // White around dark text, and dark around light text, as on a dark map.
+        let light = 0.299 * colour[0] as f32 + 0.587 * colour[1] as f32 + 0.114 * colour[2] as f32 > 150.0;
+        let halo = if light { [0x10, 0x12, 0x14, 200] } else { [255, 255, 255, 230] };
+        pixmap.stroke_path(&path, &paint(halo), &edge, at, None);
         pixmap.fill_path(&path, &paint(colour), FillRule::Winding, at, None);
     }
 }
@@ -4901,7 +4915,12 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
             let head = if item.heading.is_empty() { item.name.clone() } else { format!("{} · {}", item.name, item.heading) };
             rows.push((0.0, head, true, Sym::None, size));
             for key in &item.keys {
-                rows.push((0.0, key.text.clone(), false, Sym::Look(key.look, item.shape, item.style.width, Some(&item.style)), small));
+                // Icons coloured by a value show the icon in each colour.
+                let sym = match item.icon {
+                    Some(icon) => Sym::Icon(icon, key.look, style.clone()),
+                    None => Sym::Look(key.look, item.shape, item.style.width, Some(&item.style)),
+                };
+                rows.push((0.0, key.text.clone(), false, sym, small));
             }
             if item.counts.len() == item.keys.len() && item.counts.iter().any(|c| *c > 0) {
                 let bars = item.keys.iter().zip(&item.counts).map(|(k, c)| (k.look.fill.or(k.look.stroke).unwrap_or([0x88, 0x88, 0x88, 255]), *c)).collect();
@@ -5120,6 +5139,26 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
 
 #[cfg(test)]
 mod tests {
+    /// Light text, such as a white title on a dark map, gets a dark halo, and dark text a
+    /// white one, so that neither is lost in its halo.
+    #[test]
+    fn a_halo_stands_out_from_its_text() {
+        let t = crate::chart::Text::new().unwrap();
+        for colour in [[0xf2, 0xf2, 0xf2, 255], [0x11, 0x11, 0x11, 255]] {
+            let mut c = Canvas::new(200, 60, false).unwrap();
+            super::halo_text(&mut c, &t, "Fire", 10.0, 45.0, 40.0, true, colour);
+            let (mut dark, mut white) = (0, 0);
+            for p in c.pixels().iter().filter(|p| p.alpha() > 0) {
+                let (r, g, b) = (p.red() as u32 * 255 / p.alpha() as u32, p.green() as u32 * 255 / p.alpha() as u32, p.blue() as u32 * 255 / p.alpha() as u32);
+                if r + g + b < 120 {
+                    dark += 1;
+                } else if r + g + b > 700 {
+                    white += 1;
+                }
+            }
+            assert!(dark > 50 && white > 50, "{} dark, {} white", dark, white);
+        }
+    }
 
     #[test]
     fn names_make_way_on_two_lines_smaller_and_shortened() {

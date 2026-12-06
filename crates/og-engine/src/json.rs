@@ -226,6 +226,51 @@ pub fn flatten(v: &Json, prefix: &str, lists: Lists, out: &mut Vec<(String, Valu
     }
 }
 
+/// Rows put into a table one by one, as they are read: the names kept once, not with each
+/// value, so that a large file takes no more memory than its table.
+#[derive(Default)]
+pub struct Rows {
+    names: Vec<String>,
+    index: std::collections::HashMap<String, usize>,
+    rows: Vec<Vec<Value>>,
+}
+
+impl Rows {
+    pub fn push(&mut self, row: Vec<(String, Value)>) {
+        let mut attrs = vec![Value::Null; self.names.len()];
+        for (k, v) in row {
+            let at = match self.index.get(&k) {
+                Some(&i) => i,
+                None => {
+                    self.index.insert(k.clone(), self.names.len());
+                    self.names.push(k);
+                    self.names.len() - 1
+                }
+            };
+            if at >= attrs.len() {
+                attrs.resize(at + 1, Value::Null);
+            }
+            attrs[at] = v;
+        }
+        attrs.shrink_to_fit();
+        self.rows.push(attrs);
+    }
+
+    pub fn table(self) -> Table {
+        let n = self.names.len();
+        let features: Vec<Feature> = self
+            .rows
+            .into_iter()
+            .map(|mut attrs| {
+                attrs.resize(n, Value::Null);
+                Feature { z: None, attrs, geom: None }
+            })
+            .collect();
+        let fields = self.names.into_iter().enumerate().map(|(i, name)| Field::new(name, infer_type(features.iter().map(|f| &f.attrs[i])))).collect();
+        Table { fields, crs: None, features, ..Default::default() }
+    }
+}
+
 /// Rows of (name, value) as a table without geometry: the attributes in the order they are
 /// first met, each with the narrowest type that holds its values.
 pub fn rows_to_table(rows: Vec<Vec<(String, Value)>>) -> Table {
@@ -408,6 +453,20 @@ pub fn read_table(path: &Path, records: Option<&str>, lists: Lists, nested_as_te
     table_of(&v, records, lists, nested_as_text, notes)
 }
 
+/// A record as the attributes of a row: flattened, or its objects kept as JSON text.
+pub fn row_of(r: &Json, lists: Lists, nested_as_text: bool) -> Vec<(String, Value)> {
+    let mut row = Vec::new();
+    match r {
+        Json::Object(o) if nested_as_text => {
+            for (k, x) in o {
+                row.push((clean_key(k), to_value(x)));
+            }
+        }
+        other => flatten(other, "", lists, &mut row),
+    }
+    row
+}
+
 /// The records of a JSON value as a table, found, flattened and typed as for a file.
 pub fn table_of(v: &Json, records: Option<&str>, lists: Lists, nested_as_text: bool, notes: &mut crate::io::Notes) -> Result<Table> {
     // Statistics in JSON-stat, as from SCB or Eurostat, become a row per value.
@@ -417,22 +476,11 @@ pub fn table_of(v: &Json, records: Option<&str>, lists: Lists, nested_as_text: b
         return Ok(t);
     }
     let (recs, at) = find_records(v, records)?;
-    let rows: Vec<Vec<(String, Value)>> = recs
-        .into_iter()
-        .map(|r| {
-            let mut row = Vec::new();
-            match r {
-                Json::Object(o) if nested_as_text => {
-                    for (k, x) in o {
-                        row.push((clean_key(k), to_value(x)));
-                    }
-                }
-                other => flatten(other, "", lists, &mut row),
-            }
-            row
-        })
-        .collect();
-    let t = rows_to_table(rows);
+    let mut rows = Rows::default();
+    for r in recs {
+        rows.push(row_of(r, lists, nested_as_text));
+    }
+    let t = rows.table();
     notes.info(format!("{} records from {}", crate::model::fmt_count(t.len() as u64), at));
     Ok(t)
 }

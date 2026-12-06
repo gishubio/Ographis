@@ -44,7 +44,7 @@
         "format": "webmap",
         "title": "Skaraborg",
         "library": "leaflet",
-        "basemap": "carto_light",
+        "basemap": "osm",
         "layers": [
           {
             "from": "towns:Output",
@@ -85,7 +85,7 @@
         "format": "webmap",
         "title": "Skaraborg",
         "library": "maplibre",
-        "basemap": "carto_light",
+        "basemap": "osm",
         "layers": [
           {
             "from": "towns:Output",

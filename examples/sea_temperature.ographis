@@ -1,0 +1,299 @@
+{
+  "format": "ographis/1",
+  "name": "Sea surface temperature now",
+  "description": "The sea surface temperature of the latest day in the Mediterranean and the North Atlantic, from MUR of NASA JPL through NOAA's ERDDAP, with isotherms. Another sea: change the latitudes and longitudes in brackets at the end of the address in Input, [(south):step:(north)][(west):step:(east)]. Needs the internet",
+  "nodes": [
+    {
+      "id": "mediterranean",
+      "type": "Reader",
+      "name": "Input",
+      "x": -70.0,
+      "y": 21.0,
+      "params": {
+        "crs": "EPSG:4326",
+        "path": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41.nc?analysed_sst[(last)][(30):5:(46)][(-6):5:(36.5)]",
+        "raster_as": "grid"
+      },
+      "comment": "the Mediterranean: the sea surface temperature of the latest day of MUR (NASA JPL, about 1 km), from NOAA's ERDDAP as NetCDF, every 5th cell, 0.05°, from 6° W to 36.5° E and 30° to 46° N. Fetched again every run; MUR is a day or two behind. Land and ice have no value"
+    },
+    {
+      "id": "north_atlantic",
+      "type": "Reader",
+      "name": "Input",
+      "x": -70.0,
+      "y": 321.0,
+      "params": {
+        "crs": "EPSG:4326",
+        "path": "https://coastwatch.pfeg.noaa.gov/erddap/griddap/jplMURSST41.nc?analysed_sst[(last)][(25):10:(70)][(-80):10:(10)]",
+        "raster_as": "grid"
+      },
+      "comment": "the North Atlantic: the sea surface temperature of the latest day of MUR (NASA JPL, about 1 km), from NOAA's ERDDAP as NetCDF, every 10th cell, 0.1°, from 80° W to 10° E and 25° to 70° N. Fetched again every run; MUR is a day or two behind. Land and ice have no value"
+    },
+    {
+      "id": "north_atlantic_isotherms",
+      "type": "ContourGenerator",
+      "name": "Contour lines",
+      "x": 223.0,
+      "y": 506.0,
+      "params": {
+        "interval": "3",
+        "name": "sst",
+        "smooth": "stronger"
+      },
+      "comment": "Isotherms every 3 °C, evened out first so that the small eddies do not make rings",
+      "comment_box": [
+        -23.0,
+        -77.0,
+        174.0,
+        60.0
+      ]
+    },
+    {
+      "id": "mediterranean_isotherms",
+      "type": "ContourGenerator",
+      "name": "Contour lines",
+      "x": 226.0,
+      "y": 185.0,
+      "params": {
+        "interval": "2",
+        "name": "sst",
+        "smooth": "stronger"
+      },
+      "comment": "Isotherms every 2 °C, evened out first so that the small eddies do not make rings",
+      "comment_box": [
+        -28.0,
+        -72.0,
+        174.0,
+        56.0
+      ]
+    },
+    {
+      "id": "north_atlantic_map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 475.0,
+      "y": 348.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#dcd6c8",
+        "crs": "EPSG:3857",
+        "grid": "degrees",
+        "layers": [
+          {
+            "from": "north_atlantic_isotherms:Contours",
+            "stroke": "#33333399",
+            "width": 0.7,
+            "label": "sst",
+            "label_size": 9,
+            "label_halo": true,
+            "name": "Every 3 °C"
+          },
+          {
+            "from": "north_atlantic:Output",
+            "raster": "ramp",
+            "raster_ramp": "diverging",
+            "name": "Sea surface temperature, °C"
+          }
+        ],
+        "legend": "bottom-left",
+        "margin": "0",
+        "subtitle": "The latest day of MUR, NASA JPL, through NOAA ERDDAP",
+        "title": "Sea surface temperature of the North Atlantic",
+        "width": "1800"
+      },
+      "comment": "Map of the North Atlantic in Web Mercator: the temperature from blue to red, the isotherms with their degrees, and the land as the background, where the sea has no value",
+      "comment_box": [
+        -70.0,
+        -93.0,
+        260.0,
+        76.0
+      ]
+    },
+    {
+      "id": "mediterranean_map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 478.0,
+      "y": 13.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#dcd6c8",
+        "crs": "EPSG:3857",
+        "grid": "degrees",
+        "layers": [
+          {
+            "from": "mediterranean_isotherms:Contours",
+            "stroke": "#33333399",
+            "width": 0.7,
+            "label": "sst",
+            "label_size": 9,
+            "label_halo": true,
+            "name": "Every 2 °C"
+          },
+          {
+            "from": "mediterranean:Output",
+            "raster": "ramp",
+            "raster_ramp": "diverging",
+            "name": "Sea surface temperature, °C"
+          }
+        ],
+        "legend": "bottom-left",
+        "margin": "0",
+        "subtitle": "The latest day of MUR, NASA JPL, through NOAA ERDDAP",
+        "title": "Sea surface temperature of the Mediterranean",
+        "width": "1800"
+      },
+      "comment": "Map of the Mediterranean in Web Mercator: the temperature from blue to red, the isotherms with their degrees, and the land as the background, where the sea has no value",
+      "comment_box": [
+        -87.0,
+        -93.0,
+        283.0,
+        77.0
+      ]
+    },
+    {
+      "id": "mediterranean_png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 752.0,
+      "y": 26.0,
+      "params": {
+        "path": "out/sea_temperature_mediterranean.png"
+      },
+      "comment": "Map as PNG",
+      "comment_box": [
+        12.0,
+        -42.0,
+        84.0,
+        26.0
+      ]
+    },
+    {
+      "id": "north_atlantic_png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 752.0,
+      "y": 326.0,
+      "params": {
+        "path": "out/sea_temperature_north_atlantic.png"
+      },
+      "comment": "Map as PNG",
+      "comment_box": [
+        32.0,
+        -44.0,
+        82.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "mediterranean",
+        "Output"
+      ],
+      "to": [
+        "mediterranean_isotherms",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "mediterranean",
+        "Output"
+      ],
+      "to": [
+        "mediterranean_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "mediterranean_isotherms",
+        "Contours"
+      ],
+      "to": [
+        "mediterranean_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "mediterranean_map",
+        "Map"
+      ],
+      "to": [
+        "mediterranean_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "north_atlantic",
+        "Output"
+      ],
+      "to": [
+        "north_atlantic_isotherms",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "north_atlantic",
+        "Output"
+      ],
+      "to": [
+        "north_atlantic_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "north_atlantic_isotherms",
+        "Contours"
+      ],
+      "to": [
+        "north_atlantic_map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "north_atlantic_map",
+        "Map"
+      ],
+      "to": [
+        "north_atlantic_png",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 732.0,
+      "y": -60.0,
+      "w": 189.0,
+      "h": 493.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -90.0,
+      "y": -143.0,
+      "w": 219.0,
+      "h": 584.0,
+      "locked": true
+    },
+    {
+      "name": "Draw maps",
+      "x": 178.0,
+      "y": -124.0,
+      "w": 512.0,
+      "h": 737.0,
+      "color": "purple",
+      "locked": true
+    }
+  ]
+}

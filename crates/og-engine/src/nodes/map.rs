@@ -17,13 +17,7 @@ pub(super) const MAP_BACKGROUNDS: &[(&str, &str)] = &[
 
 /// The background maps to choose from: those built in, and the user's own by their names
 /// written in the field.
-pub(super) const BASEMAPS: &[(&str, &str)] = &[
-    ("osm", "OpenStreetMap"),
-    ("carto_light", "Light grey (CARTO Positron)"),
-    ("carto_voyager", "Soft colours (CARTO Voyager)"),
-    ("carto_dark", "Dark (CARTO Dark Matter)"),
-    ("own", "One of my own, or an address"),
-];
+pub(super) const BASEMAPS: &[(&str, &str)] = &[("osm", "OpenStreetMap"), ("own", "One of my own, or an address")];
 
 pub(super) const LEGEND_PLACES: &[(&str, &str)] = &[
     ("none", "None"),
@@ -403,6 +397,13 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         hint: "An attribute of a layer, such as kommunnamn: a map of each feature of it, centred on it and named by it, as pages of one PDF or a file each. Empty: one map",
     },
     ParamSpec {
+        key: "frames_by",
+        label: "Frames by",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map",
+    },
+    ParamSpec {
         key: "focus",
         label: "The map is about",
         kind: ParamKind::Text,
@@ -653,8 +654,11 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                     Some(Ok(Some(c))) => c,
                     _ => d.colour,
                 },
-                halo: match color("label_halo") {
-                    Some(Ok(c)) => c,
+                // A colour, none, or as written by hand in a model, false for none and true
+                // for the halo the layer would have.
+                halo: match (r.get("label_halo"), color("label_halo")) {
+                    (Some(serde_json::Value::Bool(false)), _) => None,
+                    (_, Some(Ok(c))) => c,
                     _ => d.halo,
                 },
                 halo_width: num("label_halo_width", d.halo_width as f64).clamp(0.0, 20.0) as f32,
@@ -1157,7 +1161,8 @@ fn onto_globe(
 /// The settings of a map that make its look, to keep as a template for other maps: all but
 /// its layers, what it shows and where, and what it is about.
 pub fn map_template(params: &Params) -> Params {
-    const OWN: &[&str] = &["layers", "template", "title", "subtitle", "notes", "focus", "inset", "multiples_by", "atlas_by", "map_scale", "crs", "source"];
+    const OWN: &[&str] =
+        &["layers", "template", "title", "subtitle", "notes", "focus", "inset", "multiples_by", "atlas_by", "frames_by", "map_scale", "crs", "source"];
     params.iter().filter(|(k, _)| !OWN.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect()
 }
 
@@ -1502,7 +1507,9 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                     } else {
                         crate::mapdraw::shape_of(t)
                     },
-                    heading: th.heading.clone(),
+                    // The attribute after the name, such as "· value", only for a layer that
+                    // is not named, or that is coloured and sized by two attributes.
+                    heading: if !row.name.trim().is_empty() && (th.size_keys.is_empty() || th.keys.is_empty()) { String::new() } else { th.heading.clone() },
                     keys: match ra {
                         Some(r) => r.keys.clone(),
                         None => th.keys.clone(),
@@ -1749,7 +1756,19 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                         for g in furniture.graticule.iter_mut() {
                             let line = geo::MultiLineString::new(vec![geo::LineString::from(g.points.clone())]);
                             let inside = poly.clip(&line, false);
-                            g.points = inside.0.into_iter().max_by_key(|l| l.0.len()).map(|l| l.0.iter().map(|c| (c.x, c.y)).collect()).unwrap_or_default();
+                            // The clipping may give a line inside in pieces that meet, such as
+                            // at the equator: they are joined again before the longest is kept.
+                            let mut pieces: Vec<Vec<(f64, f64)>> = Vec::new();
+                            for l in inside.0 {
+                                let pts: Vec<(f64, f64)> = l.0.iter().map(|c| (c.x, c.y)).collect();
+                                match pieces.last_mut() {
+                                    Some(last) if last.last().zip(pts.first()).is_some_and(|(a, b)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6) => {
+                                        last.extend(pts.into_iter().skip(1))
+                                    }
+                                    _ => pieces.push(pts),
+                                }
+                            }
+                            g.points = pieces.into_iter().max_by_key(|l| l.len()).unwrap_or_default();
                         }
                         furniture.graticule.retain(|g| g.points.len() > 1);
                     }
@@ -1886,6 +1905,10 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if multiples.is_some() && atlas.is_some() {
         return err("A map for each value and a page for each feature cannot both be drawn: empty one of them.");
     }
+    let frames_by = p.get("frames_by").map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
+    if frames_by.is_some() && (multiples.is_some() || atlas.is_some()) {
+        return err("Frames cannot be drawn together with a map for each value or a page for each feature: empty one of them.");
+    }
     // The top layer that has the attribute.
     let layer_with = |attr: &str| -> Result<(usize, usize)> {
         req.layers
@@ -1930,6 +1953,8 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ctx.notes.info(format!("{} maps, one for each {}", values.len(), attr));
         georeferenced = false;
         crate::mapdraw::draw_multiples(&req, &crate::mapdraw::Multiples { layer: li, values, columns }, &|| gate.going())?
+    } else if let Some(attr) = &frames_by {
+        draw_frames(&req, attr, ctx)?
     } else if let Some(attr) = &atlas {
         let (li, k) = layer_with(attr)?;
         let t = req.layers[li].0;
@@ -2244,6 +2269,10 @@ fn graticule(frame: &crate::mapdraw::Frame, crs: u32, every: Option<f64>, ctx: &
         return err("The grid of degrees would have too many lines: set Grid every to more degrees.");
     }
     let text = |v: f64, pos: char, neg: char| {
+        // The equator and the prime meridian are neither north nor south, east nor west.
+        if v.abs() < step * 1e-6 {
+            return "0°".to_string();
+        }
         let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil() as usize };
         let s = format!("{:.*}°{}", decimals, v.abs(), if v < 0.0 { neg } else { pos });
         s.replace('.', ",")
@@ -2269,7 +2298,8 @@ fn graticule(frame: &crate::mapdraw::Frame, crs: u32, every: Option<f64>, ctx: &
         add(pts, text(v, 'E', 'W'), true)?;
         v += step;
     }
-    let (lon0, lon1) = (lon.0 - pad, lon.1 + pad);
+    // Not past 180°, where a parallel would come back on the other side of the map.
+    let (lon0, lon1) = ((lon.0 - pad).max(-179.999), (lon.1 + pad).min(179.999));
     let mut v = (lat.0 / step).ceil() * step;
     while v <= lat.1 {
         let pts = (0..=samples).map(|i| (lon0 + (lon1 - lon0) * i as f64 / samples as f64, v)).collect();
@@ -2511,18 +2541,45 @@ fn degree_frame(frame: &crate::mapdraw::Frame, crs: u32, ctx: &mut NodeCtx) -> R
     if crs == 4326 {
         return Ok(None);
     }
-    let (xs, ys) = edges_in(frame, crs, 4326, ctx)?;
+    let (mut xs, mut ys) = edges_in(frame, crs, 4326, ctx)?;
+    // A point of the edge off the earth, as the corners of a map of the whole world in Equal
+    // Earth or Robinson, has no degrees, though the projection may give it some: it is known
+    // by not coming back to where it was.
+    let (mx, my) = edges_in(frame, crs, crs, ctx)?;
+    let (mut bx, mut by) = (xs.clone(), ys.clone());
+    ctx.backend("A frame along the degrees")?.transform(4326, crs, &mut bx, &mut by)?;
+    let near = frame.px * 2.0;
+    for i in 0..xs.len() {
+        if !((bx[i] - mx[i]).abs() < near && (by[i] - my[i]).abs() < near) {
+            xs[i] = f64::NAN;
+            ys[i] = f64::NAN;
+        }
+    }
     // The points come four at a time: south, north, west and east edges.
     let (mut west, mut east, mut south, mut north) = (f64::MIN, f64::MAX, f64::MIN, f64::MAX);
     for k in 0..xs.len() / 4 {
         let (sx, sy, nx, ny, wx, _wy, ex, _ey) =
             (xs[4 * k], ys[4 * k], xs[4 * k + 1], ys[4 * k + 1], xs[4 * k + 2], ys[4 * k + 2], xs[4 * k + 3], ys[4 * k + 3]);
         let _ = (sx, nx);
-        south = south.max(sy);
-        north = north.min(ny);
-        west = west.max(wx);
-        east = east.min(ex);
+        // A point off the earth sets no limit.
+        let fin = |v: f64| v.is_finite();
+        if fin(sy) {
+            south = south.max(sy);
+        }
+        if fin(ny) {
+            north = north.min(ny);
+        }
+        if fin(wx) {
+            west = west.max(wx);
+        }
+        if fin(ex) {
+            east = east.min(ex);
+        }
     }
+    // At most the whole earth: a map of the world is edged by the meridians of 180°, curved
+    // as its projection has them, and the parallels nearest the poles.
+    // Just inside 180°, which a projection may put on either side.
+    let (west, east, south, north) = (west.max(-179.999), east.min(179.999), south.max(-90.0), north.min(90.0));
     if !(west < east && south < north) {
         return Ok(None);
     }
@@ -2826,6 +2883,86 @@ pub(super) const TYPES: &[NodeType] = &[
         },
     },
 ];
+
+/// The map drawn once for each value of an attribute, in order, at the extent of all of it:
+/// the frames of a moving picture. Layers without the attribute are drawn in every frame.
+fn draw_frames(req: &crate::mapdraw::Request, attr: &str, ctx: &mut NodeCtx) -> Result<crate::model::RasterImage> {
+    let with: Vec<(usize, usize)> = req.layers.iter().enumerate().filter_map(|(li, (t, _))| t.field_index(attr).map(|k| (li, k))).collect();
+    if with.is_empty() {
+        return err(format!("None of the layers has an attribute {}. Choose one that the layers have, such as frame of Animate positions.", attr));
+    }
+    // The values in order, numbers as numbers, and the time of each when a layer says it.
+    let mut values: Vec<String> =
+        with.iter().flat_map(|(li, k)| req.layers[*li].0.features.iter().map(move |f| f.attrs[*k].to_text())).filter(|v| !v.trim().is_empty()).collect();
+    values.sort_by(|a, b| match (parse_number(a), parse_number(b)) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        _ => crate::nodes::alphabetical(a).cmp(&crate::nodes::alphabetical(b)),
+    });
+    values.dedup();
+    if values.is_empty() {
+        return err(format!("{} has no values to draw frames of.", attr));
+    }
+    if values.len() > 3000 {
+        return err(format!("{} has {} values: at most 3000 frames are drawn. Make fewer frames.", attr, values.len()));
+    }
+    let mut times: HashMap<String, String> = HashMap::new();
+    for (li, k) in &with {
+        let t = req.layers[*li].0;
+        if let Some(ti) = t.field_index("frame_time") {
+            for f in &t.features {
+                times.entry(f.attrs[*k].to_text()).or_insert_with(|| f.attrs[ti].to_text());
+            }
+        }
+    }
+    let ext = crate::mapdraw::map_extent(req)?;
+    let gate = ctx.gate;
+    let mut drawn: Vec<(String, crate::model::RasterImage)> = Vec::with_capacity(values.len());
+    for (n, v) in values.iter().enumerate() {
+        if !gate.going() {
+            return Err(GbError(crate::model::STOPPED.into()));
+        }
+        // Each layer with the attribute keeps the features of this frame; the others have no
+        // place in it, though they keep their places in the layer, as the colours go by them.
+        let kept: Vec<(usize, Table)> = with
+            .iter()
+            .map(|(li, k)| {
+                let mut t = req.layers[*li].0.clone();
+                for f in t.features.iter_mut() {
+                    if f.attrs[*k].to_text() != *v {
+                        f.geom = None;
+                    }
+                }
+                (*li, t)
+            })
+            .collect();
+        let mut layers = req.layers.clone();
+        for (li, t) in &kept {
+            layers[*li].0 = t;
+        }
+        let label = times.get(v).cloned().unwrap_or_else(|| v.clone());
+        let mut furniture = req.furniture.clone();
+        furniture.extent = Some(ext);
+        if furniture.title.is_empty() {
+            furniture.title = label.clone();
+        } else {
+            furniture.subtitle = label.clone();
+        }
+        let page = crate::mapdraw::Request { layers, furniture, ..req.clone() };
+        drawn.push((label, crate::mapdraw::draw(&page, &|| gate.going())?));
+        (ctx.progress)("frames drawn", n as u64 + 1, Some(values.len() as u64));
+    }
+    ctx.notes.info(format!("{} frames, one for each {}", drawn.len(), attr));
+    let mut rest = drawn.into_iter();
+    let (_, mut first) = rest.next().ok_or_else(|| GbError("No frame could be drawn.".into()))?;
+    let more: Vec<(String, std::sync::Arc<crate::model::RasterImage>)> = rest.map(|(n, img)| (n, std::sync::Arc::new(img))).collect();
+    let mut pic = first.vector.take().map(|v| (*v).clone()).unwrap_or_default();
+    pic.width = first.width as f32;
+    pic.height = first.height as f32;
+    pic.pages = more;
+    pic.moving = true;
+    first.vector = Some(std::sync::Arc::new(pic));
+    Ok(first)
+}
 
 #[cfg(test)]
 mod template_tests {

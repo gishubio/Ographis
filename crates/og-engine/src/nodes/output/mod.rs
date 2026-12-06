@@ -91,11 +91,13 @@ pub const WRITER_FORMATS: &[(&str, &str)] = &[
     ("png", "PNG image (.png)"),
     ("webp", "WebP image (.webp)"),
     ("gif", "Moving picture, GIF (.gif)"),
+    ("mp4", "Video, MP4 (.mp4)"),
     ("pmtiles", "PMTiles vector tiles (.pmtiles)"),
     ("shp", "Shapefile (.shp)"),
     ("svg", "SVG drawing of a map (.svg)"),
     ("txt", "Text (.txt)"),
     ("xml", "XML (.xml)"),
+    ("bcf", "BCF issues for BIM viewers (.bcf)"),
 ];
 
 /// What an output can write to: the file formats, a GeoSpatial PDF with layers, and a table
@@ -126,6 +128,7 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("jpg", "JPEG image (.jpg)"),
     ("webp", "WebP image (.webp)"),
     ("gif", "Moving picture, GIF (.gif)"),
+    ("mp4", "Video, MP4 (.mp4)"),
     ("tif", "GeoTIFF image (.tif)"),
     ("cog", "Cloud Optimized GeoTIFF (.tif)"),
     ("pdf", "PDF (.pdf)"),
@@ -153,6 +156,7 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("step", "STEP for CAD (.step)"),
     ("stl", "STL for 3D printing (.stl)"),
     ("3mf", "3MF for 3D printing (.3mf)"),
+    ("bcf", "BCF issues for BIM viewers (.bcf)"),
 ];
 
 /// The headings of OUTPUT_FORMATS in the list of the form: (the first format under it, heading).
@@ -547,6 +551,20 @@ pub(super) const WRITER_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Attribute("Input"),
         default: "",
         hint: "OpenUSD: a variant for each value, such as today and plan, to switch between in the 3D program. Empty: none",
+    },
+    ParamSpec {
+        key: "fps",
+        label: "Frames a second",
+        kind: ParamKind::Text,
+        default: "10",
+        hint: "GIF and MP4 of the frames of an animation, as from Frames by of Draw map or Render 3D scene: how many are shown each second. A map series or a sun study as GIF shows each picture for a while, whatever this is",
+    },
+    ParamSpec {
+        key: "bcf_model",
+        label: "IFC model",
+        kind: ParamKind::FileOpen,
+        default: "",
+        hint: "BCF: the IFC file the issues are about. Viewpoints are written in the model's own coordinates, and with the file they are moved back there from the map, by its map conversion. Without it, objects placed on a map get no viewpoint, only their selection",
     },
     ParamSpec { key: "xml_root", label: "Outer element", kind: ParamKind::Text, default: "features", hint: "XML: the element around all of it" },
     ParamSpec { key: "xml_row", label: "Element of a feature", kind: ParamKind::Text, default: "feature", hint: "XML: the element of each feature. Names with a dot become elements within it, a name starting with @ an XML attribute, as @id or adress.@typ, and a list in JSON the element once for each" },
@@ -1034,6 +1052,72 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ctx.files.push(path.clone());
         return Ok(Vec::new());
     }
+    if ext == "bcf" || ext == "bcfzip" {
+        let table = input(inp, "Input");
+        let mut topics = bcf_topics(table);
+        // Viewpoints in the model's own coordinates: back from the map by its map conversion.
+        match p.get("bcf_model").filter(|m| !m.trim().is_empty()) {
+            Some(m) => {
+                let m = ctx.resolve(&m);
+                let bytes = std::fs::read(&m).map_err(|e| GbError(format!("Cannot read {}: {}", m.display(), e)))?;
+                let g = crate::ifc_io::georef_of(&bytes)?;
+                if let (Some((o, turn, scale)), Some(_)) = (g.map, table.crs) {
+                    let scale = if (scale - 1.0).abs() > 1e-9 && scale > 0.01 && scale < 100.0 { scale } else { 1.0 };
+                    let (sn, cs) = turn.sin_cos();
+                    let back = |x: f64, y: f64, z: f64| {
+                        let (dx, dy) = (x - o[0], y - o[1]);
+                        [(cs * dx + sn * dy) / scale, (-sn * dx + cs * dy) / scale, z - o[2]]
+                    };
+                    for t in &mut topics {
+                        if let Some(b) = t.camera {
+                            // The corners of the box, turned back, and the box around them.
+                            let mut lo = [f64::MAX; 3];
+                            let mut hi = [f64::MIN; 3];
+                            for x in [b.min[0], b.max[0]] {
+                                for y in [b.min[1], b.max[1]] {
+                                    for z in [b.min[2], b.max[2]] {
+                                        let q = back(x, y, z);
+                                        for k in 0..3 {
+                                            lo[k] = lo[k].min(q[k]);
+                                            hi[k] = hi[k].max(q[k]);
+                                        }
+                                    }
+                                }
+                            }
+                            t.camera = Some(crate::bcf::Bounds { min: lo, max: hi });
+                        }
+                    }
+                } else if table.crs.is_some() {
+                    // Placed on the map by hand: where the model's own coordinates are is not known.
+                    for t in &mut topics {
+                        t.camera = None;
+                    }
+                    ctx.notes.warn(format!("{} has no map conversion, so the viewpoints cannot be moved back from the map to the model; the topics select the objects without one.", m.display()));
+                }
+            }
+            None if table.crs.is_some() && topics.iter().any(|t| t.camera.is_some()) => {
+                for t in &mut topics {
+                    t.camera = None;
+                }
+                ctx.notes.warn("The objects lie on a map, and BCF looks at them in the model's own coordinates: choose the IFC model to write viewpoints.");
+            }
+            None => {}
+        }
+        crate::bcf::write(&path, &topics, "Ographis")?;
+        let placed = topics.iter().filter(|t| t.camera.is_some()).count();
+        if table.is_empty() {
+            ctx.notes.warn("No features came in, so the BCF has no topics.");
+        } else if !topics.iter().any(|t| !t.global_ids.is_empty()) {
+            ctx.notes.warn("No column GlobalId came in, so the topics select no objects in the model.");
+        }
+        ctx.notes.info(format!(
+            "{} topics written as BCF 2.1, {} with a viewpoint on where the objects are",
+            fmt_count(topics.len() as u64),
+            fmt_count(placed as u64)
+        ));
+        ctx.files.push(path.clone());
+        return Ok(Vec::new());
+    }
     if ext == "xml" && input(inp, "Input").mesh.is_none() {
         let table = input(inp, "Input");
         let root = p.get("xml_root").filter(|r| !r.trim().is_empty()).unwrap_or_else(|| "features".into());
@@ -1428,6 +1512,38 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         if p.get("mode").as_deref() == Some("append") {
             ctx.notes.warn("A picture cannot be added to, so it was written over.".to_string());
         }
+        // The frames of an animation, at a steady pace: as GIF or MP4.
+        let fps = p.get("fps").and_then(|f| f.trim().parse::<f64>().ok()).unwrap_or(10.0).clamp(0.1, 120.0);
+        let moving = table.image.as_ref().and_then(|i| i.vector.as_ref()).is_some_and(|v| v.moving);
+        if ext == "mp4" || (ext == "gif" && moving) {
+            let img = table.image.as_ref().ok_or_else(|| GbError("The stream has no picture.".into()))?;
+            let mut frames: Vec<&crate::model::RasterImage> = vec![img.as_ref()];
+            if let Some(v) = &img.vector {
+                frames.extend(v.pages.iter().map(|(_, i)| i.as_ref()));
+            }
+            if ext == "mp4" {
+                let gate = ctx.gate;
+                let progress = ctx.progress;
+                let n = frames.len() as u64;
+                let bytes = crate::video::write_mp4(&path, &frames, fps.round().max(1.0) as u32, &|k| {
+                    progress("frames encoded", k as u64, Some(n));
+                    gate.going()
+                })?;
+                ctx.notes.info(format!(
+                    "{} frames, {:.1} s at {} frames a second, {:.1} MB",
+                    frames.len(),
+                    frames.len() as f64 / fps.round().max(1.0),
+                    fps.round().max(1.0),
+                    bytes as f64 / 1e6
+                ));
+            } else {
+                let owned: Vec<(String, crate::model::RasterImage)> = frames.iter().map(|f| (String::new(), (*f).clone())).collect();
+                crate::nodes::scene::write_gif_at(&path, &owned, (1000.0 / fps).round() as u32)?;
+                ctx.notes.info(format!("{} frames, {:.1} s", frames.len(), frames.len() as f64 / fps));
+            }
+            ctx.files.push(path.clone());
+            return Ok(Vec::new());
+        }
         // A GIF: the picture, and the pages of a map series or the pictures over time after
         // it, one after another.
         if ext == "gif" {
@@ -1444,7 +1560,7 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             return Ok(Vec::new());
         }
         // A map from Draw map as shapes: written here, without GDAL.
-        let shapes = table.image.as_ref().and_then(|i| i.vector.clone());
+        let shapes = table.image.as_ref().and_then(|i| i.vector.clone()).filter(|v| !v.moving || !v.ops.is_empty());
         if ext == "svg" || (ext == "pdf" && shapes.is_some() && p.get("pdf_as").as_deref() != Some("picture")) {
             let Some(pic) = shapes else {
                 return err(
@@ -1942,4 +2058,45 @@ fn write_beside(path: &Path, stem: &str, schema: &str, ts: &str, ctx: &mut NodeC
     ctx.files.push(s);
     ctx.files.push(t);
     Ok(())
+}
+
+/// A topic of BCF for each feature: its title from title, specification, rule or Name and the
+/// class, what is wrong from ids_failed, message or description, the objects by GlobalId, and
+/// a viewpoint on the geometry when there is one.
+fn bcf_topics(table: &crate::model::Table) -> Vec<crate::bcf::Topic> {
+    let col = |names: &[&str]| names.iter().find_map(|n| table.fields.iter().position(|f| f.name.eq_ignore_ascii_case(n)));
+    let gid = col(&["GlobalId", "global_id", "IfcGuid", "ifc_guid"]);
+    let title = col(&["title", "specification", "rule", "Name", "name"]);
+    let class = col(&["IfcClass", "class"]);
+    let what = col(&["ids_failed", "message", "description", "remark"]);
+    let label = col(&["label", "level"]);
+    let (zmin, zmax) = (col(&["z_min"]), col(&["z_max"]));
+    let text = |f: &crate::model::Feature, k: Option<usize>| k.map(|k| f.attrs[k].to_text()).filter(|s| !s.is_empty() && s != "NULL");
+    table
+        .features
+        .iter()
+        .enumerate()
+        .map(|(n, f)| {
+            let head = match (text(f, title), text(f, class)) {
+                (Some(t), Some(c)) if t != c => format!("{}: {}", t, c),
+                (Some(t), _) => t,
+                (None, Some(c)) => c,
+                (None, None) => format!("Issue {}", n + 1),
+            };
+            let camera = f.geom.as_ref().and_then(geo::BoundingRect::bounding_rect).map(|r| {
+                let zs: Vec<f64> = f.z.as_deref().map(|z| z.to_vec()).unwrap_or_default();
+                let num = |k: Option<usize>| k.and_then(|k| f.attrs[k].as_f64());
+                let lo = num(zmin).or_else(|| zs.iter().copied().reduce(f64::min)).unwrap_or(0.0);
+                let hi = num(zmax).or_else(|| zs.iter().copied().reduce(f64::max)).unwrap_or(lo);
+                crate::bcf::Bounds { min: [r.min().x, r.min().y, lo], max: [r.max().x, r.max().y, hi] }
+            });
+            crate::bcf::Topic {
+                title: head,
+                description: text(f, what).unwrap_or_default().replace(" | ", "\n"),
+                label: text(f, label).unwrap_or_else(|| "Ographis".into()),
+                global_ids: text(f, gid).into_iter().collect(),
+                camera,
+            }
+        })
+        .collect()
 }

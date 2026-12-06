@@ -34,3 +34,16 @@ jobs:
           # pytest too: ifcopenshell checks the rules of the schema with it.
           pip install --break-system-packages ifcopenshell pytest
           python3 tools/check_ifc.py
+      # The IFC check of Ographis against that of ifcopenshell, on the examples broken on
+      # purpose: the two must find the same rules broken.
+      - name: IFC check against ifcopenshell
+        run: python3 tools/compare_ifc_checks.py target/debug/og
+      # The IDS check against buildingSMART's test cases for IDS 1.0: every pair of an IDS and
+      # an IFC file must pass or fail as its name says. The cases are fetched, not kept here,
+      # as their licence (CC BY-ND 4.0) asks; the commit is fixed so the check does not move.
+      - name: IDS test cases of buildingSMART
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/buildingSMART/IDS /tmp/ids
+          git -C /tmp/ids sparse-checkout set Documentation/ImplementersDocumentation/TestCases
+          git -C /tmp/ids checkout 870f9c4e6e8f414e737b4d84ca1aa9b46fc6c8f3
+          OG_IDS_TESTCASES=/tmp/ids/Documentation/ImplementersDocumentation/TestCases cargo test --workspace --exclude og-gui the_test_cases_of_buildingsmart

@@ -1,0 +1,282 @@
+{
+  "format": "ographis/1",
+  "name": "Ships in the Skerries",
+  "description": "Made-up ships in the made-up archipelago, as their AIS comes from a receiver: their positions collected from a file of NMEA sentences, saved, and played as a moving picture: on a map as arrows by kind with a trail behind each, and in 3D as ships as long and wide as AIS says, on the sea among the isles. Written as MP4 and GIF. The same model collects live AIS with the source set to aisstream.io or a receiver over TCP.",
+  "variables": [],
+  "nodes": [
+    {
+      "id": "ais",
+      "type": "PositionCollector",
+      "x": 40,
+      "y": 40,
+      "comment": "AIS sentences of a receiver, as it writes them, with when each came",
+      "params": {
+        "source": "nmea",
+        "url": "made_up_ships.nmea"
+      }
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "x": 360,
+      "y": -80,
+      "comment": "Every position, to add to with later runs",
+      "params": {
+        "path": "out/ships/positions.gpkg"
+      }
+    },
+    {
+      "id": "isles",
+      "type": "Reader",
+      "x": 40,
+      "y": 260,
+      "params": {
+        "path": "made_up_isles.geojson"
+      }
+    },
+    {
+      "id": "sea",
+      "type": "Reader",
+      "x": 40,
+      "y": 420,
+      "comment": "Heights of the isles and depths of the sea",
+      "params": {
+        "path": "made_up_archipelago.tif",
+        "raster_as": "grid"
+      }
+    },
+    {
+      "id": "play",
+      "type": "PositionAnimator",
+      "x": 360,
+      "y": 40,
+      "comment": "Where each ship is every ten seconds, with three minutes of its way behind it",
+      "params": {
+        "frames": "180",
+        "trail": "180",
+        "gap": "3"
+      }
+    },
+    {
+      "id": "chart",
+      "type": "MapRenderer",
+      "x": 680,
+      "y": 40,
+      "params": {
+        "width": "1280",
+        "title": "Ships in the Skerries",
+        "title_place": "top-left",
+        "title_fill": "#ffffffdd",
+        "frames_by": "frame",
+        "background": "colour",
+        "background_colour": "#cfe3ee",
+        "scale_bar": "bottom-right",
+        "legend": "bottom-left",
+        "layers": [
+          {
+            "from": "isles:Output",
+            "name": "Isles",
+            "fill": "#efe6cf",
+            "stroke": "#8a7a5a",
+            "width": 0.8,
+            "label": "name",
+            "label_italic": true,
+            "label_colour": "#5a4a30",
+            "label_size": 13
+          },
+          {
+            "from": "play:Trails",
+            "name": "The way behind",
+            "stroke": "#4f79a6",
+            "width": 1.6,
+            "opacity": 70,
+            "no_legend": true
+          },
+          {
+            "from": "play:Frames",
+            "name": "Ships",
+            "size": 24,
+            "width": 3,
+            "arrow_by": "heading",
+            "color_by": "kind",
+            "ramp": "categories"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "x": 1000,
+      "y": -20,
+      "params": {
+        "path": "out/ships/ships_on_the_chart.mp4",
+        "fps": "12"
+      }
+    },
+    {
+      "id": "gif",
+      "type": "Writer",
+      "x": 1000,
+      "y": 100,
+      "params": {
+        "path": "out/ships/ships_on_the_chart.gif",
+        "fps": "12"
+      }
+    },
+    {
+      "id": "hulls",
+      "type": "PositionAnimator",
+      "x": 360,
+      "y": 300,
+      "comment": "The ships as 3D shapes, three times their size, to be seen from afar",
+      "params": {
+        "frames": "60",
+        "look": "shapes",
+        "size": "6",
+        "trail": "0",
+        "gap": "3"
+      }
+    },
+    {
+      "id": "scene",
+      "type": "SceneRenderer",
+      "x": 680,
+      "y": 300,
+      "params": {
+        "width": "1280",
+        "height": "720",
+        "view_azimuth": "200",
+        "elevation": "35",
+        "zoom": "220",
+        "background": "sky",
+        "water": "level",
+        "water_level": "0",
+        "frames_by": "frame",
+        "quality": "4"
+      }
+    },
+    {
+      "id": "mp4_3d",
+      "type": "Writer",
+      "x": 1000,
+      "y": 300,
+      "params": {
+        "path": "out/ships/ships_in_3d.mp4",
+        "fps": "12"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "ais",
+        "Output"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ais",
+        "Output"
+      ],
+      "to": [
+        "play",
+        "Positions"
+      ]
+    },
+    {
+      "from": [
+        "isles",
+        "Output"
+      ],
+      "to": [
+        "chart",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Trails"
+      ],
+      "to": [
+        "chart",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Frames"
+      ],
+      "to": [
+        "chart",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Map"
+      ],
+      "to": [
+        "gif",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ais",
+        "Output"
+      ],
+      "to": [
+        "hulls",
+        "Positions"
+      ]
+    },
+    {
+      "from": [
+        "hulls",
+        "Frames"
+      ],
+      "to": [
+        "scene",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "sea",
+        "Output"
+      ],
+      "to": [
+        "scene",
+        "Terrain"
+      ]
+    },
+    {
+      "from": [
+        "scene",
+        "Image"
+      ],
+      "to": [
+        "mp4_3d",
+        "Input"
+      ]
+    }
+  ]
+}

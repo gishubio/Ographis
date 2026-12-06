@@ -1,0 +1,436 @@
+{
+  "format": "ographis/1",
+  "name": "Aircraft over Scandinavia now",
+  "description": "The aircraft within 250 nautical miles of Gothenburg now, from adsb.lol, each an aircraft turned the way it flies and coloured by its height. Another place: change lat, lon and dist in the address. Needs the internet",
+  "nodes": [
+    {
+      "id": "adsb",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -47.0,
+      "y": 18.0,
+      "params": {
+        "url": "'https://api.adsb.lol/v2/lat/57.7/lon/12.0/dist/250'"
+      },
+      "comment": "Aircraft within 250 nautical miles of Gothenburg now, from adsb.lol, gathered by volunteers' receivers and open under the Open Database License (ODbL 1.0), without a key. Fetched again every run"
+    },
+    {
+      "id": "countries",
+      "type": "Reader",
+      "name": "Input",
+      "x": -46.0,
+      "y": 295.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
+      },
+      "comment": "Countries, Natural Earth 1:50 million"
+    },
+    {
+      "id": "europe",
+      "type": "Tester",
+      "name": "Test",
+      "x": 238.0,
+      "y": 286.0,
+      "params": {
+        "test": "CONTINENT = 'Europe'"
+      },
+      "comment": "Europe only: the whole world cannot be put in SWEREF 99 TM"
+    },
+    {
+      "id": "aircraft",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 240.0,
+      "y": 20.0,
+      "params": {
+        "attribute": "_response",
+        "path": "ac"
+      },
+      "comment": "Each aircraft a feature"
+    },
+    {
+      "id": "countries_sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 458.0,
+      "y": 286.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "EPSG 4326 -> 3006",
+      "comment_box": [
+        30.0,
+        -38.0,
+        118.0,
+        26.0
+      ]
+    },
+    {
+      "id": "in_the_air",
+      "type": "Tester",
+      "name": "Test",
+      "x": 460.0,
+      "y": 20.0,
+      "params": {
+        "test": "alt_baro <> 'ground' and lat is not null and track is not null"
+      },
+      "comment": "Those in the air, with a place and a track: on the ground alt_baro is ground"
+    },
+    {
+      "id": "height",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 680.0,
+      "y": 20.0,
+      "params": {
+        "expression": "round(alt_baro * 0.3048)",
+        "name": "height_m"
+      },
+      "comment": "The height in metres, from the barometric height in feet"
+    },
+    {
+      "id": "points",
+      "type": "PointCreator",
+      "name": "Create points from x and y",
+      "x": 933.0,
+      "y": 25.0,
+      "params": {
+        "crs": "EPSG:4326",
+        "x": "lon",
+        "y": "lat"
+      },
+      "comment": "Create points from x and y",
+      "comment_box": [
+        21.0,
+        -42.0,
+        157.0,
+        26.0
+      ]
+    },
+    {
+      "id": "sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 1188.0,
+      "y": 25.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "EPSG 4326 -> 3006",
+      "comment_box": [
+        29.0,
+        -45.0,
+        118.0,
+        26.0
+      ]
+    },
+    {
+      "id": "box",
+      "type": "BoundingBoxReplacer",
+      "name": "Replace with bounding box",
+      "x": 1401.0,
+      "y": 227.0,
+      "params": {
+        "for": "together"
+      },
+      "comment": "One rectangle around all the aircraft",
+      "comment_box": [
+        44.0,
+        -62.0,
+        135.0,
+        45.0
+      ]
+    },
+    {
+      "id": "near",
+      "type": "Bufferer",
+      "name": "Buffer",
+      "x": 1699.0,
+      "y": 228.0,
+      "params": {
+        "corners": "mitre",
+        "distance": "30000"
+      },
+      "comment": "The area of the map: the rectangle and 30 km around it, with sharp corners",
+      "comment_box": [
+        -19.0,
+        -72.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "land",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1889.0,
+      "y": 394.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clipper",
+            "Clippee"
+          ]
+        }
+      },
+      "comment": "Land within the area of the map",
+      "comment_box": [
+        -7.0,
+        -62.0,
+        121.0,
+        42.0
+      ]
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2122.0,
+      "y": 57.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#dbe7ee",
+        "crs": "EPSG:3006",
+        "grid": "degrees",
+        "layers": [
+          {
+            "from": "sweref:Reprojected",
+            "name": "Aircraft by height, m",
+            "fill": "#333333",
+            "stroke": "#ffffff",
+            "width": 0.6,
+            "size": 22,
+            "icon": "airport",
+            "icon_style": "plain",
+            "arrow_by": "track",
+            "color_by": "height_m",
+            "ramp": "rainbow",
+            "classes": 6,
+            "method": "equal",
+            "label": "flight",
+            "label_size": 9,
+            "label_place": "auto"
+          },
+          {
+            "from": "land:Inside",
+            "name": "Land",
+            "fill": "#f4f1ea",
+            "stroke": "#b9b4a8",
+            "width": 0.6,
+            "legend": false
+          }
+        ],
+        "legend": "bottom-left",
+        "margin": "0",
+        "scale_bar": "bottom-right",
+        "subtitle": "Within 250 nautical miles of Gothenburg. ADS-B: adsb.lol, ODbL 1.0",
+        "title": "Aircraft over Scandinavia now",
+        "width": "1800"
+      },
+      "comment": "Each aircraft an aircraft of Maki (airport) turned the way it flies by Arrow by, coloured by its height, with its flight number",
+      "comment_box": [
+        -32.0,
+        -106.0,
+        170.0,
+        90.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2348.0,
+      "y": 89.0,
+      "params": {
+        "path": "out/aircraft_now.png"
+      },
+      "comment": "Map as PNG",
+      "comment_box": [
+        16.0,
+        -40.0,
+        86.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "adsb",
+        "Output"
+      ],
+      "to": [
+        "aircraft",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "aircraft",
+        "Exploded"
+      ],
+      "to": [
+        "in_the_air",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "box",
+        "Output"
+      ],
+      "to": [
+        "near",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "europe",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "countries_sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "land",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "europe",
+        "Passed"
+      ],
+      "to": [
+        "countries_sweref",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "height",
+        "Output"
+      ],
+      "to": [
+        "points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "in_the_air",
+        "Passed"
+      ],
+      "to": [
+        "height",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "near",
+        "Buffered"
+      ],
+      "to": [
+        "land",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "points",
+        "Points"
+      ],
+      "to": [
+        "sweref",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "box",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -67.0,
+      "y": -150.0,
+      "w": 219.0,
+      "h": 597.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 2328.0,
+      "y": 5.0,
+      "w": 168.0,
+      "h": 178.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Prepare data for map",
+      "x": 208.0,
+      "y": -100.0,
+      "w": 1819.0,
+      "h": 634.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Create map",
+      "x": 2071.0,
+      "y": -94.0,
+      "w": 206.0,
+      "h": 276.0,
+      "color": "orange",
+      "locked": true
+    }
+  ]
+}

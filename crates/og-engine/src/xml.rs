@@ -5,6 +5,7 @@
 use crate::model::{GbError, Result, Value};
 use quick_xml::events::Event;
 use serde_json::{Map, Value as Json};
+use std::collections::HashMap;
 
 /// A text that reads as a number: without a leading zero, so that codes such as 0123 stay
 /// text, as they are meant.
@@ -88,6 +89,216 @@ fn close(e: Open) -> Json {
         obj.insert("value".into(), number_of(text).unwrap_or_else(|| Json::String(text.to_string())));
     }
     Json::Object(obj)
+}
+
+/// From this size on, XML is read as it streams by, record by record, rather than whole.
+pub const STREAM_FROM: u64 = 32 << 20;
+
+/// Whether a file is in UTF-8, as streaming reads it: no other encoding declared, and no
+/// byte order mark of UTF-16.
+pub fn is_utf8(file: &std::path::Path) -> bool {
+    use std::io::Read;
+    let mut head = [0u8; 256];
+    let n = std::fs::File::open(file).and_then(|mut f| f.read(&mut head)).unwrap_or(0);
+    let head = &head[..n];
+    if head.starts_with(&[0xFF, 0xFE]) || head.starts_with(&[0xFE, 0xFF]) {
+        return false;
+    }
+    let text = String::from_utf8_lossy(head).to_ascii_lowercase();
+    match text.find("encoding=") {
+        Some(k) => {
+            let rest = text[k + 9..].trim_start_matches(['"', '\'']);
+            rest.starts_with("utf-8") || rest.starts_with("utf8")
+        }
+        None => true,
+    }
+}
+
+/// Reads the records of a large XML file as it streams by, without the whole file or the
+/// whole tree in memory: each record becomes JSON as `to_json` makes it, and is handed on.
+/// The records are those at the path, such as Fastigheter.Fastighet, or else the longest
+/// list of elements with elements or attributes of their own, as `json::find_records` finds
+/// them in the whole tree. Gives the path read, or None when there is no such list and the
+/// file must be read whole. `going` is told how many bytes are read, and stops it when false.
+pub fn stream_records(
+    file: &std::path::Path,
+    keep_prefixes: bool,
+    records: Option<&str>,
+    going: &dyn Fn(u64) -> bool,
+    each: &mut dyn FnMut(Json),
+) -> Result<Option<String>> {
+    let open = || -> Result<quick_xml::Reader<std::io::BufReader<std::fs::File>>> {
+        let f = std::fs::File::open(file).map_err(|e| GbError(format!("Cannot read {}: {}", file.display(), e)))?;
+        Ok(quick_xml::Reader::from_reader(std::io::BufReader::with_capacity(1 << 20, f)))
+    };
+    let failed = |r: &quick_xml::Reader<std::io::BufReader<std::fs::File>>, e: quick_xml::Error| {
+        GbError(format!("The XML could not be read at byte {}: {}", r.buffer_position(), e))
+    };
+    let mut buf = Vec::new();
+    // The path to the records: as given, or the longest list, found in a first reading that
+    // only counts.
+    let target: Vec<String> = match records.map(str::trim).filter(|r| !r.is_empty()) {
+        Some(r) if r.contains(['[', ']']) => return Ok(None),
+        Some(r) => r.split('.').map(|s| s.to_string()).collect(),
+        None => {
+            let mut reader = open()?;
+            let mut path: Vec<String> = Vec::new();
+            // For each open element: how many of each child it has, and which children were
+            // objects (with attributes or elements).
+            let mut counts: Vec<HashMap<String, usize>> = Vec::new();
+            let mut objecty: Vec<bool> = Vec::new();
+            let mut best: Option<(Vec<String>, usize)> = None;
+            let child_of = |counts: &mut Vec<HashMap<String, usize>>, name: &str| {
+                if let Some(c) = counts.last_mut() {
+                    *c.entry(name.to_string()).or_default() += 1;
+                }
+            };
+            let mut objects: std::collections::HashSet<Vec<String>> = Default::default();
+            let mut events = 0u64;
+            loop {
+                buf.clear();
+                match reader.read_event_into(&mut buf) {
+                    Ok(Event::Start(e)) => {
+                        let name = local(e.name().as_ref(), keep_prefixes);
+                        child_of(&mut counts, &name);
+                        if let Some(o) = objecty.last_mut() {
+                            *o = true;
+                        }
+                        path.push(name);
+                        counts.push(HashMap::new());
+                        objecty.push(e.attributes().flatten().any(|a| !a.key.as_ref().starts_with("xmlns")));
+                    }
+                    Ok(Event::Empty(e)) => {
+                        let name = local(e.name().as_ref(), keep_prefixes);
+                        child_of(&mut counts, &name);
+                        if let Some(o) = objecty.last_mut() {
+                            *o = true;
+                        }
+                        if e.attributes().flatten().any(|a| !a.key.as_ref().starts_with("xmlns")) {
+                            let mut p = path.clone();
+                            p.push(name);
+                            objects.insert(p);
+                        }
+                    }
+                    Ok(Event::End(_)) => {
+                        let Some(c) = counts.pop() else { break };
+                        if objecty.pop() == Some(true) {
+                            objects.insert(path.clone());
+                        }
+                        for (child, n) in c {
+                            let mut p = path.clone();
+                            p.push(child);
+                            if n > 1 && p.len() <= 9 && best.as_ref().is_none_or(|b| n > b.1) {
+                                best = Some((p, n));
+                            }
+                        }
+                        path.pop();
+                    }
+                    Ok(Event::Eof) => break,
+                    Ok(_) => {}
+                    Err(e) => return Err(failed(&reader, e)),
+                }
+                events += 1;
+                if events.is_multiple_of(4096) && !going(reader.buffer_position()) {
+                    return Err(GbError("Stopped.".into()));
+                }
+            }
+            // The longest list whose elements are objects.
+            match best.filter(|b| objects.contains(&b.0)) {
+                Some((p, _)) => p,
+                None => return Ok(None),
+            }
+        }
+    };
+    let mut reader = open()?;
+    let mut path: Vec<String> = Vec::new();
+    // The record being read, and the elements open within it.
+    let mut stack: Vec<Open> = Vec::new();
+    let attrs_of = |e: &quick_xml::events::BytesStart| -> Map<String, Json> {
+        let mut m = Map::new();
+        for a in e.attributes().flatten() {
+            let key = local(a.key.as_ref(), keep_prefixes);
+            if a.key.as_ref().starts_with("xmlns") || key == "schemaLocation" {
+                continue;
+            }
+            let v = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map(|c| c.into_owned()).unwrap_or_default();
+            m.insert(key, number_of(&v).unwrap_or(Json::String(v)));
+        }
+        m
+    };
+    let mut found = 0usize;
+    let mut events = 0u64;
+    loop {
+        buf.clear();
+        match reader.read_event_into(&mut buf) {
+            Ok(Event::Start(e)) => {
+                let name = local(e.name().as_ref(), keep_prefixes);
+                path.push(name.clone());
+                if !stack.is_empty() || path == target {
+                    stack.push(Open::new(name, attrs_of(&e)));
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let name = local(e.name().as_ref(), keep_prefixes);
+                if !stack.is_empty() {
+                    let v = close(Open::new(name.clone(), attrs_of(&e)));
+                    if let Some(parent) = stack.last_mut() {
+                        parent.child(name, v);
+                    }
+                } else {
+                    path.push(name.clone());
+                    if path == target {
+                        found += 1;
+                        each(close(Open::new(name, attrs_of(&e))));
+                    }
+                    path.pop();
+                }
+            }
+            Ok(Event::Text(t)) => {
+                if let Some(top) = stack.last_mut() {
+                    let raw = std::borrow::Cow::<str>::Borrowed(t.as_ref()).into_owned();
+                    top.text.push_str(&quick_xml::escape::unescape(&raw).map(|c| c.into_owned()).unwrap_or(raw));
+                }
+            }
+            Ok(Event::CData(t)) => {
+                if let Some(top) = stack.last_mut() {
+                    top.text.push_str(&std::borrow::Cow::<str>::Borrowed(t.as_ref()));
+                }
+            }
+            Ok(Event::GeneralRef(r)) => {
+                if let Some(top) = stack.last_mut() {
+                    let name = std::borrow::Cow::<str>::Borrowed(r.as_ref()).into_owned();
+                    let c = quick_xml::escape::unescape(&format!("&{};", name)).map(|c| c.into_owned()).unwrap_or_default();
+                    top.text.push_str(&c);
+                }
+            }
+            Ok(Event::End(_)) => {
+                if let Some(e) = stack.pop() {
+                    let name = e.name.clone();
+                    let v = close(e);
+                    match stack.last_mut() {
+                        Some(parent) => parent.child(name, v),
+                        None => {
+                            found += 1;
+                            each(v);
+                        }
+                    }
+                }
+                path.pop();
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(e) => return Err(failed(&reader, e)),
+        }
+        events += 1;
+        if events.is_multiple_of(4096) && !going(reader.buffer_position()) {
+            return Err(GbError("Stopped.".into()));
+        }
+    }
+    if found == 0 && records.is_some() {
+        return Err(GbError(format!("There is nothing at {} in the XML.", target.join("."))));
+    }
+    Ok(Some(target.join(".")))
 }
 
 /// An XML text as JSON: an object with the root element under its name. Attributes are
@@ -335,5 +546,45 @@ mod tests {
         assert_eq!(to_json_with(g, true).unwrap()["a:x"]["b:name"], 2);
         assert_eq!(to_json(g).unwrap()["x"]["name"], serde_json::json!([1, 2]));
         assert!(to_json(&w).is_ok());
+    }
+
+    #[test]
+    fn records_streamed_are_those_of_the_whole_tree() {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<Register xmlns:x="urn:x"><Meta><Made>2026</Made></Meta>
+  <Fastigheter>
+    <Fastighet id="1"><Namn>Gården 1:2</Namn><Adress><Gata>Storgatan &amp; Co</Gata><Nr>4</Nr></Adress><Agare>A</Agare><Agare>B</Agare></Fastighet>
+    <Fastighet id="2"><Namn><![CDATA[Ån <3>]]></Namn></Fastighet>
+    <Fastighet id="3"/>
+  </Fastigheter>
+  <Kommun><Kod>1384</Kod></Kommun><Kommun><Kod>1480</Kod></Kommun>
+</Register>"#;
+        let dir = std::env::temp_dir().join(format!("og-xmlstream-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("r.xml");
+        std::fs::write(&file, text).unwrap();
+        assert!(is_utf8(&file));
+        let lists = crate::json::Lists::Text;
+        let whole = |records: Option<&str>| {
+            let v = to_json(text).unwrap();
+            crate::json::table_of(&v, records, lists, false, &mut Default::default()).unwrap()
+        };
+        let streamed = |records: Option<&str>| {
+            let mut rows = crate::json::Rows::default();
+            let at = stream_records(&file, false, records, &|_| true, &mut |r| rows.push(crate::json::row_of(&r, lists, false))).unwrap().unwrap();
+            (rows.table(), at)
+        };
+        for records in [None, Some("Register.Kommun")] {
+            let (t, at) = streamed(records);
+            let w = whole(records);
+            assert_eq!(at, records.unwrap_or("Register.Fastigheter.Fastighet"));
+            assert_eq!(t.fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>(), w.fields.iter().map(|f| f.name.clone()).collect::<Vec<_>>());
+            assert_eq!(t.features.iter().map(|f| f.attrs.clone()).collect::<Vec<_>>(), w.features.iter().map(|f| f.attrs.clone()).collect::<Vec<_>>());
+        }
+        assert_eq!(streamed(None).0.len(), 3);
+        // Another encoding is read whole.
+        std::fs::write(&file, "<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a/>").unwrap();
+        assert!(!is_utf8(&file));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

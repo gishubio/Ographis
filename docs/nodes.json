@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.97.0",
+  "version": "0.97.1",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -532,7 +532,7 @@
       "outputs": [
         "Output"
       ],
-      "outputs_follow_settings": false,
+      "outputs_follow_settings": true,
       "offered": true,
       "params": [
         {
@@ -1075,6 +1075,46 @@
           "hint": "Each property as an attribute, such as Pset_WallCommon.IsExternal, also quantities and those of the type"
         },
         {
+          "key": "ifc_check",
+          "label": "Check the file",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "off",
+              "label": "No"
+            },
+            {
+              "value": "schema",
+              "label": "The syntax and the schema"
+            },
+            {
+              "value": "all",
+              "label": "Also the rules of the schema and good practice"
+            }
+          ],
+          "default": "off",
+          "hint": "Against the specification of its version, IFC2X3, IFC4 or IFC4.3, as buildingSMART publishes it. What the file does not keep comes out on Remarks, a row for each with the file, the record, the rule and why. Of a Revit project, the IFC that rvt-rs writes from it is checked: what is wrong there is rather rvt-rs's than the project's"
+        },
+        {
+          "key": "ifc_check_stop",
+          "label": "When the file has errors",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "go",
+              "label": "Read it anyway"
+            },
+            {
+              "value": "stop",
+              "label": "Stop the run"
+            }
+          ],
+          "default": "go",
+          "hint": "Stop, for a model that must not go on with a file that breaks the specification"
+        },
+        {
           "key": "splat_up",
           "label": "Upwards in the scene",
           "kind": "choice",
@@ -1603,6 +1643,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -1709,6 +1753,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "",
@@ -2341,6 +2389,22 @@
           "hint": "OpenUSD: a variant for each value, such as today and plan, to switch between in the 3D program. Empty: none"
         },
         {
+          "key": "fps",
+          "label": "Frames a second",
+          "kind": "text",
+          "shape": "a string",
+          "default": "10",
+          "hint": "GIF and MP4 of the frames of an animation, as from Frames by of Draw map or Render 3D scene: how many are shown each second. A map series or a sun study as GIF shows each picture for a while, whatever this is"
+        },
+        {
+          "key": "bcf_model",
+          "label": "IFC model",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "BCF: the IFC file the issues are about. Viewpoints are written in the model's own coordinates, and with the file they are moved back there from the map, by its map conversion. Without it, objects placed on a map get no viewpoint, only their selection"
+        },
+        {
           "key": "xml_root",
           "label": "Outer element",
           "kind": "text",
@@ -2922,6 +2986,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -3028,6 +3096,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "pptx"
@@ -3217,6 +3289,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -3323,6 +3399,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "geopdf"
@@ -3750,6 +3830,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -3856,6 +3940,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "qgis"
@@ -3890,18 +3978,6 @@
             {
               "value": "osm",
               "label": "OpenStreetMap"
-            },
-            {
-              "value": "carto_light",
-              "label": "Light grey (CARTO Positron)"
-            },
-            {
-              "value": "carto_voyager",
-              "label": "Soft colours (CARTO Voyager)"
-            },
-            {
-              "value": "carto_dark",
-              "label": "Dark (CARTO Dark Matter)"
             },
             {
               "value": "own",
@@ -4045,6 +4121,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -4151,6 +4231,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "webmap"
@@ -4203,18 +4287,6 @@
             {
               "value": "osm",
               "label": "OpenStreetMap"
-            },
-            {
-              "value": "carto_light",
-              "label": "Light grey (CARTO Positron)"
-            },
-            {
-              "value": "carto_voyager",
-              "label": "Soft colours (CARTO Voyager)"
-            },
-            {
-              "value": "carto_dark",
-              "label": "Dark (CARTO Dark Matter)"
             },
             {
               "value": "own",
@@ -4621,6 +4693,10 @@
               "label": "Moving picture, GIF (.gif)"
             },
             {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
               "value": "tif",
               "label": "GeoTIFF image (.tif)"
             },
@@ -4727,6 +4803,10 @@
             {
               "value": "3mf",
               "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
             }
           ],
           "default": "postgis"
@@ -9882,18 +9962,6 @@
               "label": "OpenStreetMap"
             },
             {
-              "value": "carto_light",
-              "label": "Light grey (CARTO Positron)"
-            },
-            {
-              "value": "carto_voyager",
-              "label": "Soft colours (CARTO Voyager)"
-            },
-            {
-              "value": "carto_dark",
-              "label": "Dark (CARTO Dark Matter)"
-            },
-            {
               "value": "own",
               "label": "One of my own, or an address"
             }
@@ -10774,6 +10842,14 @@
           "shape": "a string",
           "default": "",
           "hint": "An attribute of a layer, such as kommunnamn: a map of each feature of it, centred on it and named by it, as pages of one PDF or a file each. Empty: one map"
+        },
+        {
+          "key": "frames_by",
+          "label": "Frames by",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
         },
         {
           "key": "focus",
@@ -11757,6 +11833,14 @@
           "hint": "A folder beside the model where each picture is written as PNG, named by date and time. Empty: only the sheet of them all"
         },
         {
+          "key": "frames_by",
+          "label": "Frames by",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture"
+        },
+        {
           "key": "gif",
           "label": "Also as a moving picture",
           "kind": "text",
@@ -12407,6 +12491,125 @@
           "shape": "a string",
           "default": "0",
           "hint": "Sharp in a band across the middle and blurred above and below it, with livelier colours, so that a town looks like a model of itself. Best from above"
+        },
+        {
+          "key": "detail",
+          "label": "What surfaces are made of",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Roof tiles in rows, sheet metal with its seams, brick, wooden boards, plaster and concrete, each with its relief and play of tone, by the names of the materials (for IFC the class, as IfcRoof) and how the surfaces lie. Glass shows a dim room behind it. Not on surfaces with a texture of their own"
+        },
+        {
+          "key": "round_edges",
+          "label": "Rounded edges",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Sharp outer edges rounded a little, so that they catch the light as real edges do"
+        },
+        {
+          "key": "verticals",
+          "label": "Upright lines",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "Upright when the camera is lower than 20°, as architects photograph"
+            },
+            {
+              "value": "upright",
+              "label": "Always upright"
+            },
+            {
+              "value": "tilt",
+              "label": "As the camera tilts"
+            }
+          ],
+          "default": "auto",
+          "hint": "Upright, as an architect's camera with a shifted lens keeps walls upright, rather than leaning in as the camera tilts"
+        },
+        {
+          "key": "gravel",
+          "label": "Gravel around the buildings in m",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.5",
+          "hint": "Under a sky, without a terrain: a strip of gravel this wide around the foot of the buildings, with a stone edge to the lawn. 0: none"
+        },
+        {
+          "key": "woods",
+          "label": "Woods on the horizon",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "Under a sky, without a terrain: a hazy edge of woods far off, where the lawn meets the sky"
+        },
+        {
+          "key": "denoise",
+          "label": "Smooth the grain",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "true",
+          "hint": "The grain that few rays per pixel leave smoothed, without blurring edges, textures and shadows. A smooth picture at Good rather than Best"
+        },
+        {
+          "key": "finish",
+          "label": "Finish",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "photo",
+              "label": "As a photo: a glow around the brightest, a little more depth, darker corners"
+            },
+            {
+              "value": "plain",
+              "label": "Plain, as the rays give it"
+            }
+          ],
+          "default": "photo"
         },
         {
           "key": "season",
@@ -17064,13 +17267,14 @@
       "title": "Check against IDS",
       "group": "tool",
       "category": "3D models and views",
-      "description": "Checks the objects of an IFC model against an Information Delivery Specification (IDS 1.0): for each specification, the objects it applies to by class, attribute, property, material or storey, and what they must have, may have or must not have, with values as they are or as a list, a pattern or a range. Objects that meet every specification that applies go to Passed, the others to Failed with what they lack in ids_failed. The log tells how many meet each specification. Classifications are not read from IFC, so they cannot be checked, and the log says so.",
+      "description": "Checks the objects of an IFC model against an Information Delivery Specification (IDS 1.0): for each specification, the objects it applies to by class, attribute, classification, property, material or what they are part of, and what they must have, may have or must not have, with values as they are or as a list, a pattern or a range. Objects that meet every specification that applies go to Passed, the others to Failed with what they lack in ids_failed. Specifications tells for each how many objects it applies to, how many fail, and whether the model meets it, as the minimum and maximum number of such objects ask too. With the IFC model chosen, every facet is checked on the model itself, as buildingSMART's test cases have it: classifications and their parents, what objects are part of through aggregates, groups, systems, spatial structure and nesting, data types, values in the units of the project, and what occurrences have from their types. Without it, the columns of the objects that come in are checked, which have no classifications and no more than the storey of what an object is part of.",
       "inputs": [
         "Input"
       ],
       "outputs": [
         "Passed",
-        "Failed"
+        "Failed",
+        "Specifications"
       ],
       "outputs_follow_settings": false,
       "offered": true,
@@ -17082,6 +17286,14 @@
           "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
           "default": "",
           "hint": "The requirements as buildingSMART's Information Delivery Specification (.ids), such as a client's demands on the model"
+        },
+        {
+          "key": "model",
+          "label": "IFC model",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "The IFC file to check. With it, every facet of IDS 1.0 is checked on the model itself, as buildingSMART's test cases have it: classifications, what objects are part of, data types, units and what occurrences have from their types. Objects that come in are then sorted by their GlobalId. Without it, the objects that come in are checked by their columns."
         }
       ]
     },
@@ -17898,6 +18110,292 @@
           "shape": "a string",
           "default": "",
           "hint": "At most this long for a request with all its tries: then the last answer or error stands. Empty: as long as the tries take"
+        }
+      ]
+    },
+    {
+      "type": "PositionCollector",
+      "title": "Collect positions",
+      "group": "input",
+      "category": "Web",
+      "description": "Where vehicles and ships are, collected for a while: a web API in JSON read again and again, such as the vehicle positions of Västtrafik; the GTFS Realtime vehicle positions of public transport, such as those of Trafiklab; AIS of ships from aisstream.io; or AIS as NMEA from a receiver over TCP or from a file. Each position is a point in WGS 84 with who (id), when (time, in UTC), speed in metres a second, heading and course in degrees, and what else the source tells, such as the line, or the name, kind, length and width of a ship. A position is kept once, though a vehicle stands still between readings. Save them with Output, add to them with a scheduled run, draw them as tracks with Tracks and stops, or play them with Animate positions.",
+      "inputs": [],
+      "outputs": [
+        "Output"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "source",
+          "label": "Source",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "web",
+              "label": "A web API in JSON, read again and again"
+            },
+            {
+              "value": "gtfsrt",
+              "label": "GTFS Realtime vehicle positions"
+            },
+            {
+              "value": "aisstream",
+              "label": "AIS of ships from aisstream.io"
+            },
+            {
+              "value": "nmea",
+              "label": "AIS as NMEA, from a receiver (tcp://) or a file"
+            }
+          ],
+          "default": "web",
+          "hint": "Where the positions come from"
+        },
+        {
+          "key": "url",
+          "label": "Address",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The address of the API or feed, such as https://ext-api.vasttrafik.se/pr/v4/positions?… or the GTFS Realtime VehiclePositions.pb of Trafiklab. For NMEA tcp://host:port of a receiver, such as tcp://153.44.253.27:5631 of the Norwegian Coastal Administration, or a file of NMEA lines. For aisstream.io it may be left empty"
+        },
+        {
+          "key": "connection",
+          "label": "API connection",
+          "kind": "api_connection",
+          "shape": "the name of an API connection in the settings of the user",
+          "default": "",
+          "hint": "The key or login the source needs, kept in the settings, never in the model. aisstream.io: a connection with the key"
+        },
+        {
+          "key": "area",
+          "label": "Area",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "West, south, east, north in degrees (WGS 84), such as 11.5, 57.5, 12.2, 57.9 for Göteborg. Only positions within it are kept; aisstream.io sends only those. Empty: all"
+        },
+        {
+          "key": "every",
+          "label": "Read every",
+          "kind": "text",
+          "shape": "a string",
+          "default": "15",
+          "hint": "Seconds between two readings of a web API or feed. Streams send as positions come"
+        },
+        {
+          "key": "minutes",
+          "label": "For",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "Minutes to collect, then the positions go on in the model. 0: read once. A file is read whole"
+        },
+        {
+          "key": "most",
+          "label": "At most",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Positions. Collecting stops when so many have come. Empty: no limit"
+        },
+        {
+          "key": "records",
+          "label": "Records at",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Web API: the path in the JSON to the list of vehicles, such as data.vehicles. Empty: found"
+        },
+        {
+          "key": "id_field",
+          "label": "Who",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Web API: the name in each record that tells the vehicles apart, such as id or detailsReference. Empty: found by its name"
+        },
+        {
+          "key": "lon_field",
+          "label": "Longitude",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Web API: the name of the longitude, such as longitude, lon or lng. Empty: found"
+        },
+        {
+          "key": "lat_field",
+          "label": "Latitude",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Web API: the name of the latitude. Empty: found"
+        },
+        {
+          "key": "time_field",
+          "label": "When",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Web API: the name of when the position was taken, as ISO 8601 or seconds since 1970. Empty: found, or else when it was read"
+        }
+      ]
+    },
+    {
+      "type": "PositionAnimator",
+      "title": "Animate positions",
+      "group": "tool",
+      "category": "Maps",
+      "description": "Where each vehicle or ship is at each moment, from the positions it was seen at, as frames to play: evenly spread from the first to the last, each with the frame and its time (frame_time). Between two positions it is moved smoothly, turning the way it goes, and kept where it was last seen for a while. As points with their heading, for Draw map to draw as arrows or icons by what they are, or as simple 3D shapes for Render 3D scene: buses, trams, trains, cars, arrows, and ships as long and wide as AIS says, with a house and a bridge. Trails gives the way behind each as lines. Draw map and Render 3D scene draw a picture a frame with Frames by frame, and Output writes them as GIF or MP4; the map and 3D views of Ographis play them.",
+      "inputs": [
+        "Positions"
+      ],
+      "outputs": [
+        "Frames",
+        "Trails"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "id",
+          "label": "Who",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Positions",
+          "default": "id",
+          "hint": "What tells the vehicles or ships apart, such as id or mmsi"
+        },
+        {
+          "key": "time",
+          "label": "When",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Positions",
+          "default": "time",
+          "hint": "When each position was taken: ISO 8601 such as 2026-12-04T09:15:00Z, or seconds since 1970"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The first moment, such as 2026-12-04 10:00 in local time. Empty: the first position"
+        },
+        {
+          "key": "to",
+          "label": "To",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The last moment. Empty: the last position"
+        },
+        {
+          "key": "frames",
+          "label": "Frames",
+          "kind": "text",
+          "shape": "a string",
+          "default": "120",
+          "hint": "How many moments to show, evenly spread from the first to the last. 10 frames a second gives 12 seconds"
+        },
+        {
+          "key": "gap",
+          "label": "Gone after",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "Minutes without a position. A vehicle is moved smoothly between its positions and kept where it was last seen for so long; beyond it, it is not shown"
+        },
+        {
+          "key": "trail",
+          "label": "Trail",
+          "kind": "text",
+          "shape": "a string",
+          "default": "60",
+          "hint": "Seconds of the way behind each, as lines on Trails. 0: none"
+        },
+        {
+          "key": "look",
+          "label": "As",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "points",
+              "label": "Points that point the way they go: arrows or icons in Draw map"
+            },
+            {
+              "value": "shapes",
+              "label": "Simple 3D shapes: buses, trams, trains and ships, for Render 3D scene"
+            }
+          ],
+          "default": "points",
+          "hint": "Points to draw on a map, or 3D shapes to render"
+        },
+        {
+          "key": "shape",
+          "label": "Shape",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "By what each is"
+            },
+            {
+              "value": "bus",
+              "label": "Bus"
+            },
+            {
+              "value": "tram",
+              "label": "Tram"
+            },
+            {
+              "value": "train",
+              "label": "Train"
+            },
+            {
+              "value": "ship",
+              "label": "Ship"
+            },
+            {
+              "value": "car",
+              "label": "Car"
+            },
+            {
+              "value": "arrow",
+              "label": "Arrow"
+            }
+          ],
+          "default": "auto",
+          "hint": "3D shapes: one for all, or by what each is, as the attribute below tells"
+        },
+        {
+          "key": "kind",
+          "label": "What each is",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Positions",
+          "default": "",
+          "hint": "An attribute that tells, such as kind of AIS, line.transportMode of Västtrafik or route_type of GTFS: bus, tram, train, ferry or the kind of a ship. Empty: found by its name"
+        },
+        {
+          "key": "size",
+          "label": "Larger by",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "3D shapes: times their size, so that they are seen from afar. Ships take their length and width from AIS"
+        },
+        {
+          "key": "crs",
+          "label": "Coordinate system",
+          "kind": "crs",
+          "shape": "a coordinate system, such as \"EPSG:3006\"",
+          "default": "",
+          "hint": "In metres, for the shapes and the movement. Empty: positions in degrees are put in SWEREF 99 TM in Sweden, and in their UTM zone elsewhere"
         }
       ]
     },

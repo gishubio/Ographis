@@ -63,6 +63,10 @@ pub(super) const BOUNCES: &[(&str, &str)] =
     &[("1", "Once: quick"), ("2", "Twice: lighter in courtyards and arcades, about 1.7 times the time"), ("3", "Three times: about 2.5 times the time")];
 pub(super) const WATERS: &[(&str, &str)] =
     &[("none", "None"), ("level", "A surface at a height: a sea, or the lakes of the terrain"), ("areas", "In the areas connected to Water")];
+pub(super) const VERTICALS: &[(&str, &str)] =
+    &[("auto", "Upright when the camera is lower than 20°, as architects photograph"), ("upright", "Always upright"), ("tilt", "As the camera tilts")];
+pub(super) const FINISHES: &[(&str, &str)] =
+    &[("photo", "As a photo: a glow around the brightest, a little more depth, darker corners"), ("plain", "Plain, as the rays give it")];
 pub(super) const PROJECTIONS: &[(&str, &str)] =
     &[("perspective", "Perspective, as a camera sees"), ("parallel", "Parallel, as an isometric drawing: far is as large as near")];
 pub(super) const WAVES: &[(&str, &str)] = &[("0", "Still, as a mirror"), ("0.35", "Ripples"), ("1", "A fresh breeze")];
@@ -140,6 +144,13 @@ pub(super) const SCENE_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Text,
         default: "",
         hint: "A folder beside the model where each picture is written as PNG, named by date and time. Empty: only the sheet of them all",
+    },
+    ParamSpec {
+        key: "frames_by",
+        label: "Frames by",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture",
     },
     ParamSpec {
         key: "gif",
@@ -461,6 +472,55 @@ pub(super) const SCENE_PARAMS: &[ParamSpec] = &[
         hint: "Sharp in a band across the middle and blurred above and below it, with livelier colours, so that a town looks like a model of itself. Best from above",
     },
     ParamSpec {
+        key: "detail",
+        label: "What surfaces are made of",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "Roof tiles in rows, sheet metal with its seams, brick, wooden boards, plaster and concrete, each with its relief and play of tone, by the names of the materials (for IFC the class, as IfcRoof) and how the surfaces lie. Glass shows a dim room behind it. Not on surfaces with a texture of their own",
+    },
+    ParamSpec {
+        key: "round_edges",
+        label: "Rounded edges",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "Sharp outer edges rounded a little, so that they catch the light as real edges do",
+    },
+    ParamSpec {
+        key: "verticals",
+        label: "Upright lines",
+        kind: ParamKind::Choice(VERTICALS),
+        default: "auto",
+        hint: "Upright, as an architect's camera with a shifted lens keeps walls upright, rather than leaning in as the camera tilts",
+    },
+    ParamSpec {
+        key: "gravel",
+        label: "Gravel around the buildings in m",
+        kind: ParamKind::Text,
+        default: "0.5",
+        hint: "Under a sky, without a terrain: a strip of gravel this wide around the foot of the buildings, with a stone edge to the lawn. 0: none",
+    },
+    ParamSpec {
+        key: "woods",
+        label: "Woods on the horizon",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "Under a sky, without a terrain: a hazy edge of woods far off, where the lawn meets the sky",
+    },
+    ParamSpec {
+        key: "denoise",
+        label: "Smooth the grain",
+        kind: ParamKind::Choice(YES_NO),
+        default: "true",
+        hint: "The grain that few rays per pixel leave smoothed, without blurring edges, textures and shadows. A smooth picture at Good rather than Best",
+    },
+    ParamSpec {
+        key: "finish",
+        label: "Finish",
+        kind: ParamKind::Choice(FINISHES),
+        default: "photo",
+        hint: "",
+    },
+    ParamSpec {
         key: "season",
         label: "Trees, season",
         kind: ParamKind::Choice(SEASONS),
@@ -687,6 +747,14 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         trail_strength: pct("trails", "The car light trails")?,
         fireworks: num("fireworks", "The fireworks", 0.0)?.clamp(0.0, 40.0).round() as u32,
         tilt_shift: pct("tilt_shift", "The tilt-shift")?,
+        denoise: p.get("denoise").as_deref() != Some("false"),
+        detail: p.get("detail").as_deref() != Some("false"),
+        round_edges: p.get("round_edges").as_deref() != Some("false"),
+        upright: false,
+        gravel: num("gravel", "The gravel", 0.5)?.clamp(0.0, 3.0) as f32,
+        woods: p.get("woods").as_deref() != Some("false"),
+        finish: p.get("finish").as_deref() != Some("plain"),
+        bounds: None,
     };
     if s.ice > 0.0 && p.get("water").is_none_or(|w| w == "none") {
         ctx.notes.warn("Ice needs water: choose Water, a surface at a height or the areas on Water.");
@@ -699,6 +767,12 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         s.parallel = parallel;
         s.fov = fov;
     }
+    // Upright lines: as asked, or by itself when the camera is low.
+    s.upright = match p.get("verticals").as_deref() {
+        Some("upright") => true,
+        Some("tilt") => false,
+        _ => s.elevation <= 20.0,
+    };
     let (sun_tint, sky_tint, vivid, wider) = mood_of(&p.get("mood").unwrap_or_default());
     s.sun_tint = sun_tint;
     s.sky_tint = sky_tint;
@@ -860,12 +934,80 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         _ => {}
     }
     let lat_lon = if frames.is_empty() { None } else { Some(place(ctx)?) };
+    // An animation: a picture for each value of an attribute of the models.
+    let frames_by = p.get("frames_by").map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
+    let mut moving: Vec<(String, Vec<crate::mesh::Mesh>)> = Vec::new();
+    if let Some(attr) = &frames_by {
+        if frames.len() > 1 {
+            return err("Frames and a sun study cannot both be rendered: set the sun to one time.");
+        }
+        let with: Vec<(usize, usize)> =
+            models.iter().enumerate().filter(|(_, t)| t.mesh.is_some()).filter_map(|(i, t)| t.field_index(attr).map(|k| (i, k))).collect();
+        if with.is_empty() {
+            return err(format!("No model on Models has an attribute {}, such as frame of Animate positions.", attr));
+        }
+        let mut values: Vec<String> =
+            with.iter().flat_map(|(i, k)| models[*i].features.iter().map(move |f| f.attrs[*k].to_text())).filter(|v| !v.trim().is_empty()).collect();
+        values.sort_by(|a, b| match (a.trim().parse::<f64>(), b.trim().parse::<f64>()) {
+            (Ok(x), Ok(y)) => x.total_cmp(&y),
+            _ => crate::nodes::alphabetical(a).cmp(&crate::nodes::alphabetical(b)),
+        });
+        values.dedup();
+        if values.is_empty() {
+            return err(format!("{} has no values to render frames of: nothing came to Models in any frame.", attr));
+        }
+        if values.len() > 3000 {
+            return err(format!("{} has {} values: at most 3000 frames are rendered.", attr, values.len()));
+        }
+        for v in &values {
+            let mut label = v.clone();
+            let picks: Vec<crate::mesh::Mesh> = with
+                .iter()
+                .map(|(i, k)| {
+                    let t = models[*i];
+                    let rows: Vec<usize> = t.features.iter().enumerate().filter(|(_, f)| f.attrs[*k].to_text() == *v).map(|(r, _)| r).collect();
+                    if let (Some(&r), Some(ti)) = (rows.first(), t.field_index("frame_time")) {
+                        label = t.features[r].attrs[ti].to_text();
+                    }
+                    t.mesh.as_deref().map(|m| m.pick(&rows)).unwrap_or_default()
+                })
+                .collect();
+            moving.push((label, picks));
+        }
+        // The camera frames the whole of it, and stands still.
+        let all: Vec<([f64; 3], [f64; 3])> = meshes.iter().filter_map(|m| m.bounds()).collect();
+        if let Some(first) = all.first() {
+            let mut b = *first;
+            for (lo, hi) in &all {
+                for k in 0..3 {
+                    b.0[k] = b.0[k].min(lo[k]);
+                    b.1[k] = b.1[k].max(hi[k]);
+                }
+            }
+            s.bounds = Some(b);
+        }
+        ctx.notes.info(format!("{} frames, one for each {}", values.len(), attr));
+    }
+    // The models that are in every frame: those without the attribute.
+    let still: Vec<&crate::mesh::Mesh> = match &frames_by {
+        Some(a) => {
+            let moved: Vec<*const crate::mesh::Mesh> = models
+                .iter()
+                .zip(&roofed)
+                .filter(|(t, _)| t.field_index(a).is_some())
+                .filter_map(|(t, r)| r.as_ref().or(t.mesh.as_deref()))
+                .map(|m| m as *const _)
+                .collect();
+            meshes.iter().copied().filter(|m| !moved.contains(&(*m as *const _))).collect()
+        }
+        None => Vec::new(),
+    };
     // The picture is rendered on other threads; this one tells how far it has come, and
     // stops it when the run is stopped.
     let rows = std::sync::atomic::AtomicU64::new(0);
     let stop = std::sync::atomic::AtomicBool::new(false);
     let started = std::time::Instant::now();
-    let count = frames.len().max(1);
+    let count = if moving.is_empty() { frames.len().max(1) } else { moving.len() };
     let total = (s.height * count) as u64;
     let mut pictures: Vec<(String, crate::model::RasterImage)> = Vec::new();
     for k in 0..count {
@@ -889,8 +1031,15 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
                 }
             }
         }
+        let frame_meshes: Vec<&crate::mesh::Mesh> = match moving.get(k) {
+            Some((name, picks)) => {
+                label = name.clone();
+                still.iter().copied().chain(picks.iter().filter(|m| !m.tris.is_empty())).collect()
+            }
+            None => meshes.clone(),
+        };
         let image = std::thread::scope(|scope| {
-            let worker = scope.spawn(|| crate::render3d::render(&meshes, terrain, map, &fs, &rows, &stop));
+            let worker = scope.spawn(|| crate::render3d::render(&frame_meshes, terrain, map, &fs, &rows, &stop));
             while !worker.is_finished() {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 (ctx.progress)("rendered", rows.load(std::sync::atomic::Ordering::Relaxed), Some(total));
@@ -931,6 +1080,31 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         table.crs = None;
         return Ok(vec![("Image".into(), table)]);
     }
+    // The frames of an animation: the first picture, with the others after it, to write as
+    // GIF or MP4.
+    if !moving.is_empty() {
+        if let Some(gif) = p.get("gif").filter(|f| !f.trim().is_empty()) {
+            let path = ctx.resolve(&gif);
+            if let Some(dir) = path.parent() {
+                std::fs::create_dir_all(dir).map_err(|e| GbError(format!("Cannot create the folder {}: {}", dir.display(), e)))?;
+            }
+            write_gif_at(&path, &pictures, 100)?;
+            ctx.files.push(path);
+        }
+        let mut rest = pictures.into_iter();
+        let (_, mut first) = rest.next().ok_or_else(|| GbError("No frame was rendered.".into()))?;
+        let pages: Vec<(String, std::sync::Arc<crate::model::RasterImage>)> = rest.map(|(n, i)| (n, std::sync::Arc::new(i))).collect();
+        first.vector = Some(std::sync::Arc::new(crate::vector::Picture {
+            width: first.width as f32,
+            height: first.height as f32,
+            pages,
+            moving: true,
+            ..Default::default()
+        }));
+        let mut table = first.into_table(None);
+        table.crs = None;
+        return Ok(vec![("Image".into(), table)]);
+    }
     // Each picture in the folder, if one is given.
     if let Some(folder) = p.get("study_folder").filter(|f| !f.trim().is_empty()) {
         let dir = ctx.resolve(&folder);
@@ -963,6 +1137,22 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
 
 /// The pictures one after another in a GIF that runs round, each with its time written on
 /// it, a little longer on the last.
+/// Frames one after another at a steady pace, each shown so many milliseconds, in a GIF that
+/// runs round.
+pub(crate) fn write_gif_at(path: &std::path::Path, pictures: &[(String, crate::model::RasterImage)], ms: u32) -> Result<()> {
+    use image::codecs::gif::{GifEncoder, Repeat};
+    let file = std::fs::File::create(path).map_err(|e| GbError(format!("Cannot write {}: {}", path.display(), e)))?;
+    let mut enc = GifEncoder::new_with_speed(std::io::BufWriter::new(file), 10);
+    enc.set_repeat(Repeat::Infinite).map_err(|e| GbError(format!("Cannot write {}: {}", path.display(), e)))?;
+    for (_, img) in pictures {
+        let buf =
+            image::RgbaImage::from_raw(img.width as u32, img.height as u32, img.rgba.clone()).ok_or_else(|| GbError("A picture of the wrong size.".into()))?;
+        let frame = image::Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(ms.max(10), 1));
+        enc.encode_frame(frame).map_err(|e| GbError(format!("Cannot write {}: {}", path.display(), e)))?;
+    }
+    Ok(())
+}
+
 pub(crate) fn write_gif(path: &std::path::Path, pictures: &[(String, crate::model::RasterImage)], labels: bool) -> Result<()> {
     use image::codecs::gif::{GifEncoder, Repeat};
     let file = std::fs::File::create(path).map_err(|e| GbError(format!("Cannot write {}: {}", path.display(), e)))?;

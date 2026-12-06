@@ -101,7 +101,7 @@ impl Step {
 }
 
 /// Text in a STEP file: '' is one ', and \X2\…\X0\, \X\hh and \S\c are letters beyond ASCII.
-fn decode(raw: &[u8]) -> String {
+pub(crate) fn decode(raw: &[u8]) -> String {
     let s = String::from_utf8_lossy(raw);
     if !s.contains('\\') {
         return s.into_owned();
@@ -2618,10 +2618,14 @@ fn compound_angle(v: Option<&V>) -> Option<f64> {
 /// Reads an IFC file. `tell` says how it goes as it goes: how many entities there are, and
 /// each element that takes long, so that the log shows what a slow file is busy with.
 pub fn read_ifc(path: &Path, opts: &IfcOpts, notes: &mut Notes, going: &dyn Fn(u64, Option<u64>) -> bool, tell: &dyn Fn(&str)) -> Result<IfcModel> {
-    let started = std::time::Instant::now();
     let bytes = std::fs::read(path).map_err(|e| GbError(format!("Cannot read {}: {}", path.display(), e)))?;
-    let step = parse(&bytes)?;
-    drop(bytes);
+    read_ifc_bytes(&bytes, opts, notes, going, tell)
+}
+
+/// A building model from the text of an IFC file, such as one written from a Revit project.
+pub fn read_ifc_bytes(bytes: &[u8], opts: &IfcOpts, notes: &mut Notes, going: &dyn Fn(u64, Option<u64>) -> bool, tell: &dyn Fn(&str)) -> Result<IfcModel> {
+    let started = std::time::Instant::now();
+    let step = parse(bytes)?;
     tell(&format!("{} entities read in {:.1} s", crate::model::fmt_count(step.ents.len() as u64), started.elapsed().as_secs_f64()));
     from_step(&step, opts, notes, going, tell)
 }
@@ -3094,7 +3098,30 @@ pub(crate) fn from_step(step: &Step, opts: &IfcOpts, notes: &mut Notes, going: &
             f.attrs.push(own.get(k).cloned().unwrap_or(Value::Null));
         }
     }
-    // Where the model lies.
+    let mut georef = georef_in(s);
+    for e in s.ents.values().filter(|e| e.ty == "IFCGEOMETRICREPRESENTATIONCONTEXT") {
+        if let Some(d) = e.args.get(5).and_then(|v| v.r()) {
+            let v = ifc.direction(Some(d), [0.0, 1.0, 0.0]);
+            // The angle of north from the y axis, counterclockwise.
+            georef.true_north = (-v[0]).atan2(v[1]);
+        }
+    }
+    let classes: HashSet<&str> = features.iter().filter_map(|f| if let Value::Text(t) = &f.attrs[1] { Some(t.as_str()) } else { None }).collect();
+    notes.info(format!(
+        "{} elements of {} kinds, {} triangles{}{}, {}",
+        fmt_count(features.len() as u64),
+        classes.len(),
+        fmt_count(mesh.tris.len() as u64),
+        if cut > 0 { format!(", {} openings cut", fmt_count(cut as u64)) } else { String::new() },
+        if skipped_spaces > 0 { format!(", {} spaces left out", fmt_count(skipped_spaces as u64)) } else { String::new() },
+        if s.schema.is_empty() { "IFC".to_string() } else { s.schema.clone() }
+    ));
+    let table = Table { fields, crs: None, features, raster: false, image: None, grid: None, mesh: Some(Arc::new(mesh)), points: None, series: None };
+    Ok(IfcModel { table, georef })
+}
+
+/// Where an IFC file says it lies: its map conversion, or the latitude and longitude of its site.
+fn georef_in(s: &Step) -> Georef {
     let mut georef = Georef::default();
     for e in s.ents.values() {
         if e.ty == "IFCMAPCONVERSION" || e.ty == "IFCMAPCONVERSIONSCALED" {
@@ -3142,25 +3169,12 @@ pub(crate) fn from_step(step: &Step, opts: &IfcOpts, notes: &mut Notes, going: &
             }
         }
     }
-    for e in s.ents.values().filter(|e| e.ty == "IFCGEOMETRICREPRESENTATIONCONTEXT") {
-        if let Some(d) = e.args.get(5).and_then(|v| v.r()) {
-            let v = ifc.direction(Some(d), [0.0, 1.0, 0.0]);
-            // The angle of north from the y axis, counterclockwise.
-            georef.true_north = (-v[0]).atan2(v[1]);
-        }
-    }
-    let classes: HashSet<&str> = features.iter().filter_map(|f| if let Value::Text(t) = &f.attrs[1] { Some(t.as_str()) } else { None }).collect();
-    notes.info(format!(
-        "{} elements of {} kinds, {} triangles{}{}, {}",
-        fmt_count(features.len() as u64),
-        classes.len(),
-        fmt_count(mesh.tris.len() as u64),
-        if cut > 0 { format!(", {} openings cut", fmt_count(cut as u64)) } else { String::new() },
-        if skipped_spaces > 0 { format!(", {} spaces left out", fmt_count(skipped_spaces as u64)) } else { String::new() },
-        if s.schema.is_empty() { "IFC".to_string() } else { s.schema.clone() }
-    ));
-    let table = Table { fields, crs: None, features, raster: false, image: None, grid: None, mesh: Some(Arc::new(mesh)), points: None, series: None };
-    Ok(IfcModel { table, georef })
+    georef
+}
+
+/// Where an IFC file says it lies, read without its geometry.
+pub fn georef_of(bytes: &[u8]) -> Result<Georef> {
+    Ok(georef_in(&parse(bytes)?))
 }
 
 /// Moves a model read from IFC to where it lies: by its map conversion, or by the origin,

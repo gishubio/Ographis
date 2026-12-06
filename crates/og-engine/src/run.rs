@@ -527,6 +527,12 @@ impl Workspace {
             if let Some(name) = default_name_today(&n.kind, &n.name) {
                 n.name = name;
             }
+            // Before 0.97.1 the background maps of CARTO were built in; since August 2026 CARTO
+            // asks a key of its own for them, and draws a mark over the map without one. A
+            // model that chose one gets OpenStreetMap: CARTO with a key is one's own map.
+            if matches!(n.params.get("basemap").and_then(|v| v.as_str()), Some("carto_light" | "carto_dark" | "carto_voyager")) {
+                n.params.insert("basemap".into(), serde_json::json!("osm"));
+            }
             // Before 0.75 an input could be bound to the variables xmin, ymin, xmax and ymax
             // by a choice of its own. Now the sides of the rectangle name them.
             // Before 0.75 the tags of OpenStreetMap were all attributes or none.
@@ -735,6 +741,13 @@ fn flush(log: &[LogEntry], sent: &mut usize, report: &RefCell<&mut dyn FnMut(Pro
 /// The step at which a long read is written in the log: every tenth when the total is known
 /// and large, otherwise every half million.
 fn progress_step(verb: &str, done: u64, total: Option<u64>) -> Option<u64> {
+    // Collecting positions: each reading is worth a line, and listening one every 15 s.
+    if verb.starts_with("readings") {
+        return Some(done);
+    }
+    if verb.starts_with("seconds listened") {
+        return Some(done / 15);
+    }
     // Reading is quick per feature, so only large reads are worth the lines. Other steps,
     // such as web requests, take long for each one.
     let large = match verb {
@@ -773,6 +786,15 @@ pub fn time_left(took: std::time::Duration, done: u64, total: u64) -> String {
     format!(" · about {} left", words)
 }
 
+/// Seconds as minutes and seconds: 2 min 05 s, or 45 s.
+fn fmt_secs(s: u64) -> String {
+    if s >= 60 {
+        format!("{} min {:02} s", s / 60, s % 60)
+    } else {
+        format!("{} s", s)
+    }
+}
+
 /// A line of progress: how far a step has come, of how much, and how long it has left.
 fn progress_line(label: &str, verb: &str, done: u64, total: Option<u64>, took: std::time::Duration) -> String {
     let left = total.map_or(String::new(), |t| time_left(took, done, t));
@@ -783,6 +805,16 @@ fn progress_line(label: &str, verb: &str, done: u64, total: Option<u64>, took: s
         // A step that counts features: "sent requests for 40 of 200 features".
         Some(t) if verb == "read" || verb.ends_with(" for") => {
             format!("{}: {} {} of {} features ({} %){}", label, verb, fmt_count(done), fmt_count(t), (done * 100 / t.max(1)).min(100), left)
+        }
+        // Listening for a while: how long, of how long, and what has come.
+        Some(t) if verb.starts_with("seconds listened") => {
+            let rest = verb.split_once(" · ").map_or("", |v| v.1);
+            format!("{}: listened {} of {} ({} %){} · {}", label, fmt_secs(done), fmt_secs(t), (done * 100 / t.max(1)).min(100), left, rest)
+        }
+        // A count with what has come after it: "3 of 60 readings (5 %) · about 9 min left · 118 records…".
+        Some(t) if verb.contains(" · ") => {
+            let (noun, rest) = verb.split_once(" · ").unwrap_or((verb, ""));
+            format!("{}: {} of {} {} ({} %){} · {}", label, fmt_count(done), fmt_count(t), noun, (done * 100 / t.max(1)).min(100), left, rest)
         }
         // A step that counts something else, which the verb names: "3 of 12 files".
         Some(t) => format!("{}: {} of {} {} ({} %){}", label, fmt_count(done), fmt_count(t), verb, (done * 100 / t.max(1)).min(100), left),
@@ -1413,6 +1445,7 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
         let outcome = match failure {
             Some(msg) => Err(GbError(msg)),
             None => match with_data_values(n, ws, &results, &ws.variables).and_then(|vars| expand_params(&n.params, &vars)) {
+                Ok(params) if ty.rejects(&n.params) => nodes::run_rejecting(ty, &P::new(&params, ty.params), &inputs, &mut ctx),
                 Ok(params) => crate::crash::guarded(n.label(), || (ty.run)(&P::new(&params, ty.params), &inputs, &mut ctx)),
                 Err(e) => Err(e),
             },
@@ -1717,6 +1750,16 @@ mod tests {
         assert_eq!(progress_line("Fetch geodata", "files", 3, Some(12), s(9)), "Fetch geodata: 3 of 12 files (25 %) · about 30 s left");
         assert_eq!(progress_line("HTTP request", "sent requests for", 40, Some(200), s(1)), "HTTP request: sent requests for 40 of 200 features (20 %)");
         assert_eq!(progress_line("Input", "read", 500_000, None, s(1)), "Input: read 500 000 features so far");
+        assert_eq!(
+            progress_line("Collect positions", "readings · 118 records in this one, 3 new positions, 240 positions of 120 vehicles in all", 3, Some(60), s(20)),
+            "Collect positions: 3 of 60 readings (5 %) · about 6 min left · 118 records in this one, 3 new positions, 240 positions of 120 vehicles in all"
+        );
+        assert_eq!(
+            progress_line("Collect positions", "seconds listened · 40 positions of 6 ships", 75, Some(900), s(75)),
+            "Collect positions: listened 1 min 15 s of 15 min 00 s (8 %) · about 14 min left · 40 positions of 6 ships"
+        );
+        assert_eq!(progress_step("readings · x", 7, Some(60)), Some(7));
+        assert_eq!(progress_step("seconds listened · x", 44, Some(900)), Some(2));
         assert_eq!(progress_line("HTTP request", "pages", 3, None, s(1)), "HTTP request: 3 pages so far");
         assert_eq!(progress_step("pages", 3, None), Some(3), "every page is a line");
         assert_eq!(progress_line("HTTP request", "pages", 1, None, s(1)), "HTTP request: 1 page so far");

@@ -18,6 +18,8 @@ pub(super) struct Cam {
     pub height: usize,
     /// How far the camera is from what it looks at.
     pub reach: f32,
+    /// How far the picture is shifted up, for upright lines: 0 for none.
+    pub shift: f32,
 }
 
 impl Cam {
@@ -28,13 +30,13 @@ impl Cam {
         if z <= 1e-3 {
             return None;
         }
-        let (sx, sy) = if self.parallel { (dot(v, self.right), dot(v, self.up)) } else { (dot(v, self.right) / z, dot(v, self.up) / z) };
+        let (sx, sy) = if self.parallel { (dot(v, self.right), dot(v, self.up)) } else { (dot(v, self.right) / z, dot(v, self.up) / z - self.shift) };
         Some(((sx / self.half_w + 1.0) / 2.0 * self.width as f32, (1.0 - sy / self.half_h) / 2.0 * self.height as f32, z))
     }
 
     /// The point at x and y in the picture (from -1 to 1) that is `z` in front of the eye.
     pub(super) fn at(&self, x: f32, y: f32, z: f32) -> V3 {
-        let (a, b) = if self.parallel { (x * self.half_w, y * self.half_h) } else { (x * self.half_w * z, y * self.half_h * z) };
+        let (a, b) = if self.parallel { (x * self.half_w, y * self.half_h) } else { (x * self.half_w * z, (y * self.half_h + self.shift) * z) };
         add(add(self.eye, mul(self.fwd, z)), add(mul(self.right, a), mul(self.up, b)))
     }
 

@@ -408,6 +408,10 @@ impl App {
             },
             _ => (map_table, Vec::new()),
         };
+        // The frames of an animation, one at a time, with the views standing still.
+        let map_table = self.player.frame_of(map_table, ui.ctx());
+        self.map.keep_view = self.player.active();
+        self.map.view3d.frame = self.player.active().then_some(self.player.extent).flatten();
         self.map.view3d.planes = planes;
         // Scenes of Gaussian splats are drawn as splats in 3D.
         self.map.view3d.splats = match (&together, &map_table) {
@@ -417,16 +421,21 @@ impl App {
         };
         egui::Panel::right("map").resizable(true).default_size(460.0).min_size(200.0).frame(egui::Frame::NONE).show(ui, |ui| {
             let backend: Arc<dyn Backend + Send + Sync> = backend.clone();
+            if self.player.active() {
+                self.player.bar(ui);
+            }
             // A picture, such as a rendered one, is shown as it is, also with 3D ticked.
             let picture = map_table.as_ref().is_some_and(|t| t.image.is_some() && t.grid.is_none() && t.mesh.is_none());
             // In a View's streams together, the chosen one's features are a run among the others.
             let (offset, len) = together.as_ref().map_or((0, usize::MAX), |t| (t.offset, t.len));
-            let mut picked = selected.and_then(to_map).filter(|i| *i < len).map(|i| i + offset);
+            // While frames play, a frame is a part of the stream: nothing is picked on the map.
+            let playing = self.player.active();
+            let mut picked = selected.and_then(to_map).filter(|i| *i < len).map(|i| i + offset).filter(|_| !playing);
             self.map.also = more.iter().filter_map(|i| to_map(*i)).filter(|i| *i < len).map(|i| i + offset).collect();
             if self.map.three_d && !picture {
                 // A click on a feature in 3D picks it, as on the map.
                 self.map.view3d.also = self.map.also.clone();
-                if let Some(p) = self.map.view3d.show_skipping(ui, map_table.as_ref(), picked, skip).filter(|_| !cutting) {
+                if let Some(p) = self.map.view3d.show_skipping(ui, map_table.as_ref(), picked, skip).filter(|_| !cutting && !playing) {
                     let hit = p.and_then(|i| i.checked_sub(offset)).filter(|i| *i < len).and_then(from_map);
                     // Ctrl or Shift and a click adds to those picked, as on the map.
                     let keys = ui.input(|i| i.modifiers);
@@ -443,7 +452,9 @@ impl App {
                 self.map.shapes_over_picture = together.is_some();
                 self.map.show(ui, map_table.as_ref(), &mut picked, &backend);
                 self.take_picked_area();
-                if let Some((hit, _)) = self.map.multi_click.take() {
+                if playing {
+                    self.map.multi_click = None;
+                } else if let Some((hit, _)) = self.map.multi_click.take() {
                     // Ctrl or Shift and a click on a feature adds it to those picked, or
                     // takes it away.
                     if let Some(i) = hit.and_then(|i| i.checked_sub(offset)).filter(|i| *i < len).and_then(from_map) {

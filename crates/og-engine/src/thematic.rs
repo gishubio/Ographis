@@ -522,7 +522,8 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
                     Vec::new()
                 } else {
                     match spec.method.as_str() {
-                        "natural" => natural_breaks(&sorted, classes),
+                        // Jenks, as Classify values names it.
+                        "natural" | "jenks" => natural_breaks(&sorted, classes),
                         "quantile" => {
                             let mut b: Vec<f64> =
                                 (0..=classes).map(|k| sorted[((sorted.len() - 1) as f64 * k as f64 / classes as f64).round() as usize]).collect();
@@ -536,6 +537,14 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
                     }
                 };
                 let breaks = if spec.round_breaks { round_breaks(&breaks) } else { breaks };
+                // Whole numbers, such as counts, get whole limits: 1 – 26, not 1 – 26,4.
+                let breaks = if sorted.iter().all(|v| v.fract() == 0.0) {
+                    let mut b: Vec<f64> = breaks.iter().map(|v| v.round()).collect();
+                    b.dedup();
+                    b
+                } else {
+                    breaks
+                };
                 let count = breaks.len().saturating_sub(1).max(1);
                 let color_of_class = |c: usize| theme_colour(spec, if count == 1 { 0.7 } else { 0.08 + 0.92 * c as f64 / (count - 1) as f64 });
                 let class_of = |v: f64| breaks.windows(2).position(|w| v <= w[1]).unwrap_or(count - 1).min(count - 1);
@@ -791,6 +800,19 @@ mod tests {
         // Coloured by the names themselves, they come in the order of their numbers too.
         let th = prepare(&t, &style, &ThemeSpec { color_by: "class_label".into(), ..Default::default() }).unwrap();
         assert_eq!(th.keys.iter().map(|k| k.text.as_str()).collect::<Vec<_>>(), labels);
+    }
+
+    /// Counts get whole limits, and jenks, as Classify values names it, is natural breaks.
+    #[test]
+    fn counts_get_whole_limits() {
+        let values = [1.0, 2.0, 3.0, 5.0, 8.0, 13.0, 21.0, 34.0, 55.0, 89.0, 128.0];
+        let spec = ThemeSpec { color_by: "mag".into(), classes: 5, method: "equal".into(), ..Default::default() };
+        let th = prepare(&table(&values), &LayerStyle::default(), &spec).unwrap();
+        assert!(th.keys.iter().all(|k| !k.text.contains(',') && !k.text.contains('.')), "{:?}", th.keys.iter().map(|k| &k.text).collect::<Vec<_>>());
+        let jenks = ThemeSpec { method: "jenks".into(), ..spec.clone() };
+        let natural = ThemeSpec { method: "natural".into(), ..spec };
+        let texts = |s: &ThemeSpec| prepare(&table(&values), &LayerStyle::default(), s).unwrap().keys.iter().map(|k| k.text.clone()).collect::<Vec<_>>();
+        assert_eq!(texts(&jenks), texts(&natural));
     }
 
     #[test]

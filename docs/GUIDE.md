@@ -38,6 +38,8 @@ five models.
 | Avoid connections that cross | Right-click the name of a port and choose *Move up* or *Move down*. The port moves with its connections, and its name is marked for a moment |
 | Set up a node | Click it. The form appears on the right |
 | Switch a node off | Right-click it and choose *Disable*. It does not run and lets nothing through |
+| Play an animation | Click a node whose stream has frames, as Animate positions, or a picture with frames, as Draw map or Render 3D scene with *Frames by*. A bar over the map plays and pauses them, steps a frame at a time, drags to a frame and sets how many a second, with the time of each frame. The map and the 3D view stand still while the frames change |
+| Let a tool go on past features it cannot handle | Tick *Send what it fails on to Rejected* at the foot of its form. The features it stops on, such as a text in a calculation, go to the new port Rejected with why in rejected_why, and the tool works on the rest. When it stops on every feature, the setup is at fault and the run stops as before |
 | Comment a node | Write in *Comment* in its form. The comment is shown in a box above the node, with a thin line to it. Drag the box to move it and an edge or a corner to resize it, down to the width of its longest word. It starts as high as its text. It follows when the node is moved |
 | Add a free-standing note | Edit → Add a note, or *Note* in the list on the left. Write the text in the panel on the right. Drag any edge or corner of the note to make it larger or smaller, as with the comment of a node |
 | Open a link in a comment or a note | Click it. Addresses that start with `https://`, `http://` or `www.` are underlined and open in the browser |
@@ -149,6 +151,7 @@ five models.
 | Write JSON for a web service | Choose *JSON* as the format of an Output. *Build JSON* with *Make* set to lists gathers features, such as the rooms of each storey, into one object each first |
 | Begin in my own folder | Settings → *General* → *Start folder*: Open and Save as begin there, and a model that is not saved yet reads and writes its files there. Without one, the folder of the model last used |
 | Read XML | Choose the file in an Input. The elements that come again become features; *Records at* takes a path such as Fastigheter.Fastighet when there are several lists. *Extract XML values* picks values out of XML in an attribute, such as the answer of a web service |
+| Read a Revit project | Choose the .rvt file in an Input. It is made IFC by rvt-rs and read as IFC is; the log says how well its release of Revit is read. Give the origin to place it on the map |
 | Check an IFC model against requirements | Connect the Input with the IFC file to *Check against IDS* and choose the IDS file. *Failed* gets what each object lacks |
 | Hand data to web developers | Tick *Schema and TypeScript types* in an Output to GeoJSON or JSON: name.schema.json and name.d.ts come beside the file |
 | Route by the rules of the road | In *Shortest route* and *Service areas*, set *Rules of the road* to OpenStreetMap or NVDB and choose how you travel: one-way streets, roundabouts and speed limits follow from the data |
@@ -232,6 +235,11 @@ og history <model> [--last N] [--unlock]
 og info <file>                         layers, counts, coordinate system, attributes
 og nodes [--json]                      node types, parameters and expression functions; --json for programs
 og check <model | folder>              checks a model without running it: types, ports, settings, expressions
+og check-ifc <file.ifc | folder> [--schema-only] [--json]
+                                       IFC files against the specification of their version: syntax, schema, rules
+og check-ids <file.ids> <file.ifc>... [--json] [--bcf file.bcf]
+                                       IFC files against an IDS: each specification met or not, the objects that
+                                       fail and why, and those objects as BCF topics
 og schema                              a JSON Schema of the model format
 og connections                         the database connections of the settings, without passwords
 og picture <model> <file.png|.jpg|.webp|.pdf>

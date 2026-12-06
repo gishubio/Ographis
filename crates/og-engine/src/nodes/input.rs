@@ -204,6 +204,20 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "ifc_openings", label: "Openings", kind: ParamKind::Choice(IFC_OPENINGS), default: "cut", hint: "For windows and doors: cut out of the walls and slabs where they are boxes or other convex shapes" },
     ParamSpec { key: "ifc_spaces", label: "Spaces", kind: ParamKind::Choice(IFC_SPACES), default: "false", hint: "The rooms as volumes. They fill the building, so they are left out unless asked for" },
     ParamSpec { key: "ifc_properties", label: "Property sets", kind: ParamKind::Choice(IFC_PROPERTIES), default: "all", hint: "Each property as an attribute, such as Pset_WallCommon.IsExternal, also quantities and those of the type" },
+    ParamSpec {
+        key: "ifc_check",
+        label: "Check the file",
+        kind: ParamKind::Choice(IFC_CHECK),
+        default: "off",
+        hint: "Against the specification of its version, IFC2X3, IFC4 or IFC4.3, as buildingSMART publishes it. What the file does not keep comes out on Remarks, a row for each with the file, the record, the rule and why. Of a Revit project, the IFC that rvt-rs writes from it is checked: what is wrong there is rather rvt-rs's than the project's",
+    },
+    ParamSpec {
+        key: "ifc_check_stop",
+        label: "When the file has errors",
+        kind: ParamKind::Choice(&[("go", "Read it anyway"), ("stop", "Stop the run")]),
+        default: "go",
+        hint: "Stop, for a model that must not go on with a file that breaks the specification",
+    },
     ParamSpec { key: "splat_up", label: "Upwards in the scene", kind: ParamKind::Choice(SPLAT_UP), default: "auto", hint: "Gaussian splats and PLY points: which axis of the file points up" },
     ParamSpec {
         key: "splat_scale",
@@ -522,7 +536,128 @@ pub fn reader_sources(p: &P, base_dir: &Path) -> Result<Sources> {
     Ok(Sources { files, folder: Some((dir, patterns)), url: None })
 }
 
+pub(super) const IFC_CHECK: &[(&str, &str)] =
+    &[("off", "No"), ("schema", "The syntax and the schema"), ("all", "Also the rules of the schema and good practice")];
+
+/// The ports of Input: Remarks too when IFC files are checked.
+fn reader_ports(p: &P) -> Vec<String> {
+    let mut out = vec!["Output".to_string()];
+    if p.get("ifc_check").is_some_and(|c| c != "off") {
+        out.push("Remarks".into());
+    }
+    out
+}
+
+/// The table of what checked IFC files do not keep, a row for each.
+fn remarks_table() -> Table {
+    let f = |n: &str, t| Field::new(n, t);
+    Table {
+        fields: vec![
+            f("file", FieldType::Text),
+            f("record", FieldType::Int),
+            f("line", FieldType::Int),
+            f("class", FieldType::Text),
+            f("global_id", FieldType::Text),
+            f("rule", FieldType::Text),
+            f("level", FieldType::Text),
+            f("message", FieldType::Text),
+        ],
+        ..Table::default()
+    }
+}
+
+/// Checks an IFC file as Input is set to, into Remarks, with a line in the log. Of a Revit
+/// project the IFC that rvt-rs wrote from it is checked, and the log and the error say so, as
+/// what is wrong there is rather rvt-rs's than the project's.
+fn check_ifc(p: &P, name: &str, bytes: &[u8], from_revit: bool, remarks: &mut Option<Table>, ctx: &mut NodeCtx) -> Result<()> {
+    let Some(table) = remarks.as_mut() else { return Ok(()) };
+    let depth = if p.get("ifc_check").as_deref() == Some("schema") { crate::ifc_check::Depth::Schema } else { crate::ifc_check::Depth::All };
+    let name = name.to_string();
+    let gate = ctx.gate;
+    let started = std::time::Instant::now();
+    let r = crate::ifc_check::check(bytes, depth, &|| gate.going());
+    if !gate.going() {
+        return err(crate::model::STOPPED);
+    }
+    for x in &r.remarks {
+        table.features.push(Feature {
+            attrs: vec![
+                Value::Text(name.clone()),
+                x.id.map_or(Value::Null, |i| Value::Int(i as i64)),
+                if x.line > 0 { Value::Int(x.line as i64) } else { Value::Null },
+                if x.class.is_empty() { Value::Null } else { Value::Text(x.class.clone()) },
+                if x.global_id.is_empty() { Value::Null } else { Value::Text(x.global_id.clone()) },
+                Value::Text(x.rule.clone()),
+                Value::Text(x.level.into()),
+                Value::Text(x.message.clone()),
+            ],
+            geom: None,
+            z: None,
+        });
+    }
+    let errors = r.remarks.iter().filter(|x| x.level == "error").count();
+    let warnings = r.remarks.len() - errors;
+    // The rules most broken, for the log.
+    let mut by: Vec<(String, usize)> = Vec::new();
+    for x in r.remarks.iter().filter(|x| x.level == "error") {
+        match by.iter_mut().find(|b| b.0 == x.rule) {
+            Some(b) => b.1 += 1,
+            None => by.push((x.rule.clone(), 1)),
+        }
+    }
+    by.sort_by_key(|b| std::cmp::Reverse(b.1));
+    let most: Vec<String> = by.iter().take(3).map(|(rule, n)| format!("{} × {}", n, rule)).collect();
+    let what = if from_revit { format!("{}, as the IFC that rvt-rs wrote from it", name) } else { name.clone() };
+    let line = format!(
+        "{}: {}, {} records checked in {:.1} s: {} errors{}, {} warnings",
+        what,
+        if r.schema.is_empty() { "no schema" } else { &r.schema },
+        fmt_count(r.records as u64),
+        started.elapsed().as_secs_f64(),
+        fmt_count(errors as u64),
+        if most.is_empty() { String::new() } else { format!(" ({})", most.join(", ")) },
+        fmt_count(warnings as u64),
+    );
+    if errors > 0 {
+        ctx.notes.warn(line);
+    } else {
+        ctx.notes.info(line);
+    }
+    if !r.not_checked.is_empty() {
+        let rules: Vec<String> = r.not_checked.iter().map(|(k, (n, why))| format!("{} ({} × {})", k, n, why)).collect();
+        ctx.notes.info(format!("{}: not checked, as they could not be worked out: {}", what, rules.join("; ")));
+    }
+    if errors > 0 && p.get("ifc_check_stop").as_deref() == Some("stop") {
+        if from_revit {
+            return err(format!(
+                "The IFC that rvt-rs wrote from {} does not keep the specification of {}: {} errors, such as {}. This is rather a fault of rvt-rs than of the project. See Remarks, or set the input to read it anyway.",
+                name,
+                r.schema,
+                errors,
+                r.remarks.iter().find(|x| x.level == "error").map_or(String::new(), |x| x.message.clone())
+            ));
+        }
+        return err(format!(
+            "{} does not keep the specification of {}: {} errors, such as {}. See Remarks, or set the input to read it anyway.",
+            name,
+            r.schema,
+            errors,
+            r.remarks.iter().find(|x| x.level == "error").map_or(String::new(), |x| x.message.clone())
+        ));
+    }
+    Ok(())
+}
+
 pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let mut remarks = p.get("ifc_check").is_some_and(|c| c != "off").then(remarks_table);
+    let mut out = read_files(p, inp, ctx, &mut remarks)?;
+    if let Some(r) = remarks {
+        out.push(("Remarks".into(), r));
+    }
+    Ok(out)
+}
+
+fn read_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx, remarks: &mut Option<Table>) -> Result<Outputs> {
     // With a stream on Paths, the files it names, one for each feature.
     if inp.contains_key("Paths") {
         return run_file_reader(p, inp, ctx);
@@ -860,7 +995,15 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
                 None => crate::parquet_io::read_parquet_within(file, crs, left, &rect_for, &mut notes, &going).map_err(named)?,
             };
             read.push((t, None));
-        } else if ext == "ifc" {
+        } else if ext == "ifc" || ext == "rvt" {
+            let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            // A Revit project: written as IFC4 by rvt-rs, and read as IFC from there.
+            let bytes = if ext == "rvt" {
+                crate::revit::to_ifc(file, &mut notes, ctx.say).map_err(named)?
+            } else {
+                std::fs::read(file).map_err(|e| named(GbError(format!("Cannot read {}: {}", file.display(), e))))?
+            };
+            check_ifc(p, &file_name, &bytes, ext == "rvt", remarks, ctx)?;
             // A building model: placed where the file says, or where the input puts it.
             let num = |k: &str, what: &str| number_param(p, k, what).map(|v| v.unwrap_or(0.0));
             let origin = [num("obj_east", "East")?, num("obj_north", "North")?, num("obj_height", "The height")?];
@@ -877,9 +1020,9 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
             };
             // What the reading is busy with goes to the log as it happens.
             let say = ctx.say;
-            let file_name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let tell = |msg: &str| say(crate::run::Level::Info, &format!("{}: {}", file_name, msg));
-            let mut model = crate::ifc_io::read_ifc(file, &opts, &mut notes, &going, &tell).map_err(named)?;
+            let mut model = crate::ifc_io::read_ifc_bytes(&bytes, &opts, &mut notes, &going, &tell).map_err(named)?;
+            drop(bytes);
             let g = model.georef.clone();
             let own = origin != [0.0; 3] || rotation != 0.0;
             if own {
@@ -988,10 +1131,36 @@ pub(super) fn run_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
                 Some("text") => (crate::json::Lists::Text, true),
                 _ => (crate::json::Lists::Text, false),
             };
-            let raw = std::fs::read(file).map_err(|e| named(GbError(format!("Cannot read {}: {}", file.display(), e))))?;
-            let text_of = crate::csv_io::decode_owned(raw, p.get("encoding").as_deref(), &mut notes).map_err(named)?;
-            let v = crate::xml::to_json_with(&text_of, p.get("xml_prefixes").as_deref() == Some("keep")).map_err(named)?;
-            let t = crate::json::table_of(&v, p.get("json_records").as_deref(), lists, text, &mut notes).map_err(named)?;
+            let keep = p.get("xml_prefixes").as_deref() == Some("keep");
+            let size = std::fs::metadata(file).map_or(0, |m| m.len());
+            // A large file is read as it streams by, record by record, when it is in UTF-8.
+            let mut streamed = None;
+            if size >= crate::xml::STREAM_FROM && p.get("encoding").is_none_or(|e| e.is_empty() || e == "utf-8") && crate::xml::is_utf8(file) {
+                let (progress, gate) = (ctx.progress, ctx.gate);
+                let going = |at: u64| {
+                    progress("read, in bytes", at, Some(size));
+                    gate.going()
+                };
+                let mut rows = crate::json::Rows::default();
+                let records = p.get("json_records");
+                if let Some(at) = crate::xml::stream_records(file, keep, records.as_deref(), &going, &mut |r| rows.push(crate::json::row_of(&r, lists, text)))
+                    .map_err(named)?
+                {
+                    let t = rows.table();
+                    notes.info(format!("{} records from {}, read as the file streamed by", fmt_count(t.len() as u64), at));
+                    streamed = Some(t);
+                }
+            }
+            let t = match streamed {
+                Some(t) => t,
+                None => {
+                    let raw = std::fs::read(file).map_err(|e| named(GbError(format!("Cannot read {}: {}", file.display(), e))))?;
+                    let text_of = crate::csv_io::decode_owned(raw, p.get("encoding").as_deref(), &mut notes).map_err(named)?;
+                    let v = crate::xml::to_json_with(&text_of, keep).map_err(named)?;
+                    drop(text_of);
+                    crate::json::table_of(&v, p.get("json_records").as_deref(), lists, text, &mut notes).map_err(named)?
+                }
+            };
             read.push((t, None));
         } else if is_text_format(&ext) {
             let skip_lines = match p.get("skip_lines") {
@@ -1344,6 +1513,7 @@ pub const READ_FORMATS: &[&str] = &[
     "3D models (.obj, .gltf, .glb)",
     "3D Tiles (tileset.json)",
     "IFC building models (.ifc)",
+    "Revit projects (.rvt), read as IFC",
     "CAD drawings (.dxf, .dwg)",
     "GPS tracks and waypoints (.gpx)",
     "Nautical charts, S-57 (.000)",
@@ -1654,7 +1824,7 @@ pub(super) const TYPES: &[NodeType] = &[
         desc: "Reads a file, a folder of files or a web address: geodata, tables, rasters, CAD drawings, city and building models, 3D models and point clouds. The formats are listed when nothing is selected. With a stream connected to Paths, it reads the file each feature names instead, such as the answers HTTP request keeps as files; the features of each file get the attributes of its row, and grids are put together into one.",
         inputs: &["Paths"],
         outputs: &["Output"],
-        ports: None,
+        ports: Some(reader_ports),
         params: READER_PARAMS,
         run: run_reader,
         summary: reader_summary,

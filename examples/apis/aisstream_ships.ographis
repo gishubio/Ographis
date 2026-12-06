@@ -1,0 +1,139 @@
+{
+  "format": "ographis/1",
+  "name": "Ships off Göteborg from aisstream.io",
+  "description": "The ships in and off the harbour of Göteborg, as their AIS comes from aisstream.io for fifteen minutes: saved, and played on a background map with arrows by kind of ship and a trail behind each, as MP4. Needs an API connection named aisstream with the key of aisstream.io, which is free. The same works with a receiver of your own, or the open AIS of the Norwegian Coastal Administration, with the source set to NMEA and the address tcp://153.44.253.27:5631.",
+  "variables": [],
+  "nodes": [
+    {
+      "id": "ships",
+      "type": "PositionCollector",
+      "x": 40,
+      "y": 40,
+      "comment": "AIS within the area, for fifteen minutes",
+      "params": {
+        "source": "aisstream",
+        "connection": "aisstream",
+        "minutes": "15",
+        "area": "11.55, 57.55, 11.95, 57.75"
+      }
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "x": 360,
+      "y": -80,
+      "params": {
+        "path": "out/aisstream/positions.gpkg",
+        "mode": "append"
+      }
+    },
+    {
+      "id": "play",
+      "type": "PositionAnimator",
+      "x": 360,
+      "y": 40,
+      "params": {
+        "frames": "150",
+        "trail": "300",
+        "gap": "5"
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 680,
+      "y": 40,
+      "params": {
+        "width": "1280",
+        "title": "Ships off Göteborg",
+        "title_place": "top-left",
+        "title_fill": "#ffffffdd",
+        "frames_by": "frame",
+        "background": "map",
+        "scale_bar": "bottom-right",
+        "legend": "bottom-left",
+        "layers": [
+          {
+            "from": "play:Trails",
+            "name": "The way behind",
+            "stroke": "#20406a",
+            "width": 1.2,
+            "opacity": 60,
+            "no_legend": true
+          },
+          {
+            "from": "play:Frames",
+            "name": "Ships",
+            "size": 18,
+            "width": 3,
+            "arrow_by": "heading",
+            "color_by": "kind",
+            "ramp": "categories"
+          }
+        ]
+      }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "x": 1000,
+      "y": 40,
+      "params": {
+        "path": "out/aisstream/ships.mp4",
+        "fps": "12"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "ships",
+        "Output"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ships",
+        "Output"
+      ],
+      "to": [
+        "play",
+        "Positions"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Trails"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Frames"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    }
+  ]
+}

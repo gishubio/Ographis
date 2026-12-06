@@ -9,6 +9,7 @@ pub mod raster;
 mod s57;
 mod services;
 pub mod sheets;
+mod stream;
 mod wcs;
 mod xml_formats;
 mod xyz;
@@ -1121,6 +1122,10 @@ impl Backend for GdalBackend {
 
     fn http_get(&self, url: &str, headers: &[(String, String)], timeout_s: u64) -> Result<HttpAnswer> {
         http_get(url, headers, timeout_s)
+    }
+
+    fn open_stream(&self, url: &str, headers: &[(String, String)]) -> Result<Box<dyn og_engine::io::MessageStream>> {
+        stream::open(url, headers)
     }
 
     fn fetch_bytes(&self, url: &str, headers: &[(String, String)]) -> Result<Vec<u8>> {

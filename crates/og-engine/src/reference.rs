@@ -299,7 +299,8 @@ fn strings_in(v: &Value, out: &mut Vec<String>) {
 
 /// Settings a node may hold that are not in the form of its type: kept by the program for
 /// how the node is shown, or from earlier versions.
-const KEPT: &[&str] = &["hidden", "within", "min_x", "min_y", "max_x", "max_y", "port_order", "open"];
+/// The order of the ports, as the window keeps it after they are moved, is _port_order.
+const KEPT: &[&str] = &["hidden", "within", "min_x", "min_y", "max_x", "max_y", "port_order", "_port_order", "open", "rejected"];
 
 /// Settings of a type from earlier versions, which it still reads.
 const OLD: &[(&str, &[&str])] = &[("Sorter", &["sort_by", "order"])];
@@ -684,6 +685,9 @@ mod tests {
         has("The node \"json\" (JsonExploder) has no output port \"Output\"; it has Exploded and Other.");
         has("A connection comes from \"nobody\", which is not in the model.");
         assert!(!found.iter().any(|f| f.message.contains("$(min)")), "min is defined");
+        // The order of the ports, kept by the window after they are moved, is no error.
+        let moved = check(r#"{"nodes": [{"id": "c", "type": "Clipper", "params": {"_port_order": {"in": ["Clipper", "Clippee"]}}}]}"#);
+        assert!(moved.iter().all(|f| !f.message.contains("_port_order")), "{:?}", moved);
         // The colours and the background of a chart take a code as well as a name.
         let own = check(r##"{"nodes": [{"id": "c", "type": "ChartDrawer", "params": {"colour": "#6a3d9a", "accent": "grey", "background": "#e8eef2"}}]}"##);
         assert!(own.iter().all(|f| !f.message.contains("choices")), "{:?}", own);

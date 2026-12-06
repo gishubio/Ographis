@@ -472,6 +472,8 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "gpkg_version" => writer && ext == "gpkg",
         "geojson_crs" => writer && (ext == "geojson" || (ext == "json" && node.params.get("format").and_then(|v| v.as_str()) != Some("json"))),
         "json_shape" | "json_geometry" => writer && node.params.get("format").and_then(|v| v.as_str()) == Some("json"),
+        "bcf_model" => writer && matches!(ext.as_str(), "bcf" | "bcfzip"),
+        "fps" => writer && matches!(ext.as_str(), "gif" | "mp4"),
         "xml_root" | "xml_row" | "xml_geometry" | "xml_namespaces" => {
             writer && ext == "xml" && node.params.get("format").and_then(|v| v.as_str()) != Some("landxml")
         }
@@ -516,7 +518,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "within" => {
             reader
                 && !sheets
-                && !matches!(ext.as_str(), "obj" | "gltf" | "glb" | "ifc")
+                && !matches!(ext.as_str(), "obj" | "gltf" | "glb" | "ifc" | "rvt")
                 && (!raster || matches!(node.params.get("raster_as").and_then(|v| v.as_str()), Some("image" | "grid")))
         }
         "min_x" | "min_y" | "max_x" | "max_y" | "within_crs" => reader && node.params.get("within").and_then(|v| v.as_str()) == Some("rectangle"),
@@ -525,11 +527,14 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "las_every" => reader && matches!(ext.as_str(), "las" | "laz" | "e57"),
         "obj_unit" | "obj_up" => reader && matches!(ext.as_str(), "obj" | "gltf" | "glb" | "stl" | "3mf" | "step" | "stp"),
         "obj_east" | "obj_north" | "obj_height" | "obj_rotation" => {
-            reader && matches!(ext.as_str(), "obj" | "gltf" | "glb" | "ifc" | "ply" | "spz" | "stl" | "3mf" | "step" | "stp")
+            reader && matches!(ext.as_str(), "obj" | "gltf" | "glb" | "ifc" | "rvt" | "ply" | "spz" | "stl" | "3mf" | "step" | "stp")
         }
         "splat_scale" => reader && matches!(ext.as_str(), "ply" | "spz"),
         "splat_up" => matches!(ext.as_str(), "ply" | "spz"),
-        "ifc_openings" | "ifc_spaces" | "ifc_properties" => reader && ext == "ifc",
+        "ifc_openings" | "ifc_spaces" | "ifc_properties" | "ifc_check" => reader && matches!(ext.as_str(), "ifc" | "rvt"),
+        "ifc_check_stop" => {
+            reader && matches!(ext.as_str(), "ifc" | "rvt") && node.params.get("ifc_check").and_then(|v| v.as_str()).is_some_and(|c| c != "off")
+        }
         "dxf_blocks" | "dxf_closed" => reader && matches!(ext.as_str(), "dxf" | "dwg"),
         "city_lod" => {
             reader && matches!(ext.as_str(), "gml" | "xml" | "json" | "jsonl") && og_engine::citymodel::is_city_path(&base.join(path).to_string_lossy())
@@ -1063,11 +1068,17 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
             ParamKind::Text if is_colour(spec) => {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    let mut c = og_engine::mapdraw::parse_color(&value).ok().flatten().unwrap_or([0xcc, 0xcc, 0xcc, 255]);
+                    // Empty, the picker starts from the colour the tool would take, as its hint says.
+                    let fallback = colour_in_hint(spec.hint);
+                    let mut c = og_engine::mapdraw::parse_color(&value).ok().flatten().or(fallback.map(|(c, _)| c)).unwrap_or([0xcc, 0xcc, 0xcc, 255]);
                     if layers::colour_button(ui, &mut c) {
                         value = layers::colour_code(c);
                     }
-                    ui.add(TextEdit::singleline(&mut value).desired_width(f32::INFINITY));
+                    let mut field = TextEdit::singleline(&mut value).desired_width(f32::INFINITY);
+                    if let Some((_, code)) = fallback {
+                        field = field.hint_text(code);
+                    }
+                    ui.add(field);
                 });
             }
             // Notes are written one to a line.
@@ -1189,7 +1200,10 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
                                     "zmetadata",
                                 ],
                             )
-                            .add_filter("3D models, IFC and 3D Tiles", &["obj", "gltf", "glb", "ifc", "json", "b3dm", "stl", "3mf", "step", "stp"])
+                            .add_filter(
+                                "3D models, IFC, Revit and 3D Tiles",
+                                &["obj", "gltf", "glb", "ifc", "rvt", "json", "b3dm", "stl", "3mf", "step", "stp"],
+                            )
                             .add_filter("Point clouds and splats", &["las", "laz", "e57", "ply", "spz"])
                             .add_filter("All files", &["*"]);
                         if let Some(p) = dialog.pick_file() {
@@ -1596,12 +1610,23 @@ fn template_buttons(ui: &mut Ui, node: &mut GNode, base: &Path) -> bool {
     changed
 }
 
+/// The first colour code in a hint, such as #4cc3e6 in "Such as #4cc3e6. Empty: as Toy", with
+/// the code itself.
+fn colour_in_hint(hint: &str) -> Option<([u8; 4], &str)> {
+    let at = hint.find('#')?;
+    let code = &hint[at..];
+    let end = code[1..].find(|c: char| !c.is_ascii_hexdigit()).map_or(code.len(), |e| e + 1);
+    let code = &code[..end];
+    og_engine::mapdraw::parse_color(code).ok().flatten().map(|c| (c, code))
+}
+
 /// Whether a setting written as text holds a colour, such as #e8eef2: by its name, or by a
 /// default that is one.
 fn is_colour(spec: &ParamSpec) -> bool {
     let k = spec.key;
     k.ends_with("colour")
         || k.ends_with("color")
+        || k.starts_with("colour_")
         || matches!(k, "overview_fill" | "overview_line" | "overview_frame" | "overview_mark" | "title_fill" | "title_line" | "legend_fill" | "legend_line")
         || (spec.default.starts_with('#') && og_engine::mapdraw::parse_color(spec.default).is_ok_and(|c| c.is_some()))
 }
@@ -1837,6 +1862,19 @@ fn class_ticks(ui: &mut Ui, value: &mut String, found: &[(i64, u64)], ran: Optio
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_own_colours_of_a_diorama_get_the_picker_from_their_default() {
+        let t = og_engine::nodes::node_type("DioramaMaker").unwrap();
+        let colours: Vec<&og_engine::nodes::ParamSpec> = t.params.iter().filter(|p| p.key.starts_with("colour_")).collect();
+        assert_eq!(colours.len(), 9);
+        for p in colours {
+            assert!(super::is_colour(p), "{}", p.key);
+            assert!(super::colour_in_hint(p.hint).is_some(), "{} has no colour in its hint", p.key);
+        }
+        assert_eq!(super::colour_in_hint("Such as #4cc3e6. Empty: as Toy").map(|(_, c)| c), Some("#4cc3e6"));
+        assert_eq!(super::colour_in_hint("No colour here"), None);
+    }
+
     #[test]
     fn an_error_leads_to_the_connection_or_the_setting() {
         let node = |kind: &str, params: serde_json::Value| {

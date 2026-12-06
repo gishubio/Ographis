@@ -9,17 +9,10 @@ use crate::settings::BackgroundMap;
 use std::path::{Path, PathBuf};
 
 /// The background maps that are there without settings: (value, name, address, who made it).
-pub const BUILT_IN: &[(&str, &str, &str, &str)] = &[
-    ("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors"),
-    ("carto_light", "Light grey (CARTO Positron)", "https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png", "© OpenStreetMap contributors © CARTO"),
-    ("carto_dark", "Dark (CARTO Dark Matter)", "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", "© OpenStreetMap contributors © CARTO"),
-    (
-        "carto_voyager",
-        "Soft colours (CARTO Voyager)",
-        "https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png",
-        "© OpenStreetMap contributors © CARTO",
-    ),
-];
+/// CARTO's were here until 0.97.1: they ask a key of their own now, and are added as one's
+/// own background map with it, as https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png
+/// with the key in the address.
+pub const BUILT_IN: &[(&str, &str, &str, &str)] = &[("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors")];
 
 /// A background map by its name: one of those built in, one of the user's own in the
 /// settings by its name, or an address with {z}, {x} and {y}.

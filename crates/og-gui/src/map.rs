@@ -230,6 +230,8 @@ pub struct MapView {
     /// streams together; otherwise they are only its outline.
     pub shapes_over_picture: bool,
     pub view3d: crate::view3d::View3d,
+    /// The view is kept as it is when another stream is shown, as while frames are played.
+    pub keep_view: bool,
 }
 
 impl Default for MapView {
@@ -272,6 +274,7 @@ impl Default for MapView {
             three_d: false,
             shapes_over_picture: false,
             view3d: Default::default(),
+            keep_view: false,
         }
     }
 }
@@ -566,7 +569,7 @@ impl MapView {
             let new = prepare(table.clone(), want_mercator, &**backend, &Building::default());
             if let Some(new) = new {
                 // The same extent as before means the user just ran again. Keep the view then.
-                if !(old_box.is_some() && old_box == new.store.bbox) {
+                if !(old_box.is_some() && old_box == new.store.bbox) && !self.keep_view {
                     self.fit_pending = true;
                 }
                 self.prepared = Some(new);
@@ -583,7 +586,7 @@ impl MapView {
             }
         });
         crate::app::drop_later(self.prepared.take());
-        self.fit_pending = true;
+        self.fit_pending = !self.keep_view;
         crate::app::drop_later(self.preparing.take());
         self.preparing = Some(Preparing { table: table.clone(), mercator: want_mercator, progress, total, rx });
     }

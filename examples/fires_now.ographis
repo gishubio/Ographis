@@ -1,0 +1,339 @@
+{
+  "format": "ographis/1",
+  "name": "Where it burns the most now",
+  "description": "The fires of the last 24 hours from NASA FIRMS, and a map of where in the world they burn the most: the square of 200 km with the most fire radiative power, and 600 km around it. Needs the internet, but no key",
+  "nodes": [
+    {
+      "id": "fires",
+      "type": "Reader",
+      "x": 20,
+      "y": 20,
+      "comment": "Fires of the last 24 hours seen by VIIRS on NOAA-20, the whole world, from NASA FIRMS without a key. Each point is a pixel of 375 m that burns, with its fire radiative power in MW (frp), confidence and whether it was seen by day or night. Fetched again every run",
+      "params": {
+        "path": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-c2/csv/J1_VIIRS_C2_Global_24h.csv",
+        "x": "longitude",
+        "y": "latitude",
+        "crs": "EPSG:4326",
+        "delimiter": ","
+      }
+    },
+    {
+      "id": "equal_area",
+      "type": "Reprojector",
+      "x": 240,
+      "y": 20,
+      "comment": "Equal Earth, so that each square of the grid is as large on the ground everywhere",
+      "params": {
+        "crs": "EPSG:8857"
+      }
+    },
+    {
+      "id": "squares",
+      "type": "GridCreator",
+      "x": 460,
+      "y": 120,
+      "comment": "Squares of 200 km where there are fires",
+      "params": {
+        "size": "200000",
+        "keep": "touching"
+      }
+    },
+    {
+      "id": "power",
+      "type": "SpatialJoiner",
+      "x": 680,
+      "y": 120,
+      "comment": "The power of the fires in each square, added up, and how many they are",
+      "params": {
+        "relation": "intersects",
+        "mode": "summary",
+        "numbers": "sum",
+        "attributes": "frp",
+        "count": "fires"
+      }
+    },
+    {
+      "id": "most_power",
+      "type": "Sorter",
+      "x": 900,
+      "y": 120,
+      "comment": "The square where it burns the most first",
+      "params": {
+        "sort_keys": [
+          [
+            "frp",
+            "descending"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "hottest",
+      "type": "Sampler",
+      "x": 1120,
+      "y": 120,
+      "comment": "The square where it burns the most",
+      "params": {
+        "count": "1"
+      }
+    },
+    {
+      "id": "window",
+      "type": "Bufferer",
+      "x": 1340,
+      "y": 120,
+      "comment": "The area of the map: 600 km around that square, with sharp corners, 1 400 km across. Make it larger or smaller here",
+      "params": {
+        "distance": "600000",
+        "corners": "mitre"
+      }
+    },
+    {
+      "id": "fires_there",
+      "type": "LocationFilter",
+      "x": 1560,
+      "y": 20,
+      "comment": "The fires in the area of the map",
+      "params": {
+        "relation": "intersects"
+      }
+    },
+    {
+      "id": "countries",
+      "type": "Reader",
+      "x": 1340,
+      "y": 320,
+      "comment": "Countries of the world",
+      "params": {
+        "path": "https://raw.githubusercontent.com/johan/world.geo.json/refs/heads/master/countries.geo.json",
+        "crs": "EPSG:4326",
+        "keep_download": "true"
+      }
+    },
+    {
+      "id": "countries_equal_area",
+      "type": "Reprojector",
+      "x": 1560,
+      "y": 320,
+      "params": {
+        "crs": "EPSG:8857"
+      }
+    },
+    {
+      "id": "countries_there",
+      "type": "Clipper",
+      "x": 1780,
+      "y": 220,
+      "comment": "The countries cut to the area of the map",
+      "params": {}
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 2000,
+      "y": 20,
+      "comment": "Map of the fires on the countries, dark, each fire as large as its power with the strongest on top",
+      "params": {
+        "width": "1800",
+        "margin": "0",
+        "crs": "EPSG:8857",
+        "background": "#1e2326",
+        "layers": [
+          {
+            "from": "fires_there:Passed",
+            "fill": "#ffb000cc",
+            "stroke": "#ff3d00",
+            "width": 0.4,
+            "size": 4,
+            "size_by": "frp",
+            "size_min": 3,
+            "size_max": 18,
+            "order": "large_above",
+            "name": "Fires, by their power (MW)"
+          },
+          {
+            "from": "countries_there:Inside",
+            "fill": "#2e3236",
+            "stroke": "#5a6066",
+            "width": 0.8,
+            "label": "name",
+            "label_size": 13,
+            "label_colour": "#8f99a3",
+            "label_halo": false,
+            "label_place": "center",
+            "name": "Countries"
+          }
+        ],
+        "legend": "bottom-left",
+        "scale_bar": "bottom-right",
+        "grid": "degrees",
+        "title": "Where it burns the most now",
+        "title_colour": "#f2f2f2",
+        "subtitle": "Fires seen by VIIRS on NOAA-20 in the last 24 hours, NASA FIRMS",
+        "subtitle_colour": "#c4c9ce"
+      }
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 2220,
+      "y": 20,
+      "comment": "Map as PNG",
+      "params": {
+        "path": "out/fires_now.png"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "fires",
+        "Output"
+      ],
+      "to": [
+        "equal_area",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "equal_area",
+        "Reprojected"
+      ],
+      "to": [
+        "squares",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "squares",
+        "Grid"
+      ],
+      "to": [
+        "power",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "equal_area",
+        "Reprojected"
+      ],
+      "to": [
+        "power",
+        "Join"
+      ]
+    },
+    {
+      "from": [
+        "power",
+        "Joined"
+      ],
+      "to": [
+        "most_power",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "most_power",
+        "Sorted"
+      ],
+      "to": [
+        "hottest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "hottest",
+        "Taken"
+      ],
+      "to": [
+        "window",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "equal_area",
+        "Reprojected"
+      ],
+      "to": [
+        "fires_there",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "window",
+        "Buffered"
+      ],
+      "to": [
+        "fires_there",
+        "Filter"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "countries_equal_area",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "window",
+        "Buffered"
+      ],
+      "to": [
+        "countries_there",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "countries_equal_area",
+        "Reprojected"
+      ],
+      "to": [
+        "countries_there",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "fires_there",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "countries_there",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    }
+  ]
+}

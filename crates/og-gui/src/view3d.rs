@@ -106,6 +106,9 @@ impl View3d {
 }
 
 pub struct View3d {
+    /// The extent and heights to frame, the same for each frame that is played, so that the
+    /// view stands still. None: what is shown.
+    pub frame: Option<([f64; 4], [f32; 2])>,
     /// Features picked besides the selected one, drawn as picked too.
     pub also: Vec<usize>,
     /// Where the view is from, in degrees clockwise from north, and how high above the
@@ -280,6 +283,7 @@ fn blend_splats(w: usize, h: usize, colour: &mut [Color32], ids: &mut [u32], dep
 impl Default for View3d {
     fn default() -> Self {
         View3d {
+            frame: None,
             also: Vec::new(),
             azimuth: 200.0,
             elevation: 35.0,
@@ -317,7 +321,7 @@ fn colour(rgb: [f32; 3], light: f32, alpha: u8) -> Color32 {
 
 /// `skip`: how many features first the model shows already; when not given, all of them
 /// when there is a model, and the outline when there is a grid.
-fn prepare(table: &Table, key: usize, skip: Option<usize>, splat_sources: &[SplatSource]) -> Prepared {
+fn prepare(table: &Table, key: usize, skip: Option<usize>, splat_sources: &[SplatSource], frame: Option<([f64; 4], [f32; 2])>) -> Prepared {
     use geo::BoundingRect;
     let geographic = og_engine::nodes::is_geographic(None, table.crs).unwrap_or(false);
     // The middle of the data, and metres for degrees.
@@ -340,6 +344,9 @@ fn prepare(table: &Table, key: usize, skip: Option<usize>, splat_sources: &[Spla
         let gt = g.geotransform;
         let (x1, y1) = (gt[0] + gt[1] * g.width as f64, gt[3] + gt[5] * g.height as f64);
         grow(geo::Rect::new(geo::coord! { x: gt[0], y: gt[3] }, geo::coord! { x: x1, y: y1 }));
+    }
+    if let Some((e, _)) = frame {
+        bbox = Some(geo::Rect::new(geo::coord! { x: e[0], y: e[1] }, geo::coord! { x: e[2], y: e[3] }));
     }
     let b = bbox.unwrap_or_else(|| geo::Rect::new(geo::coord! { x: 0.0, y: 0.0 }, geo::coord! { x: 1.0, y: 1.0 }));
     let mid = b.center();
@@ -627,6 +634,9 @@ fn prepare(table: &Table, key: usize, skip: Option<usize>, splat_sources: &[Spla
     if !zlo.is_finite() {
         (zlo, zhi) = (0.0, 0.0);
     }
+    if let Some((_, z)) = frame {
+        (zlo, zhi) = (z[0], z[1]);
+    }
     // Features without heights lie at the lowest height.
     for it in items.iter_mut().filter(|i| i.flat) {
         it.pts.iter_mut().for_each(|p| p[2] = zlo);
@@ -695,7 +705,7 @@ impl View3d {
         };
         let key = self.splats.iter().fold(Arc::as_ptr(table) as usize, |k, s| k.wrapping_mul(31) ^ (Arc::as_ptr(&s.cloud) as usize).wrapping_add(s.first));
         if self.prepared.as_ref().is_none_or(|p| p.key != key) {
-            self.prepared = Some(prepare(table, key, skip, &self.splats));
+            self.prepared = Some(prepare(table, key, skip, &self.splats, self.frame));
         }
         // Turning, moving and zooming.
         if resp.dragged_by(egui::PointerButton::Primary) {
@@ -1113,7 +1123,7 @@ mod point_colour_tests {
                 .collect();
             t.features.push(Feature::new(Vec::new(), Some(geo::Geometry::Polygon(geo::Polygon::new(geo::LineString::from(ring), Vec::new())))));
         }
-        let p = prepare(&t, 1, None, &[]);
+        let p = prepare(&t, 1, None, &[], None);
         assert_eq!((p.items.len(), p.left_out), (300, 0));
         assert!(p.simpler);
         assert!(p.items.iter().all(|it| it.pts.len() >= 4 && !it.tris.is_empty()));
@@ -1133,7 +1143,7 @@ mod point_colour_tests {
             f.z = Some(std::sync::Arc::from(vec![10.0 + k as f64]));
             t.features.push(f);
         }
-        let p = prepare(&t, 1, None, &[]);
+        let p = prepare(&t, 1, None, &[], None);
         assert_eq!(p.items.len(), 2);
         assert_eq!(p.items[0].rgb, Some([200.0, 10.0, 10.0]));
         assert_eq!((p.items[1].class, p.items[1].intensity), (Some(6), Some(900.0)));

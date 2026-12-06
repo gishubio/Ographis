@@ -4706,3 +4706,245 @@ fn xml_lists_are_exploded_and_xml_is_built_with_attributes_and_namespaces() {
     let w = std::fs::read_to_string(dir.join("out/towns.xml")).unwrap();
     assert!(w.contains(r#"<f:Fastigheter xmlns:f="urn:f">"#) && w.contains(r#"<f:Fastighet id="6">"#), "{}", w);
 }
+
+#[test]
+fn ifc_files_are_checked_as_they_are_read() {
+    let dir = tmp("ifccheck");
+    let ex = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    std::fs::create_dir_all(dir.join("models")).unwrap();
+    std::fs::copy(ex.join("house/villa.ifc"), dir.join("models/villa.ifc")).unwrap();
+    // A broken copy: a placement with a direction along the ground but none up, and a wall
+    // whose kind is not one of IFC's.
+    let villa = std::fs::read_to_string(ex.join("house/villa.ifc")).unwrap();
+    let broken = regex::Regex::new(r"IFCAXIS2PLACEMENT3D\((#\d+),#\d+,(#\d+)\)").unwrap().replacen(&villa, 1, "IFCAXIS2PLACEMENT3D($1,$$,$2)").to_string();
+    assert_ne!(broken, villa);
+    std::fs::write(dir.join("models/broken.ifc"), &broken).unwrap();
+    let ws = |check: &str, stop: &str| {
+        Workspace::from_json(&format!(
+            r#"{{"nodes": [{{"id": "in", "type": "Reader", "params": {{"path": "models/*.ifc", "ifc_check": "{}", "ifc_check_stop": "{}"}}}}]}}"#,
+            check, stop
+        ))
+        .unwrap()
+    };
+    let r = run(&ws("all", "go"), None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let remarks = r.output("in", "Remarks").unwrap();
+    let errors: Vec<_> = remarks.features.iter().filter(|f| f.attrs[6] == text("error")).collect();
+    assert_eq!(errors.len(), 1, "{:?}", errors);
+    assert_eq!(errors[0].attrs[0], text("broken.ifc"), "the file is told");
+    assert_eq!(errors[0].attrs[5], text("IfcAxis2Placement3D.AxisAndRefDirProvision"));
+    assert!(matches!(errors[0].attrs[1], Value::Int(_)), "the record");
+    assert!(r.output("in", "Output").unwrap().len() > 10, "the model is read too");
+    // Stopped at the error, when asked.
+    let r = run(&ws("all", "stop"), None, &dir);
+    assert_eq!(r.errors, 1);
+    // Off: no Remarks.
+    let r = run(&ws("off", "go"), None, &dir);
+    assert!(r.output("in", "Remarks").is_none());
+}
+
+/// The villa checked against an IDS on the model itself, and what fails written as BCF with
+/// viewpoints in the model's own coordinates, though the objects lie on the map.
+#[test]
+fn what_fails_an_ids_is_written_as_bcf() {
+    let dir = tmp("idsbcf");
+    let ex = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    std::fs::copy(ex.join("house/villa.ifc"), dir.join("villa.ifc")).unwrap();
+    std::fs::write(
+        dir.join("walls.ids"),
+        r#"<ids xmlns="http://standards.buildingsmart.org/IDS"><info><title>Walls</title></info><specifications>
+  <specification name="Walls are classified" ifcVersion="IFC4">
+    <applicability><entity><name><simpleValue>IFCWALL</simpleValue></name></entity></applicability>
+    <requirements><classification/></requirements>
+  </specification></specifications></ids>"#,
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [
+        {"id": "in", "type": "Reader", "params": {"path": "villa.ifc"}},
+        {"id": "ids", "type": "IdsChecker", "params": {"path": "walls.ids", "model": "villa.ifc"}},
+        {"id": "out", "type": "Writer", "params": {"path": "issues.bcf", "bcf_model": "villa.ifc"}}],
+      "edges": [
+        {"from": ["in", "Output"], "to": ["ids", "Input"]},
+        {"from": ["ids", "Failed"], "to": ["out", "Input"]}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let failed = r.output("ids", "Failed").unwrap();
+    assert_eq!(failed.len(), 6, "the walls of the villa are not classified");
+    let specs = r.output("ids", "Specifications").unwrap();
+    assert_eq!(specs.features[0].attrs[1], Value::Int(6));
+    let mut z = zip::ZipArchive::new(std::fs::File::open(dir.join("issues.bcf")).unwrap()).unwrap();
+    let names: Vec<String> = z.file_names().map(|s| s.unwrap().to_string()).collect();
+    assert_eq!(names.iter().filter(|n| n.ends_with("viewpoint.bcfv")).count(), 6);
+    let mut vp = String::new();
+    let first = names.iter().find(|n| n.ends_with("viewpoint.bcfv")).unwrap().clone();
+    std::io::Read::read_to_string(&mut z.by_name(&first).unwrap(), &mut vp).unwrap();
+    assert!(vp.contains("IfcGuid=") && vp.contains("<PerspectiveCamera>"), "{}", vp);
+    // Near the model's own origin, not out on the map.
+    let x: f64 = vp.split("<CameraViewPoint><X>").nth(1).unwrap().split('<').next().unwrap().parse().unwrap();
+    assert!(x.abs() < 200.0, "{}", vp);
+}
+
+/// A tool set to send what it cannot handle to Rejected: the features it stops on go there
+/// with why, and the rest go on. Stopping on every feature is still an error.
+#[test]
+fn what_a_tool_cannot_handle_goes_to_rejected() {
+    let dir = tmp("rejected");
+    std::fs::write(dir.join("in.csv"), "id,v\n1,2\n2,x\n3,4\n4,y\n5,6\n").unwrap();
+    let ws = |expr: &str, on: bool| {
+        Workspace::from_json(&format!(
+            r#"{{"nodes": [
+            {{"id": "in", "type": "Reader", "params": {{"path": "in.csv"}}}},
+            {{"id": "calc", "type": "AttributeCreator", "params": {{"name": "w", "expression": "{}", "rejected": {}}}}}],
+          "edges": [{{"from": ["in", "Output"], "to": ["calc", "Input"]}}]}}"#,
+            expr, on
+        ))
+        .unwrap()
+    };
+    let r = run(&ws("v * 2", true), None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let ok = r.output("calc", "Output").unwrap();
+    assert_eq!(ok.features.iter().map(|f| f.attrs[0].to_text()).collect::<Vec<_>>(), ["1", "3", "5"]);
+    let bad = r.output("calc", "Rejected").unwrap();
+    assert_eq!(bad.features.iter().map(|f| f.attrs[0].to_text()).collect::<Vec<_>>(), ["2", "4"]);
+    let why = bad.field_index("rejected_why").unwrap();
+    assert_eq!(bad.features[0].attrs[why], text("Cannot calculate with the text 'x'."));
+    // Nothing it cannot handle: Rejected is there, empty.
+    let r = run(&ws("id * 2", true), None, &dir);
+    assert_eq!(r.output("calc", "Rejected").unwrap().len(), 0);
+    // An expression that fails on all: the error stands.
+    let r = run(&ws("nofunction(v)", true), None, &dir);
+    assert_eq!(r.errors, 1);
+    // Off: the tool stops, and there is no Rejected.
+    let r = run(&ws("v * 2", false), None, &dir);
+    assert_eq!(r.errors, 1);
+    let ty = og_engine::nodes::node_type("AttributeCreator").unwrap();
+    assert!(!ty.outputs_for(&Default::default()).contains(&"Rejected".to_string()));
+}
+
+/// Ships from a file of AIS sentences, as a receiver writes them: their positions as points,
+/// with their names, kinds and sizes, each position once.
+#[test]
+fn ships_are_collected_from_ais() {
+    use og_engine::live::{encode_position, encode_static};
+    let dir = tmp("ais");
+    let mut lines = Vec::new();
+    for (k, s) in encode_static(265547250, "Stena Danica", 60, [180, 22, 14, 14], 1).into_iter().enumerate() {
+        lines.push(format!("\\s:test,c:{}*00\\{}", 1733300000 + k, s));
+    }
+    for k in 0..10 {
+        let (lon, lat) = (11.90 - k as f64 * 0.002, 57.70 + k as f64 * 0.001);
+        lines.push(format!("\\s:test,c:{}*00\\{}", 1733300010 + k * 10, encode_position(265547250, lon, lat, 14.0, 300.0, Some(300))));
+        lines.push(format!("\\s:test,c:{}*00\\{}", 1733300010 + k * 10, encode_position(219000001, 11.80, 57.65 + k as f64 * 0.0005, 6.0, 0.0, None)));
+    }
+    // Twice the same, and one outside the area.
+    lines.push(lines[lines.len() - 1].clone());
+    lines.push(encode_position(219000002, 5.0, 60.0, 1.0, 0.0, None));
+    std::fs::write(dir.join("ais.nmea"), lines.join("\r\n")).unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [{"id": "ais", "type": "PositionCollector", "params": {"source": "nmea", "url": "ais.nmea", "area": "11.5, 57.5, 12.2, 57.9"}}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let t = r.output("ais", "Output").unwrap();
+    assert_eq!(t.len(), 20);
+    let f = |name: &str| t.field_index(name).unwrap();
+    let ferry = t.features.iter().find(|x| x.attrs[f("id")] == text("265547250")).unwrap();
+    assert_eq!(ferry.attrs[f("name")], text("STENA DANICA"));
+    assert_eq!(ferry.attrs[f("kind")], text("passenger"));
+    assert_eq!(ferry.attrs[f("length")], Value::Real(202.0));
+    assert_eq!(ferry.attrs[f("time")], text("2024-12-04T08:13:30Z"));
+    assert_eq!(ferry.attrs[f("heading")], Value::Real(300.0));
+    assert!(r.log.iter().any(|l| l.msg.contains("20 positions of 2 ships")), "{:?}", r.log);
+}
+
+/// Ships from AIS played as a moving picture: as arrows on a map, written as MP4 and GIF, and
+/// as 3D ships rendered frame by frame with the camera still.
+#[test]
+fn ships_are_animated_on_a_map_and_in_3d() {
+    use og_engine::live::{encode_position, encode_static};
+    let dir = tmp("animate");
+    let mut lines = Vec::new();
+    for (k, s) in encode_static(265547250, "Stena Danica", 60, [180, 22, 14, 14], 1).into_iter().enumerate() {
+        lines.push(format!("\\s:test,c:{}*00\\{}", 1733300000 + k, s));
+    }
+    for k in 0..12 {
+        let t = 1733300010 + k * 30;
+        lines.push(format!("\\s:test,c:{}*00\\{}", t, encode_position(265547250, 11.90 - k as f64 * 0.003, 57.70 + k as f64 * 0.0012, 14.0, 300.0, Some(300))));
+        lines.push(format!("\\s:test,c:{}*00\\{}", t + 5, encode_position(219000001, 11.86, 57.69 + k as f64 * 0.0008, 6.0, 0.0, None)));
+    }
+    std::fs::write(dir.join("ais.nmea"), lines.join("\n")).unwrap();
+    let ws = Workspace::from_json(
+        r##"{"nodes": [
+        {"id": "ais", "type": "PositionCollector", "params": {"source": "nmea", "url": "ais.nmea"}},
+        {"id": "anim", "type": "PositionAnimator", "params": {"frames": "8", "trail": "120"}},
+        {"id": "map", "type": "MapRenderer", "params": {"width": "160", "frames_by": "frame", "background_map": "none",
+            "layers": "[{\"from\": \"anim:Trails\", \"stroke\": \"#3060a0\", \"width\": 1}, {\"from\": \"anim:Frames\", \"fill\": \"#c03020\", \"size\": 12, \"arrow_by\": \"heading\"}]"}},
+        {"id": "mp4", "type": "Writer", "params": {"path": "out/ships.mp4", "fps": "4"}},
+        {"id": "gif", "type": "Writer", "params": {"path": "out/ships.gif", "fps": "4"}},
+        {"id": "ships", "type": "PositionAnimator", "params": {"frames": "3", "look": "shapes", "trail": "0"}},
+        {"id": "scene", "type": "SceneRenderer", "params": {"width": "64", "height": "40", "quality": "4", "frames_by": "frame"}},
+        {"id": "gif3d", "type": "Writer", "params": {"path": "out/ships3d.gif"}}],
+      "edges": [
+        {"from": ["ais", "Output"], "to": ["anim", "Positions"]},
+        {"from": ["anim", "Trails"], "to": ["map", "Layers"]},
+        {"from": ["anim", "Frames"], "to": ["map", "Layers"]},
+        {"from": ["map", "Map"], "to": ["mp4", "Input"]},
+        {"from": ["map", "Map"], "to": ["gif", "Input"]},
+        {"from": ["ais", "Output"], "to": ["ships", "Positions"]},
+        {"from": ["ships", "Frames"], "to": ["scene", "Models"]},
+        {"from": ["scene", "Image"], "to": ["gif3d", "Input"]}]}"##,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    let frames = r.output("anim", "Frames").unwrap();
+    // Two ships in each of the eight frames, in SWEREF 99 TM, but for the first, before the
+    // second ship is seen.
+    assert_eq!(frames.len(), 15);
+    assert_eq!(frames.crs, Some(3006));
+    let fr = frames.field_index("frame").unwrap();
+    assert_eq!(frames.features.iter().filter(|f| f.attrs[fr] == Value::Int(7)).count(), 2);
+    // The ferry points the way it goes, north-west.
+    let h = frames.field_index("heading").unwrap();
+    assert!(frames.features.iter().any(|f| f.attrs[h].as_f64().is_some_and(|d| (d - 300.0).abs() < 1.0)));
+    assert!(r.output("anim", "Trails").unwrap().len() >= 8);
+    let mp4 = std::fs::read(dir.join("out/ships.mp4")).unwrap();
+    assert_eq!(&mp4[4..8], b"ftyp");
+    use image::AnimationDecoder;
+    let gif = std::fs::read(dir.join("out/ships.gif")).unwrap();
+    assert_eq!(image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&gif)).unwrap().into_frames().count(), 8);
+    let gif3d = std::fs::read(dir.join("out/ships3d.gif")).unwrap();
+    assert_eq!(image::codecs::gif::GifDecoder::new(std::io::Cursor::new(&gif3d)).unwrap().into_frames().count(), 3);
+    let ships = r.output("ships", "Frames").unwrap();
+    assert!(ships.mesh.as_ref().is_some_and(|m| m.objects.len() == ships.len()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A Revit project read through IFC: a synthetic file from rvt-rs, of Revit 2024, whose
+/// storeys are read but not its elements, which the error says, and a file that is no Revit
+/// project at all.
+#[test]
+fn a_revit_project_is_read_through_ifc() {
+    let dir = tmp("revit");
+    let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/revit");
+    std::fs::copy(data.join("architectural-2024.rvt"), dir.join("project.rvt")).unwrap();
+    let ws = Workspace::from_json(r#"{"nodes": [{"id": "in", "type": "Reader", "params": {"path": "project.rvt", "ifc_check": "all"}}]}"#).unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 1);
+    assert!(r.log.iter().any(|l| l.msg.contains("No building elements could be read from project.rvt, a Revit 2024 project")));
+    std::fs::write(dir.join("project.rvt"), b"not a Revit file").unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 1);
+    assert!(r.log.iter().any(|l| l.msg.contains("project.rvt cannot be read as a Revit file")));
+}

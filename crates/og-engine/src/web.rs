@@ -664,15 +664,21 @@ impl<'a> Client<'a> {
         if !c.scope.trim().is_empty() {
             form.push_str(&format!("&scope={}", encode(c.scope.trim())));
         }
-        // The client id and the secret go both as Basic and in the form, as services differ.
-        form.push_str(&format!("&client_id={}&client_secret={}", encode(&c.user), encode(&c.secret)));
-        let headers = vec![
+        // The client id and the secret as Basic, as OAuth2 says first; services that do not
+        // take them so get them in the form instead. Both at once some refuse, as Västtrafik.
+        let basic = vec![
             ("Content-Type".to_string(), "application/x-www-form-urlencoded".to_string()),
             ("Authorization".to_string(), format!("Basic {}", base64(&format!("{}:{}", c.user, c.secret)))),
             ("Accept".to_string(), "application/json".to_string()),
         ];
         self.wait_turn();
-        let a = self.backend.http_send("POST", c.token_url.trim(), &headers, Some(&form), self.timeout_s).map_err(|e| GbError(self.hide(&e.0)))?;
+        let mut a = self.backend.http_send("POST", c.token_url.trim(), &basic, Some(&form), self.timeout_s).map_err(|e| GbError(self.hide(&e.0)))?;
+        if matches!(a.status, 400 | 401) {
+            let in_form = format!("{}&client_id={}&client_secret={}", form, encode(&c.user), encode(&c.secret));
+            let plain = vec![basic[0].clone(), basic[2].clone()];
+            self.wait_turn();
+            a = self.backend.http_send("POST", c.token_url.trim(), &plain, Some(&in_form), self.timeout_s).map_err(|e| GbError(self.hide(&e.0)))?;
+        }
         if a.status >= 400 {
             return err(format!(
                 "The token for {} could not be fetched: the server answered {}. Check the client id and the secret. {}",

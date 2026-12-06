@@ -60,6 +60,16 @@ Usage:
       Checks a model without running it: node types, ports, connections, settings
       and their values, variables and how expressions are written. Says what is
       wrong and what would be right. Exit code 0 when it is fine, 1 otherwise.
+  og check-ifc <file.ifc | folder>... [--schema-only] [--json]
+      Checks IFC files against the specification of their version, IFC2X3, IFC4
+      or IFC4.3: the syntax, the schema, its rules, and good practice. A folder is
+      looked through with its subfolders. --schema-only leaves out the rules;
+      --json writes every remark as JSON. Exit code 1 when a file has an error.
+  og check-ids <requirements.ids> <file.ifc>... [--json] [--bcf <out.bcf>]
+      Checks IFC files against an Information Delivery Specification (IDS 1.0):
+      for each specification, whether the model meets it, and the objects that
+      fail with why. --json writes the results as JSON; --bcf writes the objects
+      that fail as BCF topics, for a BIM viewer. Exit code 1 when one fails.
   og schema
       Writes a JSON Schema of the model file, for editors that check JSON.
   og connections
@@ -98,6 +108,8 @@ fn main() -> ExitCode {
         }
         "nodes" => cmd_nodes(),
         "check" => cmd_check(&args[1..]),
+        "check-ifc" => cmd_check_ifc(&args[1..]),
+        "check-ids" => cmd_check_ids(&args[1..]),
         "schema" => print_out(&serde_json::to_string_pretty(&og_engine::reference::model_schema()).expect("JSON")),
         "doctor" => cmd_doctor(),
         "report" => cmd_report(&args[1..]),
@@ -118,6 +130,169 @@ fn main() -> ExitCode {
             eprintln!("Unknown command: {}\n\n{}", other, HELP);
             ExitCode::from(2)
         }
+    }
+}
+
+fn cmd_check_ids(args: &[String]) -> ExitCode {
+    use og_engine::ifc_check::{ids, step};
+    let json = args.iter().any(|a| a == "--json");
+    let bcf = args.iter().position(|a| a == "--bcf").and_then(|k| args.get(k + 1)).cloned();
+    let files: Vec<&String> = args.iter().enumerate().filter(|(k, a)| !a.starts_with("--") && (*k == 0 || args[k - 1] != "--bcf")).map(|(_, a)| a).collect();
+    let Some((ids_file, models)) = files.split_first().filter(|(_, m)| !m.is_empty()) else {
+        return usage("og check-ids needs an IDS file and IFC files.");
+    };
+    let specs = match std::fs::read_to_string(ids_file).map_err(|e| e.to_string()).and_then(|t| ids::read(&t)) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{}: {}", ids_file, e);
+            return ExitCode::from(2);
+        }
+    };
+    let mut bad = false;
+    let mut all = Vec::new();
+    let mut topics = Vec::new();
+    for f in models {
+        let results = match std::fs::read(f).map_err(|e| e.to_string()).and_then(|b| ids::check(&specs, &step::read(&b).0)) {
+            Ok(r) => r,
+            Err(e) => {
+                eprintln!("{}: {}", f, e);
+                bad = true;
+                continue;
+            }
+        };
+        for r in &results {
+            bad |= !r.passed;
+            if json {
+                all.push(serde_json::json!({
+                    "file": f, "specification": r.name, "passed": r.passed, "applies_to": r.applicable.len(), "why": r.why,
+                    "failures": r.failures.iter().map(|x| serde_json::json!({"id": x.id, "line": x.line, "class": x.class, "global_id": x.global_id, "why": x.why})).collect::<Vec<_>>(),
+                }));
+            } else {
+                println!(
+                    "{}: {}: {} ({} objects, {} fail){}",
+                    f,
+                    r.name,
+                    if r.passed { "met" } else { "not met" },
+                    r.applicable.len(),
+                    r.failures.len(),
+                    r.why.as_ref().map_or(String::new(), |w| format!(". {}", w))
+                );
+                for x in r.failures.iter().take(20) {
+                    println!("    #{} {} {}: {}", x.id, x.class, x.global_id, x.why.join("; "));
+                }
+                if r.failures.len() > 20 {
+                    println!("    and {} more", r.failures.len() - 20);
+                }
+            }
+            for x in &r.failures {
+                topics.push(og_engine::bcf::Topic {
+                    title: format!("{}: {}", r.name, x.class),
+                    description: x.why.join("\n"),
+                    label: "IDS".into(),
+                    global_ids: if x.global_id.is_empty() { vec![] } else { vec![x.global_id.clone()] },
+                    camera: None,
+                });
+            }
+        }
+    }
+    if json {
+        println!("{}", serde_json::to_string_pretty(&all).expect("JSON"));
+    }
+    if let Some(out) = bcf {
+        if let Err(e) = og_engine::bcf::write(Path::new(&out), &topics, "Ographis") {
+            eprintln!("{}", e.0);
+            return ExitCode::from(2);
+        }
+        if !json {
+            println!("{} topics written to {}", topics.len(), out);
+        }
+    }
+    if bad {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}
+
+fn cmd_check_ifc(args: &[String]) -> ExitCode {
+    use og_engine::ifc_check::{check, Depth};
+    let depth = if args.iter().any(|a| a == "--schema-only") { Depth::Schema } else { Depth::All };
+    let json = args.iter().any(|a| a == "--json");
+    let mut files = Vec::new();
+    fn walk(p: &Path, out: &mut Vec<std::path::PathBuf>) {
+        if p.is_dir() {
+            let mut entries: Vec<_> = std::fs::read_dir(p).map(|r| r.flatten().map(|e| e.path()).collect()).unwrap_or_default();
+            entries.sort();
+            for e in entries {
+                walk(&e, out);
+            }
+        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("ifc")) {
+            out.push(p.to_path_buf());
+        }
+    }
+    for a in args.iter().filter(|a| !a.starts_with("--")) {
+        let p = Path::new(a);
+        if !p.exists() {
+            eprintln!("{} is not there.", a);
+            return ExitCode::from(2);
+        }
+        walk(p, &mut files);
+    }
+    if files.is_empty() {
+        return usage("og check-ifc needs IFC files, or folders with them.");
+    }
+    let mut bad = false;
+    let mut all = Vec::new();
+    for f in &files {
+        let bytes = match std::fs::read(f) {
+            Ok(b) => b,
+            Err(e) => {
+                eprintln!("{}: {}", f.display(), e);
+                bad = true;
+                continue;
+            }
+        };
+        let r = check(&bytes, depth, &|| true);
+        let errors = r.remarks.iter().filter(|x| x.level == "error").count();
+        bad |= errors > 0;
+        if json {
+            for x in &r.remarks {
+                all.push(serde_json::json!({
+                    "file": f.display().to_string(), "id": x.id, "line": x.line, "class": x.class, "global_id": x.global_id,
+                    "rule": x.rule, "level": x.level, "message": x.message,
+                }));
+            }
+            continue;
+        }
+        println!(
+            "{}: {} {}, {} records, {} errors, {} warnings",
+            f.display(),
+            r.schema,
+            if errors == 0 { "ok" } else { "has errors" },
+            r.records,
+            errors,
+            r.remarks.len() - errors
+        );
+        let mut by: std::collections::BTreeMap<&str, (usize, &og_engine::ifc_check::Remark)> = Default::default();
+        for x in &r.remarks {
+            by.entry(x.rule.as_str()).or_insert((0, x)).0 += 1;
+        }
+        for (rule, (n, x)) in by {
+            println!("    {} × {}: {}{}", n, rule, x.id.map_or(String::new(), |i| format!("#{} ", i)), x.message);
+        }
+        if !r.not_checked.is_empty() {
+            for (rule, (n, why)) in &r.not_checked {
+                println!("    not checked: {} × {} ({})", n, rule, why);
+            }
+        }
+    }
+    if json {
+        println!("{}", serde_json::to_string_pretty(&all).expect("JSON"));
+    }
+    if bad {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
     }
 }
 

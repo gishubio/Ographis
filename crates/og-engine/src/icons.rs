@@ -436,34 +436,49 @@ pub fn icon_for(word: &str) -> Option<&'static str> {
 /// An icon drawn at a size in pixels, as a mask of how much each pixel is covered. Kept, as
 /// the same icons are drawn again and again.
 pub fn mask(name: &str, px: u32) -> Option<Arc<Pixmap>> {
-    type Drawn = HashMap<(String, u32), Option<Arc<Pixmap>>>;
+    mask_turned(name, px, 0)
+}
+
+/// The icon turned clockwise by `turn` degrees about its middle, as an aircraft the way it
+/// flies. The turns are kept in whole degrees, so that each is drawn once.
+pub fn mask_turned(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
+    type Drawn = HashMap<(String, u32, i32), Option<Arc<Pixmap>>>;
     static CACHE: OnceLock<Mutex<Drawn>> = OnceLock::new();
     let px = px.clamp(4, 512);
+    let turn = turn.rem_euclid(360);
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(m) = cache.lock().ok()?.get(&(name.to_string(), px)) {
+    if let Some(m) = cache.lock().ok()?.get(&(name.to_string(), px, turn)) {
         return m.clone();
     }
-    let made = render(name, px);
+    let made = render(name, px, turn);
     if let Ok(mut c) = cache.lock() {
-        c.insert((name.to_string(), px), made.clone());
+        c.insert((name.to_string(), px, turn), made.clone());
     }
     made
 }
 
-fn render(name: &str, px: u32) -> Option<Arc<Pixmap>> {
+fn render(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
     let svg = MAKI.iter().find(|(n, _)| *n == name)?.1;
     let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).ok()?;
     let mut pm = Pixmap::new(px, px)?;
     let k = px as f32 / tree.size().width().max(tree.size().height());
-    resvg::render(&tree, tiny_skia::Transform::from_scale(k, k), &mut pm.as_mut());
+    let half = px as f32 / 2.0;
+    let at = tiny_skia::Transform::from_scale(k, k).post_rotate_at(turn as f32, half, half);
+    resvg::render(&tree, at, &mut pm.as_mut());
     Some(Arc::new(pm))
 }
 
 /// Draws an icon with its middle at (x, y), `size` pixels across, in a colour, laid over
 /// what is there. With `halo`, a thin edge of that colour goes around it first.
 pub fn draw(pm: &mut Pixmap, name: &str, x: f32, y: f32, size: f32, colour: [u8; 4], halo: Option<[u8; 4]>) {
+    draw_turned(pm, name, x, y, size, 0, colour, halo)
+}
+
+/// As draw, with the icon turned clockwise by `turn` degrees.
+#[allow(clippy::too_many_arguments)]
+pub fn draw_turned(pm: &mut Pixmap, name: &str, x: f32, y: f32, size: f32, turn: i32, colour: [u8; 4], halo: Option<[u8; 4]>) {
     let px = size.round().max(4.0) as u32;
-    let Some(icon) = mask(name, px) else { return };
+    let Some(icon) = mask_turned(name, px, turn) else { return };
     let (x0, y0) = ((x - px as f32 / 2.0).round() as i32, (y - px as f32 / 2.0).round() as i32);
     let (pw, ph) = (pm.width() as i32, pm.height() as i32);
     let n = px as i32;
@@ -530,5 +545,30 @@ mod tests {
         // The cross of the hospital is red in its middle, and nothing far out.
         assert!(px(20, 20).red() > 150 && px(20, 20).green() < 60, "{:?}", px(20, 20));
         assert_eq!(px(1, 1).alpha(), 0);
+    }
+
+    /// An icon turned by Arrow by: a quarter turn clockwise puts each pixel where turning
+    /// the picture puts it, and a whole turn is no turn.
+    #[test]
+    fn an_icon_turns() {
+        let n = 40usize;
+        let up = super::mask_turned("airport", n as u32, 0).unwrap();
+        let right = super::mask_turned("airport", n as u32, 90).unwrap();
+        let round = super::mask_turned("airport", n as u32, 360).unwrap();
+        let ink = |m: &tiny_skia::Pixmap, x: usize, y: usize| m.pixels()[y * n + x].alpha() > 128;
+        // Turned clockwise, the pixel at (x, y) comes from (y, n - 1 - x).
+        let (mut same, mut all) = (0, 0);
+        for y in 0..n {
+            for x in 0..n {
+                if ink(&up, y, n - 1 - x) || ink(&right, x, y) {
+                    all += 1;
+                    same += (ink(&up, y, n - 1 - x) == ink(&right, x, y)) as usize;
+                }
+            }
+        }
+        assert!(all > 100 && same * 10 > all * 9, "{} of {}", same, all);
+        // The nose is at the top, then at the right.
+        assert!(ink(&up, n / 2, 1) && ink(&right, n - 2, n / 2));
+        assert_eq!(up.data(), round.data());
     }
 }

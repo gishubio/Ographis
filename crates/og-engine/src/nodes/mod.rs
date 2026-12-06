@@ -102,6 +102,103 @@ pub struct ParamSpec {
     pub hint: &'static str,
 }
 
+/// The port that the features a tool cannot handle go to, when it is set to send them there.
+pub const REJECTED: &str = "Rejected";
+/// The setting, kept with the settings of any tool, that sends them there.
+pub const REJECTED_KEY: &str = "rejected";
+/// The column of Rejected that tells why a feature could not be handled.
+pub const REJECTED_WHY: &str = "rejected_why";
+
+/// Runs a tool that sends what it cannot handle to Rejected. When it stops on an error, the
+/// features that make it stop are found by halves of what came in, each half run on its own,
+/// and it runs again without them. They go to Rejected with what the tool said about each.
+/// A tool that works on all features together, such as one that sums them, then works on
+/// those it can handle. When no feature alone makes it stop, the error stands.
+pub fn run_rejecting(ty: &NodeType, p: &P, inputs: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let rejected = |whole: Option<&Table>, bad: Vec<(Feature, String)>| -> Table {
+        let mut t = whole.map(|t| t.like()).unwrap_or_default();
+        t.fields.push(Field::new(REJECTED_WHY, FieldType::Text));
+        for (mut f, why) in bad {
+            f.attrs.push(Value::Text(why));
+            t.features.push(f);
+        }
+        t
+    };
+    // The port whose features are looked through: the first with features.
+    let port = ty.inputs.iter().copied().find(|k| inputs.get(k).is_some_and(|t| !t.features.is_empty() && t.grid.is_none() && t.image.is_none()));
+    let main = port.and_then(|k| inputs.get(k)).or_else(|| ty.inputs.first().and_then(|k| inputs.get(k))).cloned();
+    let first = crate::crash::guarded(ctx.node_name, || (ty.run)(p, inputs, ctx));
+    let error = match first {
+        Ok(mut outs) => {
+            outs.push((REJECTED.into(), rejected(main.as_deref(), Vec::new())));
+            return Ok(outs);
+        }
+        Err(e) => e,
+    };
+    let (Some(port), Some(whole)) = (port, main) else { return Err(error) };
+    let kept = (std::mem::take(&mut ctx.notes), ctx.files.len(), ctx.sources.len());
+    let n = whole.features.len();
+    let started = std::time::Instant::now();
+    let mut bad: Vec<(usize, String)> = Vec::new();
+    let mut todo = vec![(n / 2, n), (0, n / 2)];
+    let mut runs = 0;
+    let mut gave_up = false;
+    let numbered = regex::Regex::new(r"^Feature \d+: ").ok();
+    while let Some((lo, hi)) = todo.pop() {
+        if lo >= hi {
+            continue;
+        }
+        if runs >= 2_000 || started.elapsed().as_secs() > 120 || !ctx.gate.going() {
+            gave_up = true;
+            break;
+        }
+        runs += 1;
+        (ctx.progress)("looked for the features it cannot handle", runs as u64, None);
+        let mut part = whole.like();
+        part.mesh = whole.mesh.clone();
+        part.features = whole.features[lo..hi].to_vec();
+        let mut some = inputs.clone();
+        some.insert(port, Arc::new(part));
+        let r = crate::crash::guarded(ctx.node_name, || (ty.run)(p, &some, ctx));
+        ctx.notes = Notes::default();
+        if let Err(e) = r {
+            if hi - lo == 1 {
+                // "Feature 1: …" counts within the part tried, so the number is left out.
+                let why = numbered.as_ref().map_or(e.0.clone(), |r| r.replace(&e.0, "").into_owned());
+                bad.push((lo, why));
+            } else {
+                let mid = (lo + hi) / 2;
+                todo.push((mid, hi));
+                todo.push((lo, mid));
+            }
+        }
+    }
+    ctx.notes = kept.0;
+    ctx.files.truncate(kept.1);
+    ctx.sources.truncate(kept.2);
+    // Stopping on every feature is a fault of the setup, not of the features.
+    if gave_up || bad.is_empty() || bad.len() == n {
+        return Err(error);
+    }
+    let mut good = whole.like();
+    good.mesh = whole.mesh.clone();
+    good.features = whole.features.iter().enumerate().filter(|(k, _)| !bad.iter().any(|b| b.0 == *k)).map(|(_, f)| f.clone()).collect();
+    let mut rest = inputs.clone();
+    rest.insert(port, Arc::new(good));
+    let mut outs = crate::crash::guarded(ctx.node_name, || (ty.run)(p, &rest, ctx)).map_err(|_| error)?;
+    ctx.notes.warn(format!(
+        "{} of {} features could not be handled and went to {}, with why in {}. The first: {}",
+        fmt_count(bad.len() as u64),
+        fmt_count(n as u64),
+        REJECTED,
+        REJECTED_WHY,
+        bad[0].1
+    ));
+    let bad: Vec<(Feature, String)> = bad.into_iter().map(|(k, why)| (whole.features[k].clone(), why)).collect();
+    outs.push((REJECTED.into(), rejected(Some(&whole), bad)));
+    Ok(outs)
+}
+
 #[derive(Clone, Copy)]
 pub struct NodeType {
     /// The name of the type in workspace files. It is never changed, so that old files
@@ -137,12 +234,28 @@ impl NodeType {
         }
     }
 
-    /// The output ports of a node of this type with the given parameters.
+    /// The output ports of a node of this type with the given parameters, and Rejected when
+    /// it is asked to send what it cannot handle there.
     pub fn outputs_for(&self, params: &Params) -> Vec<String> {
-        match self.ports {
+        let mut out: Vec<String> = match self.ports {
             Some(f) => f(&P::new(params, self.params)),
             None => self.outputs.iter().map(|p| p.to_string()).collect(),
+        };
+        if self.rejects(params) && !out.iter().any(|p| p == REJECTED) {
+            out.push(REJECTED.to_string());
         }
+        out
+    }
+
+    /// Whether a node of this type can send the features it cannot handle to Rejected: a tool
+    /// that features come into.
+    pub fn can_reject(&self) -> bool {
+        self.group == Group::Transformer && !self.inputs.is_empty()
+    }
+
+    /// Whether the node is set to send the features it cannot handle to Rejected.
+    pub fn rejects(&self, params: &Params) -> bool {
+        self.can_reject() && params.get(REJECTED_KEY).is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true"))
     }
 }
 
@@ -667,7 +780,7 @@ pub fn is_spreadsheet(ext: &str) -> bool {
 
 /// The formats an output writes as a picture: the image of the stream, not its features.
 pub fn is_image_format(ext: &str) -> bool {
-    matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "gif" | "tif" | "tiff" | "pdf" | "svg")
+    matches!(ext, "png" | "jpg" | "jpeg" | "webp" | "gif" | "mp4" | "tif" | "tiff" | "pdf" | "svg")
 }
 
 /// A choice of yes or no, stored as true or false.
@@ -702,6 +815,7 @@ pub use map::{arrange_layers, map_layers, map_layers_json, map_template, MapLaye
 pub use output::{output_kind, view_name, writer_file, NameTemplate, OUTPUT_FORMATS, OUTPUT_GROUPS, SHEET_COLORS, SHEET_FONTS, WRITER_FORMATS};
 pub use raster::mosaic_images;
 
+mod animate;
 mod attr_filter;
 mod attr_table;
 mod attr_text;
@@ -718,6 +832,7 @@ mod geom_transform;
 mod input;
 mod json;
 mod lighter096;
+mod live;
 mod map;
 mod models091;
 mod more_tools;
@@ -840,6 +955,8 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         cartogram::TYPES,
         generalize::TYPES,
         geodata::TYPES,
+        live::TYPES,
+        animate::TYPES,
         stats096::TYPES,
         movement096::TYPES,
         locate096::TYPES,
