@@ -816,7 +816,7 @@ mod tests {
         assert_eq!(img.width, 600);
         // Something is drawn in the colour of the first line.
         let blue = chart::colour("blue");
-        assert!(img.rgba.chunks_exact(4).any(|p| p[0] == blue[0] && p[1] == blue[1] && p[2] == blue[2]));
+        assert!(img.rgba.as_chunks::<4>().0.iter().any(|p| p[0] == blue[0] && p[1] == blue[1] && p[2] == blue[2]));
         // Dates along the bottom.
         for f in t.features.iter_mut() {
             f.attrs[0] = Value::Text(format!("{}-06-01", f.attrs[0].to_text()));

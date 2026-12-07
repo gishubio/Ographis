@@ -1,0 +1,8 @@
+# The version of Rust that Ographis is built and checked with, on every computer and on
+# GitHub, so that all see the same lints of clippy. build.cmd fetches it the first time. A
+# newer Rust brings new lints, so it is raised by hand at the start of a version, with the
+# code made clean for it at the same time.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+profile = "minimal"

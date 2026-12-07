@@ -3971,7 +3971,7 @@ fn a_map_drawn_for_print_is_sharper_and_tells_its_resolution() {
     let (pi, si) = (print.image.as_ref().unwrap(), screen.image.as_ref().unwrap());
     assert_eq!((pi.width, si.width), (591, 591));
     // The lines are as wide on paper as 2 pixels on a screen: 300 / 96 times as wide.
-    let dark = |img: &og_engine::model::RasterImage| img.rgba.chunks_exact(4).filter(|p| p[0] < 128).count() as f64;
+    let dark = |img: &og_engine::model::RasterImage| img.rgba.as_chunks::<4>().0.iter().filter(|p| p[0] < 128).count() as f64;
     let ratio = dark(pi) / dark(si);
     assert!((2.6..3.6).contains(&ratio), "{}", ratio);
     // The file tells its resolution, though Output was not asked for one; the screen map none.

@@ -3,6 +3,14 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.2
+
+- **Rust 1.100**: Ographis is built and checked with the version of Rust in
+  `rust-toolchain.toml`, on every computer and on GitHub alike, so that the lints of clippy
+  are the same everywhere. `build.cmd` fetches it the first time. The code is clean for
+  the lints of clippy that Rust 1.98 to 1.100 brought, and the grids of the geoid that come
+  with Ographis are found by the tests too, which Rust 1.100 builds in a folder further down.
+
 ## 0.97.1
 
 In short: BIM, with IFC files checked against their specification and against IDS, issues

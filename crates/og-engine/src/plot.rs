@@ -676,7 +676,7 @@ mod tests {
 
     /// Pixels in the first colour, blue, or blue laid over the paper.
     fn painted(img: &RasterImage, _rgb: [u8; 3]) -> usize {
-        img.rgba.chunks_exact(4).filter(|p| p[2] as i32 - p[0] as i32 > 80).count()
+        img.rgba.as_chunks::<4>().0.iter().filter(|p| p[2] as i32 - p[0] as i32 > 80).count()
     }
 
     #[test]

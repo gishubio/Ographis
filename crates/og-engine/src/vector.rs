@@ -373,7 +373,7 @@ impl Canvas {
     pub fn draw_picture(&mut self, img: &crate::model::RasterImage, x: f32, y: f32) {
         let pic = img.vector.as_deref();
         let mut data = Vec::with_capacity(img.rgba.len());
-        for p in img.rgba.chunks_exact(4) {
+        for p in img.rgba.as_chunks::<4>().0 {
             let a = p[3] as u16;
             data.extend_from_slice(&[(p[0] as u16 * a / 255) as u8, (p[1] as u16 * a / 255) as u8, (p[2] as u16 * a / 255) as u8, p[3]]);
         }
@@ -767,7 +767,7 @@ pub fn pdf_book(pages: &[PdfPage]) -> Vec<u8> {
         for (i, (w, h, rgb, a)) in part.images.iter().enumerate() {
             let mask_id = first_image + i * 2 + 1;
             let (data, space) = if cmyk {
-                (deflate(&rgb.chunks_exact(3).flat_map(|p| cmyk_of(p[0], p[1], p[2])).collect::<Vec<u8>>()), "DeviceCMYK")
+                (deflate(&rgb.as_chunks::<3>().0.iter().flat_map(|p| cmyk_of(p[0], p[1], p[2])).collect::<Vec<u8>>()), "DeviceCMYK")
             } else {
                 (deflate(rgb), "DeviceRGB")
             };
@@ -1013,7 +1013,7 @@ fn page_content(pic: &Picture, page_h: f64, left: f64, top: f64, scale: f64, hea
                 let n = images.len();
                 let mut rgb = Vec::with_capacity((*width * *height * 3) as usize);
                 let mut a = Vec::with_capacity((*width * *height) as usize);
-                for p in rgba.chunks_exact(4) {
+                for p in rgba.as_chunks::<4>().0 {
                     rgb.extend_from_slice(&p[..3]);
                     a.push((p[3] as f32 * opacity.clamp(0.0, 1.0)).round() as u8);
                 }

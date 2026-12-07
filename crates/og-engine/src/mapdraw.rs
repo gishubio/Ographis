@@ -1488,7 +1488,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     if let Some(bd) = req.backdrop.as_ref().filter(|bd| bd.width == width as usize && bd.height == height as usize) {
         // Premultiplied, as tiny-skia keeps its pixels.
         let mut data = Vec::with_capacity(bd.rgba.len());
-        for p in bd.rgba.chunks_exact(4) {
+        for p in bd.rgba.as_chunks::<4>().0 {
             let a = p[3] as u16;
             data.extend_from_slice(&[(p[0] as u16 * a / 255) as u8, (p[1] as u16 * a / 255) as u8, (p[2] as u16 * a / 255) as u8, p[3]]);
         }
@@ -2809,7 +2809,7 @@ fn centre_line(g: &Geometry<f64>) -> Option<LineString<f64>> {
             }
         }
         hits.sort_by(f64::total_cmp);
-        let best = hits.chunks_exact(2).max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])));
+        let best = hits.as_chunks::<2>().0.iter().max_by(|a, b| (a[1] - a[0]).total_cmp(&(b[1] - b[0])));
         if let Some(seg) = best {
             let s = (seg[0] + seg[1]) / 2.0;
             pts.push(geo::Coord { x: px + vx * s, y: py + vy * s });
@@ -3833,7 +3833,7 @@ fn paste(pixmap: &mut Canvas, img: &RasterImage, x: i32, y: i32) {
         return;
     }
     let mut data = Vec::with_capacity(img.rgba.len());
-    for p in img.rgba.chunks_exact(4) {
+    for p in img.rgba.as_chunks::<4>().0 {
         let al = p[3] as u16;
         data.extend_from_slice(&[(p[0] as u16 * al / 255) as u8, (p[1] as u16 * al / 255) as u8, (p[2] as u16 * al / 255) as u8, p[3]]);
     }
@@ -4311,7 +4311,7 @@ fn draw_title_and_logo(pixmap: &mut Canvas, f: &Furniture, logo_at: Option<(f32,
         let (w, h) = (logo.width as f32, logo.height as f32);
         let (x0, y0) = logo_at.unwrap_or_else(|| Slots::new(pw, ph).place(&f.logo_corner, w, h));
         let mut data = Vec::with_capacity(logo.rgba.len());
-        for p in logo.rgba.chunks_exact(4) {
+        for p in logo.rgba.as_chunks::<4>().0 {
             let al = p[3] as u16;
             data.extend_from_slice(&[(p[0] as u16 * al / 255) as u8, (p[1] as u16 * al / 255) as u8, (p[2] as u16 * al / 255) as u8, p[3]]);
         }
@@ -5601,11 +5601,11 @@ mod tests {
             ..Furniture::default()
         };
         let img = drawn(&t, style, None, f);
-        let count = |c: [u8; 3]| img.rgba.chunks_exact(4).filter(|p| p[0] == c[0] && p[1] == c[1] && p[2] == c[2]).count();
+        let count = |c: [u8; 3]| img.rgba.as_chunks::<4>().0.iter().filter(|p| p[0] == c[0] && p[1] == c[1] && p[2] == c[2]).count();
         assert!(count([0, 0, 255]) > 800, "a blue box");
         assert!(count([255, 0, 0]) > 100, "red letters");
         // In the middle of the top.
-        let first_blue = img.rgba.chunks_exact(4).position(|p| p[..3] == [0, 0, 255]).unwrap();
+        let first_blue = img.rgba.as_chunks::<4>().0.iter().position(|p| p[..3] == [0, 0, 255]).unwrap();
         let x = first_blue % img.width;
         assert!(x > img.width / 5 && x < img.width / 2, "{} of {}", x, img.width);
     }
@@ -6173,7 +6173,7 @@ fn draw_overview(pixmap: &mut Canvas, ov: &Overview, main: [f64; 4], map_layers:
     pixmap.fill_rect(rect, &paint([p[0], p[1], p[2], 245]), Transform::identity(), None);
     if let Some(bd) = ov.backdrop.as_ref().filter(|bd| bd.width == bw as usize && bd.height == bh as usize) {
         let mut data = Vec::with_capacity(bd.rgba.len());
-        for p in bd.rgba.chunks_exact(4) {
+        for p in bd.rgba.as_chunks::<4>().0 {
             let a = p[3] as u16;
             data.extend_from_slice(&[(p[0] as u16 * a / 255) as u8, (p[1] as u16 * a / 255) as u8, (p[2] as u16 * a / 255) as u8, p[3]]);
         }

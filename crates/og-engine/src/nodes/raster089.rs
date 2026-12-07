@@ -134,7 +134,7 @@ impl Cells {
                 }
             }
             xs.sort_by(f64::total_cmp);
-            for pair in xs.chunks_exact(2) {
+            for pair in xs.as_chunks::<2>().0 {
                 let col = |x: f64| (x - self.gt[0]) / self.gt[1] - 0.5;
                 let (ca, cb) = (col(pair[0]), col(pair[1]));
                 let c0 = ca.min(cb).ceil().max(0.0) as usize;

@@ -19,11 +19,12 @@ pub const STARTERS: &[(&str, &str, &str)] = &[
 ];
 
 /// The folder of examples: beside the program, or, while it is built from its code, in the
-/// folders above it.
+/// folders above it: up to seven, as the tests of Rust 1.100 are built in
+/// target/debug/build/og-gui/…/out.
 pub fn examples_dir() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let mut dir = exe.parent().map(Path::to_path_buf);
-    for _ in 0..4 {
+    for _ in 0..8 {
         let d = dir?;
         let ex = d.join("examples");
         if ex.join("skaraborg.ographis").exists() {

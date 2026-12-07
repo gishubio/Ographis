@@ -203,10 +203,9 @@ pub(super) fn label_of(node: Option<&crate::run::Node>, id: &str) -> String {
 pub(super) fn start_alone(full: &std::path::Path, name: &str, vars: &[(String, String)], ctx: &mut NodeCtx) -> Result<Outputs> {
     let exe = std::env::current_exe().map_err(|e| GbError(format!("Cannot find the program: {}", e)))?;
     let dir = exe.parent().map(|d| d.to_path_buf()).unwrap_or_default();
-    let gb = ["og.exe", "og"].iter().map(|n| dir.join(n)).find(|p| p.is_file()).or_else(|| {
-        // In the tests and in a build folder, og lies one folder up.
-        dir.parent().and_then(|d| ["og.exe", "og"].iter().map(|n| d.join(n)).find(|p| p.is_file()))
-    });
+    // In the tests and in a build folder, og lies some folders up: one for the tests of
+    // earlier Rust, four for those of Rust 1.100, in target/debug/build/og-engine/…/out.
+    let gb = dir.ancestors().take(5).flat_map(|d| ["og.exe", "og"].map(|n| d.join(n))).find(|p| p.is_file());
     let Some(gb) = gb else {
         return err("To start a model without waiting, the command line og must lie beside the program. Choose to wait instead.");
     };

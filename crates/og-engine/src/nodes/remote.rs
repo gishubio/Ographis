@@ -543,9 +543,9 @@ fn run_index(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             let mut f = Feature::new(vec![Value::Null; names.len()], None);
             let mut v = Vec::with_capacity(n);
             for i in 0..n {
-                for k in 0..names.len() {
+                for (k, attr) in f.attrs.iter_mut().enumerate() {
                     let x = g.band(k).expect("band")[i];
-                    f.attrs[k] = if x.is_nan() { Value::Null } else { Value::Real(x as f64) };
+                    *attr = if x.is_nan() { Value::Null } else { Value::Real(x as f64) };
                 }
                 v.push(compiled.eval(&crate::expr::Row { feature: &f, index: i, geographic: None })?.as_f64().map_or(f32::NAN, |x| x as f32));
             }

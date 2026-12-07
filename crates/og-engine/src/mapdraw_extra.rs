@@ -903,7 +903,7 @@ pub(super) fn as_seen_by(rgba: &mut [u8], vision: &str) {
         let v = if c <= 0.003_130_8 { c * 12.92 } else { 1.055 * c.powf(1.0 / 2.4) - 0.055 };
         (v * 255.0).round() as u8
     };
-    for p in rgba.chunks_exact_mut(4) {
+    for p in rgba.as_chunks_mut::<4>().0 {
         let c = [lin(p[0]), lin(p[1]), lin(p[2])];
         for (j, row) in m.iter().enumerate() {
             p[j] = srgb(row[0] * c[0] + row[1] * c[1] + row[2] * c[2]);

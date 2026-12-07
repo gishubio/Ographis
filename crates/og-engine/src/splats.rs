@@ -537,8 +537,8 @@ pub fn write_ply(c: &Cloud, path: &Path, axes: Axes, origin: [f64; 3], crs: Opti
                 for _ in 0..3 {
                     f(&mut row, 0.0);
                 }
-                for k in 0..3 {
-                    f(&mut row, (s.colour[i][k] - 0.5) / C0);
+                for c in s.colour[i] {
+                    f(&mut row, (c - 0.5) / C0);
                 }
                 if keep_sh {
                     let n = sh_count(s.sh_degree);
@@ -550,8 +550,8 @@ pub fn write_ply(c: &Cloud, path: &Path, axes: Axes, origin: [f64; 3], crs: Opti
                 }
                 let o = s.opacity[i].clamp(1e-6, 1.0 - 1e-6);
                 f(&mut row, (o / (1.0 - o)).ln());
-                for k in 0..3 {
-                    f(&mut row, s.scale[i][k].max(1e-9).ln());
+                for v in s.scale[i] {
+                    f(&mut row, v.max(1e-9).ln());
                 }
                 for v in qnorm(qmul(qback, s.rot[i])) {
                     f(&mut row, v);
@@ -718,22 +718,22 @@ pub fn write_spz(c: &Cloud, path: &Path, axes: Axes, origin: [f64; 3]) -> Result
             out.extend_from_slice(&q.to_le_bytes()[..3]);
         }
     }
-    for i in 0..n {
-        out.push((s.opacity[i].clamp(0.0, 1.0) * 255.0).round() as u8);
+    for o in &s.opacity[..n] {
+        out.push((o.clamp(0.0, 1.0) * 255.0).round() as u8);
     }
-    for i in 0..n {
-        for k in 0..3 {
-            let v = ((s.colour[i][k] - 0.5) / C0) * 0.15 + 0.5;
+    for colour in &s.colour[..n] {
+        for c in colour {
+            let v = ((c - 0.5) / C0) * 0.15 + 0.5;
             out.push((v * 255.0).round().clamp(0.0, 255.0) as u8);
         }
     }
-    for i in 0..n {
-        for k in 0..3 {
-            out.push(((s.scale[i][k].max(1e-9).ln() + 10.0) * 16.0).round().clamp(0.0, 255.0) as u8);
+    for scale in &s.scale[..n] {
+        for v in scale {
+            out.push(((v.max(1e-9).ln() + 10.0) * 16.0).round().clamp(0.0, 255.0) as u8);
         }
     }
-    for i in 0..n {
-        let mut q = qnorm(qmul(qback, s.rot[i]));
+    for rot in &s.rot[..n] {
+        let mut q = qnorm(qmul(qback, *rot));
         if q[0] < 0.0 {
             q = q.map(|v| -v);
         }

@@ -218,7 +218,7 @@ impl App {
             Some((ports, chosen)) if is_view && ports.len() > 1 => {
                 let shown: Vec<(String, Arc<Table>)> = ports.iter().filter(|p| !hidden.contains(&p.0)).cloned().collect();
                 let chosen_shown = shown.iter().position(|p| p.0 == ports[*chosen].0);
-                let keys: Vec<usize> = std::iter::once(chosen_shown.map_or(usize::MAX, |c| c))
+                let keys: Vec<usize> = std::iter::once(chosen_shown.unwrap_or(usize::MAX))
                     .chain(shown.iter().map(|p| Arc::as_ptr(&p.1) as usize))
                     .chain(std::iter::once(shown.len()))
                     .collect();

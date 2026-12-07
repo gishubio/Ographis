@@ -75,6 +75,21 @@ Step "1. Rust"
 if (-not (Get-Command cargo -ErrorAction SilentlyContinue)) {
     Fail "cargo was not found. Install Rust from https://rustup.rs and then open a new window."
 }
+# The Rust of rust-toolchain.toml, fetched the first time: rustup 1.28 and later no longer
+# fetch it by themselves. Quick when it is already there.
+$wanted = Select-String -Path (Sub $root "rust-toolchain.toml") -Pattern '^channel\s*=\s*"([^"]+)"' -ErrorAction SilentlyContinue
+if ($wanted -and (Get-Command rustup -ErrorAction SilentlyContinue)) {
+    $version = $wanted.Matches[0].Groups[1].Value
+    # rustup tells what it does on stderr, which Windows PowerShell takes for an error while
+    # $ErrorActionPreference is Stop; the exit code says whether it went well. It is shown,
+    # as the first time it fetches some 300 MB.
+    $ErrorActionPreference = "Continue"
+    & rustup toolchain install $version --profile minimal --component rustfmt,clippy 2>&1 | ForEach-Object { Write-Host "  $_" }
+    $fetched = $LASTEXITCODE
+    $ErrorActionPreference = "Stop"
+    if ($fetched -ne 0) { Fail "Rust $version, which rust-toolchain.toml asks for, could not be fetched. Run: rustup toolchain install $version" }
+    Note "Rust $version, as rust-toolchain.toml asks"
+}
 $rustHost = (& rustc -vV | Where-Object { $_ -like "host:*" }) -replace "^host:\s*", ""
 Note "rustc for $rustHost"
 if ($onWindows -and ($rustHost -notlike "*msvc*")) {

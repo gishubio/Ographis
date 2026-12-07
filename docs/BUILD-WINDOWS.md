@@ -74,7 +74,7 @@ cd C:\Dev\ographis
 
 The script `build.ps1`, which `build.cmd` starts, does this:
 
-1. Checks that Rust and the C++ tools are there.
+1. Checks that Rust and the C++ tools are there, and fetches the version of Rust in `rust-toolchain.toml` the first time.
 2. Finds GDAL, reads its version and locates `proj.db`.
 3. Builds the two programs with `cargo build --release`. The first time, all dependencies
    are downloaded and compiled, which took about four minutes on the first Windows build.

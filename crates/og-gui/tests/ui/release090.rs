@@ -55,7 +55,7 @@ fn a_raster_layer_is_drawn_in_colours_chosen_for_its_values() {
     assert_eq!(r.errors, 0, "{:?}", r.log);
     let img = r.output("map", "Map").unwrap().image.clone().unwrap();
     // Most of the map is not seen, so it is the white background.
-    let white = img.rgba.chunks_exact(4).filter(|p| p[0] == 255 && p[1] == 255 && p[2] == 255).count();
+    let white = img.rgba.as_chunks::<4>().0.iter().filter(|p| p[0] == 255 && p[1] == 255 && p[2] == 255).count();
     assert!(white * 2 > img.width * img.height, "{} of {}", white, img.width * img.height);
 }
 

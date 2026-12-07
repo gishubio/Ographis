@@ -44,7 +44,7 @@ fn safe_name(s: &str) -> String {
 type Corner = ([u32; 3], [u32; 3], [u32; 2]);
 
 fn write_jpeg(t: &crate::mesh::Texture) -> Result<Vec<u8>> {
-    let rgb: Vec<u8> = t.rgba.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]).collect();
+    let rgb: Vec<u8> = t.rgba.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
     let mut out = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 88)
         .encode(&rgb, t.width as u32, t.height as u32, image::ExtendedColorType::Rgb8)
@@ -328,7 +328,7 @@ pub fn write_glb_with(table: &Table, path: &Path, opts: &GltfOpts) -> Result<Vec
             "roughnessFactor": (1.0 - (m.specular.iter().sum::<f32>() / 3.0) as f64 * 0.8).clamp(0.05, 1.0),
         });
         if let Some(t) = &m.texture {
-            let opaque = t.rgba.chunks_exact(4).all(|p| p[3] == 255);
+            let opaque = t.rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 255);
             let (data, mime) = if opts.compress && opaque { (write_jpeg(t)?, "image/jpeg") } else { (write_png(t)?, "image/png") };
             align(&mut bin);
             views.push(json!({ "buffer": 0, "byteOffset": bin.len(), "byteLength": data.len() }));

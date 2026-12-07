@@ -31,9 +31,13 @@ one.
 
 ## Testing
 
-The check on GitHub uses Rust 1.97.0, so that a newer Rust with new lints of clippy does
-not turn it red by itself. A newer Rust builds Ographis too; the version of the check is
-raised by hand, with the code made clean for its clippy at the same time.
+Ographis is built and checked with the version of Rust in `rust-toolchain.toml`, now
+1.100.0, here and on GitHub alike, so that everyone sees the same lints of clippy. rustup
+uses it by itself in this folder; `build.cmd` fetches it the first time. A newer Rust
+brings new lints, so the version is raised by hand at the start of a version of Ographis,
+about every six weeks as Rust comes out, never just before a release, with the code made
+clean for its clippy at the same time: change `channel` in `rust-toolchain.toml`, then run
+`cargo clippy --workspace --all-targets` and `cargo fmt --all`.
 
 ```
 cargo test -p og-engine                 # no GDAL needed

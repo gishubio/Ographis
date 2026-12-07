@@ -168,8 +168,9 @@ impl GdalBackend {
                 }
             }
             // The grids of the geoid that come with Ographis: beside the program in a folder
-            // made by build.cmd -Package, or in data/proj-grids of the source.
-            let grids = dir.ancestors().take(5).flat_map(|a| [a.join("proj-grids"), a.join("data").join("proj-grids")]).find(|p| p.is_dir());
+            // made by build.cmd -Package, or in data/proj-grids of the source, up to six folders
+            // above, as the tests of Rust 1.100 are built in target/debug/build/og-gdal/…/out.
+            let grids = dir.ancestors().take(8).flat_map(|a| [a.join("proj-grids"), a.join("data").join("proj-grids")]).find(|p| p.is_dir());
             if let Some(grids) = grids {
                 add_proj_search_path(&grids);
             }

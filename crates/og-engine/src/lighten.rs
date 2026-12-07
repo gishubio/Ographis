@@ -114,7 +114,7 @@ pub fn simplify(mesh: &Mesh, s: &Simplify) -> (Mesh, Simplified) {
         }
         let textured = corners.first().is_some_and(|c| c.1 != NONE);
         let smooth = corners.first().is_some_and(|c| c.2 != NONE);
-        for tri in kept.chunks_exact(3) {
+        for tri in kept.as_chunks::<3>().0 {
             let local = [used[&tri[0]], used[&tri[1]], used[&tri[2]]];
             out.tris.push(Tri {
                 v: local.map(|i| base_v + i),

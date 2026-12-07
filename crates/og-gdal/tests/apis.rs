@@ -1553,7 +1553,7 @@ fn roads_and_lakes_are_drawn_over_the_picture_of_a_place_and_draped() {
     let map = r.output("map", "Map").unwrap();
     assert_eq!(map.crs, Some(32633));
     let img = map.image.as_ref().unwrap();
-    let count = |rgba: &[u8], c: [u8; 3]| rgba.chunks_exact(4).filter(|p| (0..3).all(|k| (p[k] as i32 - c[k] as i32).abs() < 12)).count();
+    let count = |rgba: &[u8], c: [u8; 3]| rgba.as_chunks::<4>().0.iter().filter(|p| (0..3).all(|k| (p[k] as i32 - c[k] as i32).abs() < 12)).count();
     assert!(count(&img.rgba, [0xff, 0xd2, 0x7a]) > 200, "the road is drawn");
     assert!(count(&img.rgba, [0x3f, 0x6f, 0x9e]) > 200, "the lake is drawn");
     // The road crosses the middle of the map, as the place lies on it; in UTM a parallel leans

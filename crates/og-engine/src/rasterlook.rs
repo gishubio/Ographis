@@ -884,7 +884,7 @@ pub fn preview(g: &Grid, most: usize) -> RasterImage {
     let mut img = picture(g, &Paint::Ramp { ramp: "viridis".into(), lo, hi });
     let relief = picture(g, &Paint::Shade);
     // The colours lit by the relief: light where it is light, darker where it is shaded.
-    for (c, r) in img.rgba.chunks_exact_mut(4).zip(relief.rgba.chunks_exact(4)) {
+    for (c, r) in img.rgba.as_chunks_mut::<4>().0.iter_mut().zip(relief.rgba.as_chunks::<4>().0) {
         if c[3] == 0 {
             continue;
         }
