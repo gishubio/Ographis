@@ -409,7 +409,7 @@ fn add_house(mesh: &mut Mesh, poly: &Polygon<f64>, frame: &Frame, plan: &Plan, l
         let cut = fp.intersection(&MultiPolygon::new(vec![Polygon::new(geo::LineString(ring), vec![])]));
         for piece in &cut.0 {
             on_outline.extend(piece.exterior().0.iter().copied());
-            let raw = piece.earcut_triangles_raw();
+            let raw = piece.earcut_triangulation();
             let base = mesh.positions.len() as u32;
             mesh.positions.extend(raw.vertices.iter().map(|c| [c[0], c[1], z_at(Coord { x: c[0], y: c[1] })]));
             for t in raw.triangle_indices.as_chunks::<3>().0.iter() {
@@ -486,7 +486,7 @@ fn add_house(mesh: &mut Mesh, poly: &Polygon<f64>, frame: &Frame, plan: &Plan, l
         }
     }
     // The floor.
-    let raw = poly.earcut_triangles_raw();
+    let raw = poly.earcut_triangulation();
     let base = mesh.positions.len() as u32;
     mesh.positions.extend(raw.vertices.iter().map(|c| [c[0], c[1], ground]));
     for t in raw.triangle_indices.as_chunks::<3>().0.iter() {

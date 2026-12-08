@@ -2246,7 +2246,7 @@ fn shade(w: &World, surf: &Surface, p: V3, d: V3, s: &Settings, l: &Light, sprea
     if !w.lights.is_empty() {
         let r = w.light_reach;
         let env = rstar::AABB::from_corners([p[0] - r, p[1] - r, p[2] - r], [p[0] + r, p[1] + r, p[2] + r]);
-        for g in w.light_tree.locate_in_envelope(&env) {
+        for g in w.light_tree.locate_in_envelope(env) {
             let lamp = w.lights[g.data];
             let v = sub(lamp.at, p);
             let d2 = dot(v, v).max(0.04);

@@ -506,13 +506,13 @@ pub(super) fn run_snap(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             let mut n = 0usize;
             map_coords(&mut g, &mut |c| {
                 let q = [c.x, c.y];
-                if let Some(t) = tree.nearest_neighbor(&q).filter(|t| t.distance_2(&q) <= tol2) {
+                if let Some(t) = tree.nearest_neighbor(q).filter(|t| t.distance_2(&q) <= tol2) {
                     if t[0] != c.x || t[1] != c.y {
                         n += 1;
                     }
                     return Coord { x: t[0], y: t[1] };
                 }
-                if let Some(s) = seg_tree.nearest_neighbor(&q).filter(|s| s.distance_2(&q) <= tol2) {
+                if let Some(s) = seg_tree.nearest_neighbor(q).filter(|s| s.distance_2(&q) <= tol2) {
                     let at = s.geom().nearest_point(&q);
                     n += 1;
                     return Coord { x: at[0], y: at[1] };
@@ -535,7 +535,7 @@ pub(super) fn run_snap(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             let mut added: Vec<[f64; 2]> = Vec::new();
             map_coords(g, &mut |c| {
                 let q = [c.x, c.y];
-                if let Some(t) = tree.nearest_neighbor(&q).filter(|t| t.distance_2(&q) <= tol2) {
+                if let Some(t) = tree.nearest_neighbor(q).filter(|t| t.distance_2(&q) <= tol2) {
                     if t[0] != c.x || t[1] != c.y {
                         moved += 1;
                     }

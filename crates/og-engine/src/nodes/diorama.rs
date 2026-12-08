@@ -495,7 +495,7 @@ fn add_slab(mesh: &mut Mesh, areas: &MultiPolygon<f64>, z0: f64, z1: f64, top: u
                 mesh.tris.push(Tri { v: [v, v + 2, v + 3], n: [k, k + 1, k], t: [NONE; 3], material: side, object });
             }
         }
-        let raw = poly.earcut_triangles_raw();
+        let raw = poly.earcut_triangulation();
         let (up, down) = (mesh.normals.len() as u32, mesh.normals.len() as u32 + 1);
         mesh.normals.push([0.0, 0.0, 1.0]);
         mesh.normals.push([0.0, 0.0, -1.0]);

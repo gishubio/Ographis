@@ -792,7 +792,7 @@ pub(super) fn run_grid(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             }
             if !all {
                 let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-                let touches = index.locate_in_envelope_intersecting(&env).any(|h| table.features[h.data].geom.as_ref().is_some_and(|g| poly.intersects(g)));
+                let touches = index.locate_in_envelope_intersecting(env).any(|h| table.features[h.data].geom.as_ref().is_some_and(|g| poly.intersects(g)));
                 if !touches {
                     continue;
                 }
@@ -1426,7 +1426,7 @@ pub(super) fn run_pair_maker(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<O
                 let Some(r) = g.bounding_rect() else { continue };
                 let env = rstar::AABB::from_corners([r.min().x - d, r.min().y - d], [r.max().x + d, r.max().y + d]);
                 let mut c: Vec<usize> = index
-                    .locate_in_envelope_intersecting(&env)
+                    .locate_in_envelope_intersecting(env)
                     .map(|b| b.data)
                     .filter(|j| to.features[*j].geom.as_ref().is_some_and(|h| Euclidean.distance(g, h) <= d))
                     .collect();

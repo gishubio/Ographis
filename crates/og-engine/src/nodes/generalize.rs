@@ -74,7 +74,7 @@ fn run_buildings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let Some(r) = block.bounding_rect() else { return Ok(Some(None)) };
         let envelope = rstar::AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
         let mut inside: Vec<usize> =
-            middles.locate_in_envelope(&envelope).filter(|m| block.intersects(&geo::Point::new(m.geom()[0], m.geom()[1]))).map(|m| m.data).collect();
+            middles.locate_in_envelope(envelope).filter(|m| block.intersects(&geo::Point::new(m.geom()[0], m.geom()[1]))).map(|m| m.data).collect();
         inside.sort_unstable();
         let Some(&largest) = inside.iter().max_by(|a, b| polys[**a].unsigned_area().total_cmp(&polys[**b].unsigned_area())) else {
             return Ok(Some(None));

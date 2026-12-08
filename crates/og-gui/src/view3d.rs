@@ -551,7 +551,7 @@ fn prepare(table: &Table, key: usize, skip: Option<usize>, splat_sources: &[Spla
                     }
                     // Triangles from the plan, each corner the point it stands on.
                     use geo::TriangulateEarcut;
-                    let raw = p.earcut_triangles_raw();
+                    let raw = p.earcut_triangulation();
                     let lookup: HashMap<(u64, u64), u32> = (start..n).map(|k| ((all[k].x.to_bits(), all[k].y.to_bits()), k as u32)).collect();
                     let corners: Vec<Option<u32>> = raw.vertices.iter().map(|v| lookup.get(&(v[0].to_bits(), v[1].to_bits())).copied()).collect();
                     for t in raw.triangle_indices.chunks(3) {

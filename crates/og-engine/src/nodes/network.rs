@@ -404,7 +404,7 @@ fn closed_by(net_t: &Table, barriers: &Table, within: f64) -> std::collections::
         let Some(g) = &f.geom else { continue };
         let Some(r) = g.bounding_rect() else { continue };
         let envelope = rstar::AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
-        let hit = tree.locate_in_envelope_intersecting(&envelope).any(|c| {
+        let hit = tree.locate_in_envelope_intersecting(envelope).any(|c| {
             let b = bars[c.data].0;
             match b {
                 Geometry::Polygon(_) | Geometry::MultiPolygon(_) => b.intersects(g),

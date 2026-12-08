@@ -659,7 +659,7 @@ pub(super) fn run_spatial_joiner(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resu
             let Some(r) = g.bounding_rect() else { return Ok(Vec::new()) };
             let env = AABB::from_corners([r.min().x - reach, r.min().y - reach], [r.max().x + reach, r.max().y + reach]);
             let mut found: Vec<usize> = index
-                .locate_in_envelope_intersecting(&env)
+                .locate_in_envelope_intersecting(env)
                 .map(|b| b.data)
                 .filter(|j| other.features[*j].geom.as_ref().is_some_and(|h| related(&relation, g, h, distance)))
                 .collect();
@@ -882,7 +882,7 @@ pub(super) fn run_nearest(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
         let c = r.center();
         let reach = (r.width().powi(2) + r.height().powi(2)).sqrt() / 2.0;
         let mut best: Vec<(f64, usize)> = Vec::new();
-        for (cand, d2) in index.nearest_neighbor_iter_with_distance_2(&[c.x, c.y]) {
+        for (cand, d2) in index.nearest_neighbor_iter_with_distance_2([c.x, c.y]) {
             let lower = d2.sqrt() - reach;
             if (best.len() == count && best.last().is_some_and(|b| lower > b.0)) || limit.is_some_and(|l| lower > l) {
                 break;
@@ -1063,7 +1063,7 @@ pub(super) fn run_splitter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
             for c in coords {
                 let env = AABB::from_corners([c.x - tol, c.y - tol], [c.x + tol, c.y + tol]);
                 let mut hit = false;
-                for b in index.locate_in_envelope_intersecting(&env) {
+                for b in index.locate_in_envelope_intersecting(env) {
                     let (k, s, a, bb) = segs[b.data];
                     let (t, d) = on_segment(c, a, bb);
                     if d <= tol {
@@ -1084,7 +1084,7 @@ pub(super) fn run_splitter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
     if how != "points" {
         for (i, (k, s, a, b)) in segs.iter().enumerate() {
             let env = AABB::from_corners([a.x.min(b.x), a.y.min(b.y)], [a.x.max(b.x), a.y.max(b.y)]);
-            for o in index.locate_in_envelope_intersecting(&env) {
+            for o in index.locate_in_envelope_intersecting(env) {
                 // Each pair once, and not a segment with its neighbours on the same line.
                 if o.data <= i {
                     continue;
@@ -1224,7 +1224,7 @@ pub(super) fn run_overlay(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     let done: Vec<Parts> = ctx.gate.each(a_areas.len(), |i| {
         let Some(am) = &a_areas[i] else { return Ok((Vec::new(), None)) };
         let Some(e) = env(am) else { return Ok((Vec::new(), None)) };
-        let mut hits: Vec<usize> = b_index.locate_in_envelope_intersecting(&e).map(|h| h.data).collect();
+        let mut hits: Vec<usize> = b_index.locate_in_envelope_intersecting(e).map(|h| h.data).collect();
         hits.sort_unstable();
         let mut parts = Vec::new();
         let mut rest = am.clone();
@@ -1251,7 +1251,7 @@ pub(super) fn run_overlay(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     let left: Vec<Option<Feature>> = ctx.gate.each(b_areas.len(), |j| {
         let Some(bm) = &b_areas[j] else { return Ok(None) };
         let Some(e) = env(bm) else { return Ok(None) };
-        let mut hits: Vec<usize> = a_index.locate_in_envelope_intersecting(&e).map(|h| h.data).collect();
+        let mut hits: Vec<usize> = a_index.locate_in_envelope_intersecting(e).map(|h| h.data).collect();
         hits.sort_unstable();
         let mut rest = bm.clone();
         for i in hits {
@@ -1292,7 +1292,7 @@ fn cut_by_each(features: &Table, over: &Table, all: &Clipper, fetched: &[(usize,
         let f = &features.features[k];
         let (Some(g), Some(r)) = (&f.geom, f.geom.as_ref().and_then(|g| g.bounding_rect())) else { return Ok((Vec::new(), None, true)) };
         let mut found: Vec<usize> =
-            index.locate_in_envelope_intersecting(&AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y])).map(|b| b.data).collect();
+            index.locate_in_envelope_intersecting(AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y])).map(|b| b.data).collect();
         found.sort_unstable();
         let mut pieces = Vec::new();
         let mut fine = true;

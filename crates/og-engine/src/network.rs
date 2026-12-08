@@ -129,7 +129,7 @@ impl Network {
     /// The place on the network nearest a point, if one is within `most`.
     pub fn place(&self, p: Coord<f64>, most: f64) -> Option<Place> {
         let q = [p.x, p.y];
-        let best = self.segments.nearest_neighbor(&q)?;
+        let best = self.segments.nearest_neighbor(q)?;
         let off = best.distance_2(&q).sqrt();
         if off > most {
             return None;

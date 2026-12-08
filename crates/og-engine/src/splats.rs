@@ -829,7 +829,7 @@ pub fn make_splats(c: &Cloud, m: &Making, going: &(dyn Fn() -> bool + Sync)) -> 
                 stop.store(true, std::sync::atomic::Ordering::Relaxed);
             }
             let p = pts[i];
-            let near: Vec<[f64; 3]> = tree.nearest_neighbor_iter(&p).skip(1).take(k).map(|g| *g.geom()).collect();
+            let near: Vec<[f64; 3]> = tree.nearest_neighbor_iter(p).skip(1).take(k).map(|g| *g.geom()).collect();
             if near.is_empty() {
                 return ([0.05; 3], [1.0, 0.0, 0.0, 0.0]);
             }

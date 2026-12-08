@@ -792,7 +792,7 @@ pub(crate) fn triangulate_face(outer: &[[f64; 3]], holes: &[Vec<[f64; 3]>]) -> V
     let ring = |r: &[[f64; 3]]| geo::LineString::new(r.iter().map(|p| geo::coord! { x: p[i0], y: p[i1] }).collect());
     let poly = geo::Polygon::new(ring(outer), holes.iter().map(|h| ring(h)).collect());
     let all: Vec<[f64; 3]> = outer.iter().chain(holes.iter().flatten()).copied().collect();
-    let raw = geo::TriangulateEarcut::earcut_triangles_raw(&poly);
+    let raw = geo::TriangulateEarcut::earcut_triangulation(&poly);
     // Back to 3D by the corners: earcut keeps the corners, in their order, with the rings closed.
     let find = |c: [f64; 2]| all.iter().copied().find(|p| (p[i0] - c[0]).abs() < 1e-9 && (p[i1] - c[1]).abs() < 1e-9).unwrap_or([c[0], c[1], 0.0]);
     // Earcut does not keep the turn of the face: each triangle is turned as the outer ring.

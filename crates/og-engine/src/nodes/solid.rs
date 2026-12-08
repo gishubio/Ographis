@@ -144,7 +144,7 @@ pub(crate) fn add_block(mesh: &mut Mesh, polys: &[&geo::Polygon<f64>], z0: f64, 
             }
         }
         // The top and the bottom, cut into triangles with the holes left open.
-        let raw = (*poly).earcut_triangles_raw();
+        let raw = (*poly).earcut_triangulation();
         let (up, down) = (mesh.normals.len() as u32, mesh.normals.len() as u32 + 1);
         mesh.normals.push([0.0, 0.0, 1.0]);
         mesh.normals.push([0.0, 0.0, -1.0]);

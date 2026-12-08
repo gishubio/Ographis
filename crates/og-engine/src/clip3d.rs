@@ -100,7 +100,7 @@ fn cut_flat(from: usize, t: &[[f64; 3]; 3], area: &MultiPolygon<f64>, out: &mut 
     let size = ((t[1][0] - t[0][0]) * (t[2][1] - t[0][1]) - (t[2][0] - t[0][0]) * (t[1][1] - t[0][1])).abs() / 2.0;
     for (inside, parts) in [(true, area.intersection(&tri)), (false, tri.difference(area))] {
         for poly in parts.0 {
-            let raw = poly.earcut_triangles_raw();
+            let raw = poly.earcut_triangulation();
             for k in raw.triangle_indices.as_chunks::<3>().0 {
                 let p = [k[0], k[1], k[2]].map(|i| raw.vertices[i]);
                 let cross = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);

@@ -404,7 +404,7 @@ impl Clipper {
 
     /// Boundary segments whose bounding rectangle reaches into the given rectangle.
     fn near(&self, a: [f64; 2], b: [f64; 2]) -> impl Iterator<Item = &Line<f64>> {
-        self.boundary.locate_in_envelope_intersecting(&AABB::from_corners(a, b)).map(|s| &s.data)
+        self.boundary.locate_in_envelope_intersecting(AABB::from_corners(a, b)).map(|s| &s.data)
     }
 
     /// Splits a line where it crosses the boundary of the clip area and sorts the pieces
@@ -859,7 +859,7 @@ fn union_batched(polys: Vec<Polygon<f64>>, owner: Option<&[usize]>) -> Vec<(Poly
             for (i, pt) in ids.iter().zip(&points) {
                 let Some(pt) = pt else { continue };
                 let env = AABB::from_point([pt.x(), pt.y()]);
-                if let Some(k) = tree.locate_in_envelope_intersecting(&env).map(|g| g.data).find(|k| parts[*k].contains(pt) || parts[*k].intersects(pt)) {
+                if let Some(k) = tree.locate_in_envelope_intersecting(env).map(|g| g.data).find(|k| parts[*k].contains(pt) || parts[*k].intersects(pt)) {
                     owners[k].push(owner.map_or(*i, |o| o[*i]));
                     firsts[k] = firsts[k].min(*i);
                 }
@@ -923,7 +923,7 @@ fn clusters(polys: &[Polygon<f64>]) -> Vec<Vec<usize>> {
     (0..polys.len()).into_par_iter().for_each(|i| {
         let Some(r) = boxes[i] else { return };
         let env = AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
-        for g in tree.locate_in_envelope_intersecting(&env) {
+        for g in tree.locate_in_envelope_intersecting(env) {
             let j = g.data;
             if j > i && find(i) != find(j) && polys[i].intersects(&polys[j]) {
                 join(i, j);
@@ -1041,7 +1041,7 @@ fn merge_pair(a: MultiPolygon<f64>, b: MultiPolygon<f64>) -> MultiPolygon<f64> {
             .map(|p| {
                 p.bounding_rect().is_some_and(|r| {
                     let env = AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
-                    other.locate_in_envelope_intersecting(&env).next().is_some()
+                    other.locate_in_envelope_intersecting(env).next().is_some()
                 })
             })
             .collect()
@@ -1210,7 +1210,7 @@ impl AreaIndex {
     pub fn containing(&self, c: Coord<f64>) -> Vec<usize> {
         let mut hits: Vec<usize> = self
             .tree
-            .locate_in_envelope_intersecting(&AABB::from_point([c.x, c.y]))
+            .locate_in_envelope_intersecting(AABB::from_point([c.x, c.y]))
             .map(|b| b.data)
             .filter(|i| self.areas[*i].as_ref().is_some_and(|a| a.intersects(&c)))
             .collect();

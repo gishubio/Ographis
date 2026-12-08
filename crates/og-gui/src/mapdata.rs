@@ -265,7 +265,7 @@ impl Store {
                 holes.push(ring(q));
                 q += 1;
             }
-            let raw = geo::Polygon::new(ext, holes).earcut_triangles_raw();
+            let raw = geo::Polygon::new(ext, holes).earcut_triangulation();
             let base = verts.len() as u32;
             verts.extend(raw.vertices.iter().map(|c| [c[0] as f32, c[1] as f32]));
             tris.extend(raw.triangle_indices.iter().map(|i| base + *i as u32));

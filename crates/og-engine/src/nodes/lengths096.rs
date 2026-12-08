@@ -134,7 +134,7 @@ fn run_lengths(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let area = MultiPolygon::new(polys);
         if let Some(r) = area.bounding_rect() {
             let env = AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
-            for hit in tree.locate_in_envelope_intersecting(&env) {
+            for hit in tree.locate_in_envelope_intersecting(env) {
                 let (l, k) = &lines[hit.data];
                 let inside = area.clip(l, false);
                 sum[*k] += geom::length(&Geometry::MultiLineString(inside), geographic);

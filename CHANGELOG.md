@@ -10,6 +10,20 @@ in later ones; where a tool changed what it does, it says so here.
   are the same everywhere. `build.cmd` fetches it the first time. The code is clean for
   the lints of clippy that Rust 1.98 to 1.100 brought, and the grids of the geoid that come
   with Ographis are found by the tests too, which Rust 1.100 builds in a folder further down.
+- **serde_json 1.0.157**, which mends two holes found in December 2026: JSON from the web
+  nested deeply enough could overflow the stack, and a RawValue read from a map skipped its
+  check (RUSTSEC-2026-0649 and -0650).
+- **Dependencies brought up to date** within their versions: among them acadrust 0.6.9,
+  e57 0.11.15, zip 9.9, rustls 0.23.48 and ureq 3.6.
+- **geo 0.34, rstar 0.14 and i_overlay 9**, the geometry, the spatial index and the
+  overlays: the same versions as geo itself now uses, so that each is built once, not twice.
+- **build.cmd asks for 10 GB of free disk when `Cargo.lock` has changed** since the last
+  build, not only the first time: DuckDB may then be compiled again, next to the old build.
+  The message names `cargo clean` as a way to make room.
+- **TLS with aws-lc-rs instead of ring**, as rustls and ureq now have it: connections over
+  HTTPS and the websockets of AIS exchange their keys in a way that holds against quantum
+  computers too (X25519MLKEM768), where the servers offer it. rustls 0.23.48 marks ring as
+  outdated for TLS. aws-lc-rs is built with the C compiler that Ographis already needs.
 
 ## 0.97.1
 

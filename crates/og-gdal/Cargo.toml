@@ -17,7 +17,9 @@ gdal-sys = "0.12"
 # corporate proxy too.
 ureq = { version = "3", features = ["platform-verifier", "win-system-proxy"] }
 # Websockets with TLS, as aisstream.io sends AIS on: the TLS and the trust of ureq.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+# The cryptography of TLS is aws-lc-rs, as in ureq: with key exchange that holds against
+# quantum computers, which ring lacks.
+rustls = { version = "0.23", default-features = false, features = ["aws-lc-rs", "prefer-post-quantum", "std", "tls12"] }
 rustls-platform-verifier = "0.7"
 # Client certificates kept as .pfx or .p12, as Windows exports them, for services that ask
 # for a certificate (mTLS).

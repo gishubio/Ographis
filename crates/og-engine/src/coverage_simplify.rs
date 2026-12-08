@@ -11,7 +11,7 @@
 
 use crate::geom::{coord_key, map_chains};
 use geo::{coordinate_position::CoordPos, CoordinatePosition};
-use geo::{BoundingRect, Coord, Geometry, Line, LineString, Polygon, SimplifyIdx};
+use geo::{BoundingRect, Coord, Geometry, Line, LineString, Polygon, Simplify};
 use rstar::primitives::{GeomWithData, Rectangle};
 use rstar::{RTree, AABB};
 use std::collections::{HashMap, HashSet};
@@ -98,7 +98,7 @@ fn make_shared(chains: &mut [(Vec<Coord<f64>>, bool)], eps: f64) {
     let mut inserts: Inserts = HashMap::new();
     for p in places.iter().filter(|p| kept.contains(&coord_key(p))) {
         let near = AABB::from_corners([p.x - eps, p.y - eps], [p.x + eps, p.y + eps]);
-        for s in seg_tree.locate_in_envelope_intersecting(&near) {
+        for s in seg_tree.locate_in_envelope_intersecting(near) {
             let (a, b) = segs[s.data.0 as usize];
             if a == *p || b == *p {
                 continue;
@@ -337,7 +337,7 @@ fn allowed_line(i: usize, was: &[Coord<f64>], cand: &[Coord<f64>], current: &[Ve
     for (k, s) in new.iter().enumerate() {
         let b = s.bounding_rect();
         let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-        if tree.locate_in_envelope_intersecting(&env).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
+        if tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
             return false;
         }
         // Rounding cuts corners: segments of it that are not next to each other do not meet.
@@ -357,7 +357,7 @@ fn allowed_line(i: usize, was: &[Coord<f64>], cand: &[Coord<f64>], current: &[Ve
     let between = Polygon::new(LineString::new(ring), vec![]);
     let Some(b) = between.bounding_rect() else { return true };
     let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-    !tree.locate_in_envelope_intersecting(&env).any(|h| h.data.0 != me && between.coordinate_position(&other(&h.data).start) == CoordPos::Inside)
+    !tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && between.coordinate_position(&other(&h.data).start) == CoordPos::Inside)
 }
 
 /// Whether arc `i`, simplified to the vertices `kept` of `orig`, crosses no other arc as
@@ -370,7 +370,7 @@ fn allowed(i: usize, orig: &[Coord<f64>], kept: &[usize], current: &[Vec<Coord<f
     for (k, s) in new.iter().enumerate() {
         let b = s.bounding_rect();
         let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-        if tree.locate_in_envelope_intersecting(&env).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
+        if tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
             return false;
         }
         // Itself: segments that are not next to each other do not meet; those that are
@@ -399,7 +399,7 @@ fn allowed(i: usize, orig: &[Coord<f64>], kept: &[usize], current: &[Vec<Coord<f
         let piece = Polygon::new(LineString::new(ring), vec![]);
         let Some(b) = piece.bounding_rect() else { continue };
         let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-        for h in tree.locate_in_envelope_intersecting(&env) {
+        for h in tree.locate_in_envelope_intersecting(env) {
             if h.data.0 == me {
                 continue;
             }

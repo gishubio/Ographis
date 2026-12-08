@@ -136,7 +136,7 @@ pub(super) fn run_location_filter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Res
             let Some(g) = &features.features[i].geom else { return Ok(None) };
             let Some(env) = envelope(g, distance) else { return Ok(Some(false)) };
             let found =
-                index.locate_in_envelope_intersecting(&env).any(|b| filter.features[b.data].geom.as_ref().is_some_and(|o| related(&test, g, o, distance)));
+                index.locate_in_envelope_intersecting(env).any(|b| filter.features[b.data].geom.as_ref().is_some_and(|o| related(&test, g, o, distance)));
             Ok(Some(found))
         })?
     };
@@ -241,7 +241,7 @@ pub(super) fn run_area_splitter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resul
         let mut out = Vec::new();
         for poly in polys {
             let Some(env) = envelope(&Geometry::Polygon(poly.clone()), 0.0) else { continue };
-            let cut: Vec<Vec<[f64; 2]>> = index.locate_in_envelope_intersecting(&env).map(|b| paths[b.data].clone()).collect();
+            let cut: Vec<Vec<[f64; 2]>> = index.locate_in_envelope_intersecting(env).map(|b| paths[b.data].clone()).collect();
             if cut.is_empty() {
                 out.push(poly);
                 continue;
@@ -351,7 +351,7 @@ pub(super) fn run_line_crossings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resu
         let Some(g) = &lines.features[i].geom else { return Ok(by) };
         for (a, b) in segments(g) {
             let env = AABB::from_corners([a.x.min(b.x), a.y.min(b.y)], [a.x.max(b.x), a.y.max(b.y)]);
-            for s in index.locate_in_envelope_intersecting(&env) {
+            for s in index.locate_in_envelope_intersecting(env) {
                 let (j, a2, b2) = segs[s.data];
                 // Each pair once, and not a line with itself.
                 if alone && j <= i {

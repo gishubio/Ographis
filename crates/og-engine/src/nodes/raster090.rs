@@ -115,7 +115,7 @@ pub fn interpolate(points: &[(f64, f64, f64)], w: usize, h: usize, gt: [f64; 6],
     use rstar::{primitives::GeomWithData, RTree};
     let center = |c: usize, r: usize| (gt[0] + (c as f64 + 0.5) * gt[1], gt[3] + (r as f64 + 0.5) * gt[5]);
     let tree: RTree<GeomWithData<[f64; 2], f64>> = RTree::bulk_load(points.iter().map(|(x, y, v)| GeomWithData::new([*x, *y], *v)).collect());
-    let near_enough = |x: f64, y: f64| reach.is_none_or(|r| tree.nearest_neighbor(&[x, y]).is_some_and(|n| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r));
+    let near_enough = |x: f64, y: f64| reach.is_none_or(|r| tree.nearest_neighbor([x, y]).is_some_and(|n| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r));
     let values: Vec<f32> = match method {
         "tin" | "natural" => {
             use spade::{DelaunayTriangulation, FloatTriangulation, Triangulation};
@@ -147,7 +147,7 @@ pub fn interpolate(points: &[(f64, f64, f64)], w: usize, h: usize, gt: [f64; 6],
             .into_par_iter()
             .map(|i| {
                 let (x, y) = center(i % w, i / w);
-                match tree.nearest_neighbor(&[x, y]) {
+                match tree.nearest_neighbor([x, y]) {
                     Some(n) if reach.is_none_or(|r| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r) => n.data as f32,
                     _ => f32::NAN,
                 }
@@ -158,7 +158,7 @@ pub fn interpolate(points: &[(f64, f64, f64)], w: usize, h: usize, gt: [f64; 6],
             .map(|i| {
                 let (x, y) = center(i % w, i / w);
                 let (mut sum, mut weights) = (0.0, 0.0);
-                for n in tree.nearest_neighbor_iter(&[x, y]).take(k.max(1)) {
+                for n in tree.nearest_neighbor_iter([x, y]).take(k.max(1)) {
                     let d = (n.geom()[0] - x).hypot(n.geom()[1] - y);
                     if reach.is_some_and(|r| d > r) {
                         break;

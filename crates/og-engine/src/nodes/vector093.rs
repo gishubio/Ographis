@@ -92,7 +92,7 @@ fn run_topology(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let met: Vec<Vec<(usize, MultiPolygon<f64>, f64)>> = ctx.gate.each(areas.len(), |i| {
         let Some(a) = &areas[i] else { return Ok(Vec::new()) };
         let env = rect_of(a, 0.0).expect("an area").envelope();
-        let mut hits: Vec<usize> = tree.locate_in_envelope_intersecting(&env).map(|c| c.data).filter(|j| *j > i).collect();
+        let mut hits: Vec<usize> = tree.locate_in_envelope_intersecting(env).map(|c| c.data).filter(|j| *j > i).collect();
         hits.sort_unstable();
         let mut found = Vec::new();
         for j in hits {
@@ -277,7 +277,7 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let Some(s) = &areas[i] else { return Ok(Met::new()) };
         let env = rect_of(s, grow).expect("an area").envelope();
         let mut met = Met::new();
-        for c in tree.locate_in_envelope_intersecting(&env) {
+        for c in tree.locate_in_envelope_intersecting(env) {
             let j = c.data;
             if j == i {
                 continue;
@@ -297,7 +297,7 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let env = rect_of(&s, grow).expect("an area").envelope();
         let mut seen: Vec<usize> = Vec::new();
         let mut best: Option<(bool, f64, usize, MultiPolygon<f64>)> = None;
-        for c in tree.locate_in_envelope_intersecting(&env) {
+        for c in tree.locate_in_envelope_intersecting(env) {
             let j = find(&mut owner, c.data);
             if j == i || seen.contains(&j) {
                 continue;
@@ -724,7 +724,7 @@ fn run_locate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         };
         let c = pt.0;
         let mut best: Option<(f64, f64, usize)> = None;
-        for cand in tree.locate_all_at_point(&[c.x, c.y]) {
+        for cand in tree.locate_all_at_point([c.x, c.y]) {
             let (m, o) = locate(&lines[cand.data].1, c);
             if o.abs() <= within && best.is_none_or(|b| o.abs() < b.1.abs()) {
                 best = Some((m, o, cand.data));

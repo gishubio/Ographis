@@ -48,7 +48,7 @@ fn neighbours(p: &P, at: &[Option<Coord<f64>>], ctx: &NodeCtx, crs: Option<u32>)
         let k = number_param(p, "k", "How many nearest")?.unwrap_or(8.0).max(1.0) as usize;
         // Sought on every core.
         let out = ctx.gate.each(at.len(), |i| {
-            Ok(at[i].map(|c| tree.nearest_neighbor_iter(&[c.x, c.y]).filter(|n| n.data != i).take(k).map(|n| n.data).collect()).unwrap_or_default())
+            Ok(at[i].map(|c| tree.nearest_neighbor_iter([c.x, c.y]).filter(|n| n.data != i).take(k).map(|n| n.data).collect()).unwrap_or_default())
         })?;
         return Ok((out, format!("the {} nearest", k)));
     }
@@ -61,7 +61,7 @@ fn neighbours(p: &P, at: &[Option<Coord<f64>>], ctx: &NodeCtx, crs: Option<u32>)
                 .enumerate()
                 .filter_map(|(i, c)| {
                     let c = (*c)?;
-                    tree.nearest_neighbor_iter(&[c.x, c.y]).find(|n| n.data != i).map(|n| ((n.geom()[0] - c.x).powi(2) + (n.geom()[1] - c.y).powi(2)).sqrt())
+                    tree.nearest_neighbor_iter([c.x, c.y]).find(|n| n.data != i).map(|n| ((n.geom()[0] - c.x).powi(2) + (n.geom()[1] - c.y).powi(2)).sqrt())
                 })
                 .fold(0.0, f64::max);
             far * 1.0001
@@ -526,7 +526,7 @@ fn run_reallocate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             let mut covered = 0.0;
             let Some(target) = f.geom.as_ref().and_then(areas_of) else { return (sums, means, 0.0) };
             let Some(r) = target.bounding_rect() else { return (sums, means, 0.0) };
-            for c in tree.locate_in_envelope_intersecting(&AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y])) {
+            for c in tree.locate_in_envelope_intersecting(AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y])) {
                 let j = c.data;
                 let (share, weight) = match (&shapes[j], points[j]) {
                     (Some(src), _) if whole[j] > 0.0 => {

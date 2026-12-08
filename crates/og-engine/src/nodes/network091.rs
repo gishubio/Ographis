@@ -141,7 +141,7 @@ fn build(mut pieces: Vec<Piece>, tol: f64, split: bool) -> (Vec<(usize, LineStri
         let c = end_at(&pieces, *e);
         let level = &pieces[e.0].level;
         let near = index
-            .locate_in_envelope_intersecting(&AABB::from_corners([c.x - tol, c.y - tol], [c.x + tol, c.y + tol]))
+            .locate_in_envelope_intersecting(AABB::from_corners([c.x - tol, c.y - tol], [c.x + tol, c.y + tol]))
             .filter(|s| s.data.0 != e.0 && pieces[s.data.0].level == *level)
             .min_by(|a, b| a.distance_2(&[c.x, c.y]).total_cmp(&b.distance_2(&[c.x, c.y])));
         if let Some(s) = near {
@@ -179,7 +179,7 @@ fn build(mut pieces: Vec<Piece>, tol: f64, split: bool) -> (Vec<(usize, LineStri
         for s in index.iter() {
             let (i, k) = s.data;
             let env = s.envelope();
-            for o in index.locate_in_envelope_intersecting(&env) {
+            for o in index.locate_in_envelope_intersecting(env) {
                 let (j, m) = o.data;
                 if (j, m) <= (i, k) || pieces[i].level != pieces[j].level {
                     continue;

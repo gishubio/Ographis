@@ -192,18 +192,24 @@ $open = Get-Process -Name ographis, og -ErrorAction SilentlyContinue |
 if ($open) {
     Fail "Ographis is running from this folder ($(($open | ForEach-Object { $_.ProcessName + '.exe' }) -join ', ')). Close it, and run build.cmd again."
 }
-# The first build, with DuckDB compiled from C++, needs some room on the disk.
+# The first build, with DuckDB compiled from C++, needs some room on the disk; so does a
+# build after the dependencies have changed (a new Cargo.lock), as DuckDB may be compiled
+# again then, next to the old build, which cargo keeps.
 $drive = (Get-Item $root).PSDrive
 $freeGb = [math]::Round($drive.Free / 1GB, 1)
-$needGb = if (Test-Path (Sub $built "ographis.exe")) { 3 } else { 10 }
+$lockNow = (Get-FileHash (Sub $root "Cargo.lock") -Algorithm SHA256).Hash
+$lockMark = Sub $built "built-with-Cargo.lock.sha256"
+$lockBuilt = if (Test-Path $lockMark) { (Get-Content $lockMark -Raw).Trim() } else { "" }
+$needGb = if ((Test-Path (Sub $built "ographis.exe")) -and $lockBuilt -eq $lockNow) { 3 } else { 10 }
 if ($freeGb -lt $needGb) {
-    Fail "There is $freeGb GB free on $($drive.Name):, and the build needs about $needGb GB. Make room, for example by removing the folder target\debug, which only development uses, and run build.cmd again."
+    Fail "There is $freeGb GB free on $($drive.Name):, and the build needs about $needGb GB. Make room: 'cargo clean' in this folder removes all that was built before (the next build then takes as long as the first), or remove only target\debug, which only development uses. Then run build.cmd again."
 }
 Note "$freeGb GB free on $($drive.Name):"
 Push-Location $root
 try {
     & cargo build --release
     if ($LASTEXITCODE -ne 0) { Fail "The build did not go through. The error is above. See the table at the end of docs\BUILD-WINDOWS.md." }
+    Set-Content -Path $lockMark -Value $lockNow
     if ($Test) {
         Step "Tests"
         & cargo test --release

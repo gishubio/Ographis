@@ -1058,6 +1058,8 @@ pub(super) const COMPONENTS: &[(&str, &str, &str)] = &[
     ("ab_glyph", "Text in maps and charts, in the Inter font (OFL-1.1), and the ports in pictures of models, in Hack (MIT)", "Apache-2.0"),
     ("rayon", "Work spread over all cores", "MIT OR Apache-2.0"),
     ("ureq", "Web requests", "MIT OR Apache-2.0"),
+    ("rustls", "Encrypted web connections (TLS)", "Apache-2.0 OR ISC OR MIT"),
+    ("aws-lc-rs", "The cryptography of TLS, from AWS-LC", "ISC AND (Apache-2.0 OR ISC)"),
     ("umya-spreadsheet", "Excel workbooks", "MIT"),
     ("spreadsheet-ods", "LibreOffice Calc workbooks", "MIT/Apache-2.0"),
     ("zip", "Zip files", "MIT"),

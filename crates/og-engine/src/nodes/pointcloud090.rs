@@ -386,7 +386,7 @@ pub(super) fn points_on_buildings(p: &P, buildings: &Table, cloud: &Table, groun
                 }
                 None => g.bounding_rect().and_then(|r| {
                     let env = rstar::AABB::from_corners([r.min().x - 3.0, r.min().y - 3.0], [r.max().x + 3.0, r.max().y + 3.0]);
-                    let mut zs: Vec<f64> = ground_tree.locate_in_envelope(&env).map(|p| p.data).collect();
+                    let mut zs: Vec<f64> = ground_tree.locate_in_envelope(env).map(|p| p.data).collect();
                     zs.sort_by(f64::total_cmp);
                     (!zs.is_empty()).then(|| percentile(&zs, 50.0))
                 }),
