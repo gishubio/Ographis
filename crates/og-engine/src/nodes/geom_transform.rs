@@ -25,6 +25,13 @@ pub(super) const REPROJECTOR_PARAMS: &[ParamSpec] = &[
 pub(super) fn run_reprojector(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let table = input(inp, "Input");
     let to = p.crs("crs")?.ok_or_else(|| GbError("Choose the coordinate system to reproject to.".into()))?;
+    if let (Some(from), Some(b)) = (table.crs, ctx.backend) {
+        if from != to && table.image.is_none() && table.grid.is_none() && table.points.is_none() {
+            if let Some(info) = b.crs_info(to) {
+                warn_outside(table, from, &info, b, ctx);
+            }
+        }
+    }
     let mut out = reproject(table, to, ctx.backend)?;
     // A grid gets the cells asked for: the cell under the middle for classes, else between.
     if let (Some(size), Some(g)) = (number_param(p, "cell", "Cell size of a raster")?, out.grid.clone()) {
@@ -47,6 +54,56 @@ pub(super) fn run_reprojector(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         };
     }
     Ok(vec![("Reprojected".into(), out)])
+}
+
+/// How far beyond the area a coordinate system is made for a feature may reach, in degrees,
+/// before the warning: a little beyond the border is fine, as most are drawn tightly.
+const BEYOND: f64 = 5.0;
+
+/// A warning when features reach far beyond where the coordinate system they go to is made
+/// to be used, such as the world in SWEREF 99 TM: there it is stretched out of shape, or the
+/// coordinates are wrong. They are reprojected all the same; the user decides what to do.
+fn warn_outside(table: &Table, from: u32, to: &crate::io::CrsInfo, b: &dyn crate::io::Backend, ctx: &mut NodeCtx) {
+    use geo::BoundingRect;
+    let Some(([west, south, east, north], place)) = &to.area else { return };
+    let across = west > east;
+    let inside = |lon: f64, lat: f64| {
+        let lat_ok = lat >= south - BEYOND && lat <= north + BEYOND;
+        let lon_ok = if across { lon >= west - BEYOND || lon <= east + BEYOND } else { lon >= west - BEYOND && lon <= east + BEYOND };
+        lat_ok && lon_ok
+    };
+    // The corners and middle of the box of each feature, in degrees.
+    let (mut xs, mut ys, mut of) = (Vec::new(), Vec::new(), Vec::new());
+    for (i, f) in table.features.iter().enumerate() {
+        let Some(r) = f.geom.as_ref().and_then(|g| g.bounding_rect()) else { continue };
+        let c = r.center();
+        for (x, y) in [(r.min().x, r.min().y), (r.max().x, r.min().y), (r.max().x, r.max().y), (r.min().x, r.max().y), (c.x, c.y)] {
+            xs.push(x);
+            ys.push(y);
+            of.push(i);
+        }
+    }
+    if xs.is_empty() || (from != 4326 && b.transform(from, 4326, &mut xs, &mut ys).is_err()) {
+        return;
+    }
+    let mut out: Vec<usize> =
+        of.iter().zip(xs.iter().zip(&ys)).filter(|(_, (x, y))| !x.is_finite() || !y.is_finite() || !inside(**x, **y)).map(|(i, _)| *i).collect();
+    out.dedup();
+    if out.is_empty() {
+        return;
+    }
+    let deg = |v: f64, pos: char, neg: char| format!("{}° {}", crate::model::fmt_real((v.abs() * 10.0).round() / 10.0), if v < 0.0 { neg } else { pos });
+    ctx.notes.warn(format!(
+        "{} of {} features reach far beyond where {} is made to be used ({}, {} to {}, {} to {}). There the shapes are stretched or the coordinates wrong. They are reprojected all the same: clip them first, or choose a coordinate system made for the whole area.",
+        fmt_count(out.len() as u64),
+        fmt_count(table.features.iter().filter(|f| f.geom.is_some()).count() as u64),
+        to.name,
+        place.trim_end_matches('.'),
+        deg(*west, 'E', 'W'),
+        deg(*east, 'E', 'W'),
+        deg(*south, 'N', 'S'),
+        deg(*north, 'N', 'S')
+    ));
 }
 
 // ---------- Set coordinate system (CrsSetter) ----------

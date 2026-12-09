@@ -5,11 +5,79 @@ in later ones; where a tool changed what it does, it says so here.
 
 ## 0.97.2
 
+- **AR on the table**, a new format of Output: a folder to put on GitHub Pages or another
+  web server with https, with a page that puts the 3D model on a table through the camera of
+  a phone or a tablet. The phone does the AR, by AR Quick Look on iPhone and iPad and Scene
+  Viewer or WebXR on Android, reached through <model-viewer> 4.4.0 from Google (Apache 2.0),
+  which comes with the folder. The model is made as small as *Size on the table*, 50 cm from
+  the start, or kept at real size, with its middle at the bottom so that it stands on the
+  table, and lighter when it has more than *Triangles at most*; it is written as glTF and as
+  USDZ with Y up. The page shows a picture while the model loads, the size and the scale,
+  such as 1:400, and on a computer a QR code to *Address on the web*; the QR code is also
+  written beside it as SVG and PNG, for slides and print. Firefox on Android, which cannot
+  start AR, is told to open the page in Chrome. See `examples/ar_on_the_table.ographis`.
+- **OpenUSD with Y up**, as the AR of Apple wants it, for AR on the table.
+- **Fetch a place covers the whole place with the picture.** A place on the edge of the
+  Sentinel-2 tiles, such as the Matterhorn, got its least cloudy pictures from a tile that
+  covered only part of it, and the rest was black. The pictures are now put in order by
+  their clouds and by how much of the place their footprint covers, and when some of the
+  place is still without a clear value, more are read until it is filled. The log tells
+  apart what lies outside a picture from what lies under clouds.
+- **Matterhorn on the table**, a new example (`examples/apis/matterhorn_ar.ographis`): the
+  Matterhorn with Fetch a place, as a block of terrain with the picture of late summer, in
+  AR on the table, 40 cm across.
+- **AR on a printed marker**: with *Printed marker* set to its side in centimetres, AR on
+  the table writes a second page, marker.html, that puts the model on a printed Hiro marker
+  through the camera, in any browser that may use it: Firefox on Android, which cannot start
+  the AR of the phone, and iPhones too. North is at the top of the marker. marker.svg is the
+  marker to print at its size. It is done by AR.js 3.4.8 and three.js 0.164 (both MIT), which
+  come with the folder. The page for the table leads to it.
+- **Bivariate maps in four colour squares**: two attributes at once, *Color by* and *and
+  by*, each in thirds, now in teal and pink, red and blue, gold and purple, or blue and
+  green, after Joshua Stevens. See `examples/bivariate.ographis`.
+- **Split lines by length**: *Split at* also cuts each line every so many metres from its
+  start, the last piece what is left, or in as many parts of the same length.
+- **Eliminate slivers fills gaps**: *Fill gaps smaller than* gives each small hole between
+  areas that should meet, such as after *Snap*, to the neighbour it shares the longest
+  border with, or the largest.
+- **Check against XSD**, a new tool: XML files, such as GML or a delivery to an authority,
+  checked against an XML Schema by libxml2 through GDAL, the schema given or the one each
+  file names beside it. *Files* tells whether each follows its schema; *Remarks* has a row
+  for each fault, with its line and what is wrong.
+- **Reproject warns far beyond the area of a coordinate system**, such as the world in
+  SWEREF 99 TM, where shapes are stretched and coordinates wrong: how many features reach
+  more than 5° beyond where it is made to be used, and the area. They are reprojected all the
+  same.
+- **og check checks the layers of a map**: a setting of a layer of *Draw map*, a web map or a
+  PDF with layers that the map does not know, such as a misspelt one, is an error with the
+  nearest name. It found three examples whose trails were meant to stay out of the legend
+  and were not; they are mended.
+- **AR on the table**: the USDZ is binary USD (.usdc), written by openusd (MIT), less than
+  half the size of the text and checked against Pixar's own validators; *Seen from* chooses
+  where the page first shows the model from.
+- **Windows in the gables** of *Make buildings*, under the ridge, smaller where the gable is
+  low; and the lawn under a sky has drifts of yellower and bluer grass and dark tufts.
+- **Lists in expressions**: six new functions. `list_count(list, separator)` and
+  `list_sort(list, separator, order)` count and sort the items; `list_contains(list, value)`
+  is true when an item is the value, whole, so that a filter on skola does not take
+  förskola; `list_get(list, n)` gives the item at n, -1 for the last; `list_unique(list)`
+  leaves out the items that came before, as after *Aggregate*; and `list_join(list,
+  separator)` writes a list as text for a label or a sheet. A list is a list
+  in JSON, as JSON and web services give them, or text with a separator, a comma when none
+  is given. Sorted as *Sort* does, numbers by their value and Väg 2 before Väg 10, with
+  `'desc'` for the largest first; a list in JSON stays JSON, and text is joined as it was.
+- **Interpolate points to raster says how far it has come.** At once, before the work: how
+  many points to how many cells, and by which method; for the triangles, when they are
+  made; then a line for every tenth of the cells, with about how long is left. Stop and Pause
+  reach it while it works, where before it went on to the end.
+- **A disabled tool keeps its width.** That it is disabled is said under it, where a run
+  tells how it went, instead of in its header, which made the node wider.
 - **Rust 1.100**: Ographis is built and checked with the version of Rust in
   `rust-toolchain.toml`, on every computer and on GitHub alike, so that the lints of clippy
   are the same everywhere. `build.cmd` fetches it the first time. The code is clean for
   the lints of clippy that Rust 1.98 to 1.100 brought, and the grids of the geoid that come
   with Ographis are found by the tests too, which Rust 1.100 builds in a folder further down.
+- **serde 1.0.230**, as 1.0.229 was withdrawn from crates.io.
 - **serde_json 1.0.157**, which mends two holes found in December 2026: JSON from the web
   nested deeply enough could overflow the stack, and a RawValue read from a map skipped its
   check (RUSTSEC-2026-0649 and -0650).

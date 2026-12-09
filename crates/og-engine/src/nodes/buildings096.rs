@@ -483,6 +483,11 @@ fn add_house(mesh: &mut Mesh, poly: &Polygon<f64>, frame: &Frame, plan: &Plan, l
                     }
                 }
             }
+            // A window in a gable tall enough for one: a bay of the facade, a storey high,
+            // under the ridge, a little in front of the wall so that it does not flicker.
+            if windows {
+                add_gable_window(mesh, (a, b), &ts, plan, looks, (bay, wall_h / plan.storeys.max(1.0)), object, &z_at);
+            }
         }
     }
     // The floor.
@@ -496,6 +501,48 @@ fn add_house(mesh: &mut Mesh, poly: &Polygon<f64>, frame: &Frame, plan: &Plan, l
         let (b, c) = if ccw { (t[2], t[1]) } else { (t[1], t[2]) };
         mesh.tris.push(Tri { v: [base + t[0] as u32, base + b as u32, base + c as u32], n: [NONE; 3], t: [NONE; 3], material: looks.wall, object });
     }
+}
+
+/// A window in the gable of the wall from `a` to `b`, if it has one tall enough: the place of
+/// the ridge among `ts`, the places along the wall where the roof turns.
+#[allow(clippy::too_many_arguments)]
+fn add_gable_window(
+    mesh: &mut Mesh,
+    (a, b): (Coord<f64>, Coord<f64>),
+    ts: &[f64],
+    plan: &Plan,
+    looks: &Looks,
+    (bay, storey): (f64, f64),
+    object: u32,
+    z_at: &dyn Fn(Coord<f64>) -> f64,
+) {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let len = dx.hypot(dy);
+    let at = |t: f64| Coord { x: a.x + dx * t, y: a.y + dy * t };
+    // The highest place of the wall, where the ridge meets it.
+    let Some(top) = ts.iter().copied().max_by(|x, y| z_at(at(*x)).total_cmp(&z_at(at(*y)))) else { return };
+    if z_at(at(top)) < plan.eaves + 1.5 {
+        return;
+    }
+    // A bay wide and a storey high, from just above the eaves, under the roof at both sides;
+    // smaller, as it is, where the gable is lower than a storey, as on a church of tall ones.
+    let fits = |k: f64| {
+        let half = (bay * k / 2.0) / len;
+        let (t0, t1) = (top - half, top + half);
+        let upper = plan.eaves + 0.15 + storey * k;
+        (t0 >= 0.0 && t1 <= 1.0 && z_at(at(t0)) >= upper + 0.1 && z_at(at(t1)) >= upper + 0.1).then_some((t0, t1, upper))
+    };
+    let Some((t0, t1, upper)) = (0..=6).map(|i| 1.0 - i as f64 * 0.1).find_map(fits) else { return };
+    let bottom = plan.eaves + 0.15;
+    // Outwards: the walls run with the building on their left.
+    let (nx, ny) = (dy / len * 0.02, -dx / len * 0.02);
+    let (p, q) = (at(t0), at(t1));
+    let v = mesh.positions.len() as u32;
+    mesh.positions.extend_from_slice(&[[p.x + nx, p.y + ny, bottom], [q.x + nx, q.y + ny, bottom], [q.x + nx, q.y + ny, upper], [p.x + nx, p.y + ny, upper]]);
+    let uv = mesh.uvs.len() as u32;
+    mesh.uvs.extend_from_slice(&[[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]]);
+    mesh.tris.push(Tri { v: [v, v + 1, v + 2], n: [NONE; 3], t: [uv, uv + 1, uv + 2], material: looks.facade, object });
+    mesh.tris.push(Tri { v: [v, v + 2, v + 3], n: [NONE; 3], t: [uv, uv + 2, uv + 3], material: looks.facade, object });
 }
 
 fn run_buildings(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {

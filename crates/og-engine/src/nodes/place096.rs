@@ -106,6 +106,30 @@ fn reflectance_of(item: &serde_json::Value) -> (f32, f32) {
 }
 
 /// The file of the Copernicus DEM for the degree whose south-west corner is at `lat`, `lon`.
+/// The share of the box (west, south, east, north, in degrees) that a footprint of GeoJSON
+/// covers, from 0 to 1: a polygon or a multipolygon. 1 when it cannot be read.
+fn covered(g: &serde_json::Value, bbox: [f64; 4]) -> f64 {
+    use geo::{Area, BooleanOps};
+    let ring = |r: &serde_json::Value| -> geo::LineString<f64> {
+        r.as_array().into_iter().flatten().filter_map(|c| Some((c.get(0)?.as_f64()?, c.get(1)?.as_f64()?))).collect::<Vec<_>>().into()
+    };
+    let polygon = |p: &serde_json::Value| -> Option<geo::Polygon<f64>> {
+        let rings = p.as_array()?;
+        Some(geo::Polygon::new(ring(rings.first()?), rings.iter().skip(1).map(ring).collect()))
+    };
+    let shape: geo::MultiPolygon<f64> = match (g.get("type").and_then(|t| t.as_str()), g.get("coordinates")) {
+        (Some("Polygon"), Some(c)) => polygon(c).into_iter().collect(),
+        (Some("MultiPolygon"), Some(c)) => c.as_array().into_iter().flatten().filter_map(polygon).collect(),
+        _ => return 1.0,
+    };
+    let rect = geo::Rect::new(geo::coord! { x: bbox[0], y: bbox[1] }, geo::coord! { x: bbox[2], y: bbox[3] }).to_polygon();
+    let whole = rect.unsigned_area();
+    if whole <= 0.0 || shape.0.is_empty() {
+        return 1.0;
+    }
+    (shape.intersection(&geo::MultiPolygon::new(vec![rect])).unsigned_area() / whole).clamp(0.0, 1.0)
+}
+
 pub(super) fn dem_tile(base: &str, lat: i32, lon: i32) -> String {
     let ns = if lat >= 0 { format!("N{:02}", lat) } else { format!("S{:02}", -lat) };
     let ew = if lon >= 0 { format!("E{:03}", lon) } else { format!("W{:03}", -lon) };
@@ -317,13 +341,20 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         }
         let v: serde_json::Value = serde_json::from_str(&a.body).map_err(|_| GbError("The catalogue of pictures did not answer with JSON.".into()))?;
         let mut items: Vec<Scene> = Vec::new();
+        // How much of the place each picture covers, by its footprint, for the order below.
+        let mut covers: Vec<f64> = Vec::new();
         for it in v.get("features").and_then(|f| f.as_array()).into_iter().flatten() {
             let href = |k: &str| it.get("assets").and_then(|a| a.get(k)).and_then(|a| a.get("href")).and_then(|h| h.as_str()).map(str::to_string);
             let (Some(r), Some(g), Some(bl), Some(s)) = (href("red"), href("green"), href("blue"), href("scl")) else { continue };
             let props = it.get("properties");
             let cc = props.and_then(|p| p.get("eo:cloud_cover")).and_then(|c| c.as_f64()).unwrap_or(100.0);
             let when = props.and_then(|p| p.get("datetime")).and_then(|d| d.as_str()).unwrap_or("").chars().take(10).collect();
+            let share = it.get("geometry").map_or(1.0, |g| covered(g, bbox));
+            if share < 0.01 {
+                continue;
+            }
             items.push((cc, when, [r, g, bl, s], reflectance_of(it)));
+            covers.push(share);
         }
         if items.is_empty() {
             return err(format!(
@@ -333,9 +364,18 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 time
             ));
         }
-        items.sort_by(|a, b| a.0.total_cmp(&b.0));
+        // The least cloudy first, counting what a picture does not cover as cloud: a whole
+        // picture with a few clouds before the edge of one without.
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        let score = |i: usize| items[i].0 + (1.0 - covers[i]) * 100.0;
+        order.sort_by(|a, b| score(*a).total_cmp(&score(*b)));
+        let mut items: Vec<Scene> = order.into_iter().map(|i| items[i].clone()).collect();
         let found = items.len();
-        items.truncate(most);
+        // A place on the edge of the pictures, as they are cut into tiles and strips, may not
+        // be covered by the least cloudy: more are read then, in the same order, until every
+        // pixel has a clear value or three times as many are read.
+        let spare: Vec<Scene> = items.split_off(most.min(items.len()));
+        let spare_most = (most * 2).min(30usize.saturating_sub(most));
         say(&format!(
             "Picture: {} {} found in {}; the {} least cloudy are used: {}",
             found,
@@ -348,12 +388,37 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let n = w * h;
         let mut layers: Vec<[Vec<f32>; 3]> = Vec::new();
         let mut used = Vec::new();
-        for (k, (cc, when, hrefs, (scale, offset))) in items.iter().enumerate() {
+        // Whether a pixel has a clear value in some picture read so far.
+        let mut clear = vec![false; n];
+        let mut spare = spare.into_iter().take(spare_most);
+        let mut queue: std::collections::VecDeque<Scene> = items.into_iter().collect();
+        let mut k = 0usize;
+        let mut planned = queue.len();
+        loop {
+            // When the planned pictures are read and some of the place is still without a
+            // clear value, one more.
+            if queue.is_empty() && k > 0 {
+                let missing = clear.iter().filter(|c| !**c).count();
+                if missing > n / 1000 {
+                    if let Some(next) = spare.next() {
+                        if k == most.min(found) {
+                            say(&format!(
+                                "Picture: {} % of the place has no clear value yet; reading more pictures to fill it",
+                                fmt_real((missing as f64 / n.max(1) as f64 * 100.0).round())
+                            ));
+                        }
+                        queue.push_back(next);
+                        planned += 1;
+                    }
+                }
+            }
+            let Some((cc, when, hrefs, (scale, offset))) = queue.pop_front() else { break };
             if !gate2.going() {
                 return err(crate::model::STOPPED);
             }
-            progress("pictures", k as u64, Some(items.len() as u64));
-            say(&format!("Picture {} of {}: reading red, green, blue and the classes of {}", k + 1, items.len(), when));
+            progress("pictures", k as u64, Some(planned as u64));
+            k += 1;
+            say(&format!("Picture {} of {}: reading red, green, blue and the classes of {}", k, planned, when));
             let t = std::time::Instant::now();
             let read = |i: usize, nearest: bool| b.read_onto(&hrefs[i], gt, w, h, crs, nearest);
             let (Ok(r), Ok(g), Ok(bl), Ok(scl)) = (read(0, false), read(1, false), read(2, false), read(3, true)) else {
@@ -367,26 +432,39 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                     *x = *x * scale + offset;
                 }
             }
-            let mut cloudy = 0usize;
+            let (mut cloudy, mut outside, mut new) = (0usize, 0usize, 0usize);
             for i in 0..n {
                 // No data, clouds, their shadows and thin cirrus; snow is kept, as it is there.
-                let bad = matches!(scl[i] as i32, 0 | 1 | 3 | 8 | 9 | 10) || scl[i].is_nan();
+                let none = scl[i].is_nan() || scl[i] as i32 == 0;
+                let bad = none || matches!(scl[i] as i32, 1 | 3 | 8 | 9 | 10);
                 if bad {
-                    cloudy += 1;
+                    if none {
+                        outside += 1;
+                    } else {
+                        cloudy += 1;
+                    }
                     for band in l.iter_mut() {
                         band[i] = f32::NAN;
                     }
+                } else if !clear[i] {
+                    clear[i] = true;
+                    new += 1;
                 }
             }
+            let share = |c: usize| fmt_real((c as f64 / n.max(1) as f64 * 100.0).round());
             say(&format!(
-                "Picture {} of {}: read in {}; {} % of it under clouds or their shadows is left out",
-                k + 1,
-                items.len(),
+                "Picture {} of {}: read in {}; {} % of the place is outside it and {} % under clouds or their shadows, left out",
+                k,
+                planned,
                 secs(t),
-                fmt_real((cloudy as f64 / n.max(1) as f64 * 100.0).round())
+                share(outside),
+                share(cloudy)
             ));
-            used.push(format!("{} ({} % clouds)", when, fmt_real(cc.round())));
-            layers.push(l);
+            // A picture read to fill gaps is kept only when it fills some.
+            if k <= most || new > 0 {
+                used.push(format!("{} ({} % clouds)", when, fmt_real(cc.round())));
+                layers.push(l);
+            }
         }
         if layers.is_empty() {
             return err("None of the pictures could be read.");
@@ -418,7 +496,10 @@ fn run_place(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         }
         ctx.notes.info(format!("a picture of {} × {} pixels of 10 m from {} Sentinel-2 pictures: {}", w, h, layers.len(), used.join(", ")));
         if filled > 0 {
-            ctx.notes.warn(format!("{} pixels were cloudy in every picture and are black. Allow more pictures, or another time.", fmt_count(filled as u64)));
+            ctx.notes.warn(format!(
+                "{} pixels had no clear value in any picture, under clouds or outside them, and are black. Allow more pictures or more clouds, or another time.",
+                fmt_count(filled as u64)
+            ));
         }
         ctx.notes.info("picture: contains modified Copernicus Sentinel data, processed by ESA");
         image_table = RasterImage { width: w, height: h, rgba, geotransform: gt, vector: None }.into_table(Some(crs));
@@ -496,5 +577,15 @@ mod tests {
         assert_eq!(dem_tile("https://x/", -1, 91), "https://x/Copernicus_DSM_COG_10_S01_00_E091_00_DEM/Copernicus_DSM_COG_10_S01_00_E091_00_DEM.tif");
         assert_eq!(coordinates("19.41, -155.28"), Some((19.41, -155.28)));
         assert_eq!(coordinates("Kīlauea"), None);
+        // How much of the place a picture covers, by its footprint: the edge of a strip that
+        // covers the west quarter, a picture over all of it, and one beside it.
+        let bbox = [7.6, 45.9, 7.7, 46.0];
+        let strip = serde_json::json!({"type": "Polygon", "coordinates": [[[7.0, 45.0], [7.625, 45.0], [7.625, 47.0], [7.0, 47.0], [7.0, 45.0]]]});
+        assert!((covered(&strip, bbox) - 0.25).abs() < 1e-3);
+        let all = serde_json::json!({"type": "MultiPolygon", "coordinates": [[[[7.0, 45.0], [8.0, 45.0], [8.0, 47.0], [7.0, 47.0], [7.0, 45.0]]]]});
+        assert!((covered(&all, bbox) - 1.0).abs() < 1e-3);
+        let beside = serde_json::json!({"type": "Polygon", "coordinates": [[[8.0, 45.0], [9.0, 45.0], [9.0, 47.0], [8.0, 47.0], [8.0, 45.0]]]});
+        assert_eq!(covered(&beside, bbox), 0.0);
+        assert_eq!(covered(&serde_json::json!({"type": "Point"}), bbox), 1.0);
     }
 }

@@ -237,14 +237,22 @@ const SLIVER_PARAMS: &[ParamSpec] = &[
         hint: "From 0 to 1: how round an area is, 1 for a circle. A long thin strip is below 0.1",
     },
     ParamSpec { key: "into", label: "Merged into", kind: ParamKind::Choice(INTO), default: "border", hint: "It keeps the attributes of that one" },
+    ParamSpec {
+        key: "gaps",
+        label: "Fill gaps smaller than",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Holes between areas that should meet, smaller than this in square units of the coordinate system, are filled by a neighbour as slivers are, such as after Snap. Empty: gaps are left",
+    },
 ];
 
 fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let t = input(inp, "Areas");
     let small = number_param(p, "area", "Smaller than")?;
     let thin = number_param(p, "thin", "Or thinner than")?;
-    if small.is_none() && thin.is_none() {
-        return err("Say what a sliver is: smaller than an area, thinner than a roundness, or both.");
+    let gaps = number_param(p, "gaps", "Fill gaps smaller than")?.filter(|g| *g > 0.0);
+    if small.is_none() && thin.is_none() && gaps.is_none() {
+        return err("Say what a sliver is: smaller than an area, thinner than a roundness, or both; or the gaps to fill.");
     }
     let by_border = p.get("into").as_deref() != Some("largest");
     let mut areas: Vec<Option<MultiPolygon<f64>>> = t.features.iter().map(|f| f.geom.as_ref().and_then(multi_area)).collect();
@@ -253,7 +261,22 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let round = 4.0 * std::f64::consts::PI * a / perimeter(m).powi(2).max(1e-12);
         small.is_some_and(|s| a < s) || thin.is_some_and(|x| round < x)
     };
-    let sliver: Vec<bool> = areas.iter().map(|a| a.as_ref().is_some_and(is_sliver)).collect();
+    let mut sliver: Vec<bool> = areas.iter().map(|a| a.as_ref().is_some_and(is_sliver)).collect();
+    // The gaps: the holes in all the areas put together that are small enough, each a sliver
+    // of its own after the areas, to be given to a neighbour.
+    let real = areas.len();
+    if let Some(most) = gaps {
+        let all: Vec<geo::Polygon<f64>> = areas.iter().flatten().flat_map(|m| m.0.iter().cloned()).collect();
+        let whole = crate::geom::union_all(all);
+        for hole in whole.0.iter().flat_map(|p| p.interiors()) {
+            let g = geo::Polygon::new(hole.clone(), Vec::new());
+            if g.unsigned_area() < most {
+                areas.push(Some(MultiPolygon::new(vec![g])));
+                sliver.push(true);
+            }
+        }
+    }
+    let found_gaps = areas.len() - real;
     let grow = 1e-6 * t.features.iter().filter_map(|f| f.geom.as_ref()?.bounding_rect()).map(|r| r.width().max(r.height())).fold(0.0, f64::max).max(1.0);
     let tree = RTree::bulk_load(areas.iter().enumerate().filter_map(|(i, a)| Some(GeomWithData::new(rect_of(a.as_ref()?, grow)?, i))).collect());
     // Where each area has gone: itself, or the area it was merged into.
@@ -328,11 +351,15 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 areas[i] = None;
                 owner[i] = j;
                 changed[j] = true;
-                merged += 1;
+                if i < real {
+                    merged += 1;
+                }
             }
-            None => alone.push(i),
+            None if i < real => alone.push(i),
+            None => {}
         }
     }
+    let filled = (real..areas.len()).filter(|i| areas[*i].is_none()).count();
     let mut out = t.like();
     let mut left = t.like();
     for (i, f) in t.features.iter().enumerate() {
@@ -347,7 +374,15 @@ fn run_slivers(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             out.features.push(f);
         }
     }
-    ctx.notes.info(format!("{} slivers merged into their neighbours", fmt_count(merged as u64)));
+    if small.is_some() || thin.is_some() {
+        ctx.notes.info(format!("{} slivers merged into their neighbours", fmt_count(merged as u64)));
+    }
+    if gaps.is_some() {
+        ctx.notes.info(format!("{} gaps between the areas filled by a neighbour", fmt_count(filled as u64)));
+        if filled < found_gaps {
+            ctx.notes.warn(format!("{} gaps touch no area along a border and were left.", fmt_count((found_gaps - filled) as u64)));
+        }
+    }
     if !alone.is_empty() {
         ctx.notes.warn(format!("{} slivers have no neighbour to merge into, and went to Left.", fmt_count(alone.len() as u64)));
     }
@@ -1010,13 +1045,18 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Merges small or thin areas, as overlays leave behind, into a neighbour: the one they share the longest border with, or the largest. The neighbour keeps its attributes. A sliver is smaller than an area, thinner than a roundness, or either. Slivers without a neighbour go to Left.",
+        desc: "Merges small or thin areas, as overlays leave behind, into a neighbour: the one they share the longest border with, or the largest. The neighbour keeps its attributes. A sliver is smaller than an area, thinner than a roundness, or either. Slivers without a neighbour go to Left. Small gaps between areas that should meet, such as after Snap, can be filled the same way.",
         inputs: &["Areas"],
         outputs: &["Areas", "Left"],
         ports: None,
         params: SLIVER_PARAMS,
         run: run_slivers,
-        summary: |p| p.get("area").map(|a| format!("< {}", a)).unwrap_or_default(),
+        summary: |p| match (p.get("area").filter(|a| !a.trim().is_empty()), p.get("gaps").filter(|g| !g.trim().is_empty())) {
+            (Some(a), Some(g)) => format!("< {}, gaps < {}", a, g),
+            (Some(a), None) => format!("< {}", a),
+            (None, Some(g)) => format!("gaps < {}", g),
+            _ => String::new(),
+        },
     },
     NodeType {
         name: "LineMerger",
@@ -1159,6 +1199,29 @@ mod tests {
         // It shares 5 m of border with p2 and 4 with p3.
         let merged = out[0].1.features.iter().find(|f| f.attrs[0] == Value::Text("p2".into())).unwrap();
         assert!((merged.geom.as_ref().unwrap().unsigned_area() - 116.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn small_gaps_between_areas_are_filled_by_a_neighbour() {
+        // Two squares of 10 m that almost meet, with a strip of 1 × 10 m between them, closed
+        // by an area above and one below: a gap of 10 m² inside all four.
+        let t = areas(vec![
+            polygon![(x: 0.0, y: 0.0), (x: 10.0, y: 0.0), (x: 10.0, y: 10.0), (x: 0.0, y: 10.0)],
+            polygon![(x: 11.0, y: 0.0), (x: 21.0, y: 0.0), (x: 21.0, y: 10.0), (x: 11.0, y: 10.0)],
+            polygon![(x: 0.0, y: 10.0), (x: 21.0, y: 10.0), (x: 21.0, y: 20.0), (x: 0.0, y: 20.0)],
+            polygon![(x: 0.0, y: -10.0), (x: 21.0, y: -10.0), (x: 21.0, y: 0.0), (x: 0.0, y: 0.0)],
+        ]);
+        let total = |t: &Table| -> f64 { t.features.iter().map(|f| f.geom.as_ref().unwrap().unsigned_area()).sum() };
+        let before = total(&t);
+        let (out, _) = run_for_test("SliverEliminator", &[("gaps", "15")], vec![("Areas", t.clone())]).unwrap();
+        assert_eq!(out[0].1.len(), 4, "every area stays, none is a sliver");
+        assert!((total(&out[0].1) - before - 10.0).abs() < 1e-6, "the gap is filled");
+        // It went to one of the squares it shares 10 m of border with, not to those of 1 m.
+        let grown: Vec<usize> = (0..4).filter(|k| out[0].1.features[*k].geom.as_ref().unwrap().unsigned_area() > 100.0 + 1e-6 && *k < 2).collect();
+        assert_eq!(grown.len(), 1);
+        // A gap of 10 m² is not smaller than 8: left as it is.
+        let (out, _) = run_for_test("SliverEliminator", &[("gaps", "8")], vec![("Areas", t)]).unwrap();
+        assert!((total(&out[0].1) - before).abs() < 1e-6);
     }
 
     #[test]

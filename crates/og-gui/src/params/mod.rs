@@ -325,7 +325,9 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("RasterSampler", "name" | "method") => param("areas").as_deref() != Some("stats"),
             ("RasterSampler", "stats" | "classes" | "prefix") => param("areas").as_deref() == Some("stats"),
             ("LineSplitter", "areas") => param("at").as_deref() == Some("corners"),
-            ("LineSplitter", "tolerance") => param("at").as_deref() != Some("corners"),
+            ("LineSplitter", "tolerance") => !matches!(param("at").as_deref(), Some("corners" | "length" | "parts")),
+            ("LineSplitter", "length") => param("at").as_deref() == Some("length"),
+            ("LineSplitter", "pieces") => param("at").as_deref() == Some("parts"),
             // All the values are taken when no path is given.
             ("JsonExtractor", "lists" | "prefix" | "keep") => node.params.get("paths").and_then(|v| v.as_array()).is_none_or(|a| a.is_empty()),
             ("ConvexHuller" | "ConcaveHuller", "group_by" | "count") => param("for").as_deref() != Some("each"),
@@ -453,6 +455,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
     // A picture has neither attributes nor anything to add to.
     let image = writer && og_engine::nodes::is_image_format(&ext);
     let walk = node.params.get("format").and_then(|v| v.as_str()) == Some("walk");
+    let ar = node.params.get("format").and_then(|v| v.as_str()) == Some("ar");
     let full = base.join(path);
     let tiles_file = matches!(ext.as_str(), "mbtiles" | "pmtiles") || (reader && og_engine::nodes::vector_tiles::is_tile_folder(&full));
     match spec.key {
@@ -462,7 +465,9 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "zip_file" => reader && (ext == "zip" || path.to_lowercase().ends_with(".zip") || og_engine::nodes::source_ext(path) == "zip"),
         "mode" if writer => true,
         "mode" | "fields" => {
-            !image && !matches!(ext.as_str(), "obj" | "glb" | "gml") && !matches!(node.params.get("format").and_then(|v| v.as_str()), Some("3dtiles" | "walk"))
+            !image
+                && !matches!(ext.as_str(), "obj" | "glb" | "gml")
+                && !matches!(node.params.get("format").and_then(|v| v.as_str()), Some("3dtiles" | "walk" | "ar"))
         }
         "pdf_size" | "pdf_orientation" | "pdf_margin" | "pdf_title" | "pdf_compress" | "pdf_as" => writer && ext == "pdf",
         "pdf_width" | "pdf_height" => writer && ext == "pdf" && node.params.get("pdf_size").and_then(|v| v.as_str()) == Some("custom"),
@@ -495,6 +500,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "citygml_lod" => writer && ext == "gml",
         "gltf_origin" => writer && (matches!(ext.as_str(), "glb" | "obj" | "usda" | "usdz" | "ply" | "spz") || walk),
         "walk_eye" | "walk_speed" | "walk_start" | "walk_utc" => writer && walk,
+        "ar_size" | "ar_most" | "ar_address" | "ar_title" | "ar_scale" | "ar_from" | "ar_marker" => writer && ar,
         "print_scale" => writer && matches!(ext.as_str(), "stl" | "3mf" | "step" | "stp"),
         "usd_layers" | "usd_variants" => writer && matches!(ext.as_str(), "usda" | "usdz"),
         "cad_template" | "cad_keep" | "cad_layer" | "cad_colour" | "cad_linetype" | "cad_block" | "cad_rotation" | "cad_text" | "cad_text_height"

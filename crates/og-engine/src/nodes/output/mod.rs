@@ -78,6 +78,7 @@ pub const WRITER_FORMATS: &[(&str, &str)] = &[
     ("usdz", "OpenUSD package with textures (.usdz)"),
     ("3dtiles", "3D Tiles 1.1 (a folder with tileset.json)"),
     ("walk", "3D walk-through in the browser (a folder)"),
+    ("ar", "AR on the table, for phones and tablets (a folder)"),
     ("jpg", "JPEG image (.jpg)"),
     ("json", "JSON: a list of objects (.json)"),
     ("landxml", "LandXML surface and points (.xml)"),
@@ -144,6 +145,7 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("citygml", "CityGML 2.0 buildings (.gml)"),
     ("3dtiles", "3D Tiles 1.1 (a folder with tileset.json)"),
     ("walk", "3D walk-through in the browser (a folder)"),
+    ("ar", "AR on the table, for phones and tablets (a folder)"),
     ("usda", "OpenUSD (.usda)"),
     ("usdz", "OpenUSD package with textures (.usdz)"),
     ("landxml", "LandXML surface and points (.xml)"),
@@ -467,6 +469,64 @@ pub(super) const WRITER_PARAMS: &[ParamSpec] = &[
         hint: "Walk-through: of the clock that Time of the sun is in, such as -10 for Hawaii. Empty: Swedish time in and near Sweden, else by the longitude",
     },
     ParamSpec {
+        key: "ar_size",
+        label: "Size on the table",
+        kind: ParamKind::Text,
+        default: "50",
+        hint: "AR on the table: the longest side of the model, in centimetres, such as 50. Empty: real size, to stand in it outdoors",
+    },
+    ParamSpec {
+        key: "ar_most",
+        label: "Triangles at most",
+        kind: ParamKind::Text,
+        default: "200000",
+        hint: "AR on the table: a larger model is made lighter, so that phones show it smoothly. Empty: as it is",
+    },
+    ParamSpec {
+        key: "ar_address",
+        label: "Address on the web",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "AR on the table: where the folder will be, such as https://name.github.io/models/house/, for the QR code that leads a phone to the page. AR needs an address with https. Empty: no QR code",
+    },
+    ParamSpec {
+        key: "ar_title",
+        label: "Title",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "AR on the table: the heading of the page. Empty: the name of the folder",
+    },
+    ParamSpec {
+        key: "ar_from",
+        label: "Seen from",
+        kind: ParamKind::Choice(&[
+            ("225", "The south-west"),
+            ("180", "The south"),
+            ("135", "The south-east"),
+            ("90", "The east"),
+            ("45", "The north-east"),
+            ("0", "The north"),
+            ("315", "The north-west"),
+            ("270", "The west"),
+        ]),
+        default: "225",
+        hint: "AR on the table: where the page first shows the model from, and its picture. On the table it stands as it lies on the map, with north away from the phone",
+    },
+    ParamSpec {
+        key: "ar_marker",
+        label: "Printed marker",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "AR on the table: the side of a printed marker in centimetres, such as 10, for a second page, marker.html, that puts the model on the marker through the camera in any browser, Firefox on Android too. marker.svg is the marker to print. Empty: no such page",
+    },
+    ParamSpec {
+        key: "ar_scale",
+        label: "Size in AR",
+        kind: ParamKind::Choice(&[("fixed", "As set"), ("auto", "Can be pinched larger or smaller")]),
+        default: "fixed",
+        hint: "AR on the table: whether the size stays as set, so that the scale holds, or can be changed with two fingers",
+    },
+    ParamSpec {
         key: "print_scale",
         label: "Scale",
         kind: ParamKind::Text,
@@ -772,8 +832,9 @@ pub fn writer_file(path: &str, format: Option<&str>) -> String {
                 path.to_string()
             };
         }
-        // A tileset and a walk-through are folders: the name without an extension.
-        "3dtiles" | "walk" => {
+        // A tileset, a walk-through and AR on the table are folders: the name without an
+        // extension.
+        "3dtiles" | "walk" | "ar" => {
             let ext = ext_of(Path::new(path));
             return if WRITER_FORMATS.iter().any(|f| !f.0.is_empty() && f.0 == ext) || ext == "gml" {
                 Path::new(path).with_extension("").to_string_lossy().into_owned()
@@ -1212,6 +1273,57 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ctx.files.extend(files);
         return Ok(Vec::new());
     }
+    if p.get("format").as_deref() == Some("ar") {
+        // AR on the table: a folder for the web with a page that puts the model on a table.
+        let table = input(inp, "Input");
+        if table.mesh.is_some() && ctx.geographic(table.crs) == Some(true) {
+            return err("The 3D model is in degrees. Reproject it to a coordinate system in metres first, such as SWEREF 99 TM.");
+        }
+        let title = p
+            .get("ar_title")
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+        let address = p.get("ar_address").map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
+        let o = crate::ar_write::ArOpts {
+            title,
+            size_cm: number_param(p, "ar_size", "Size on the table")?,
+            most: number_param(p, "ar_most", "Triangles at most")?.map(|m| m.max(100.0) as usize),
+            address: address.clone(),
+            fixed: p.get("ar_scale").as_deref() != Some("auto"),
+            from: number_param(p, "ar_from", "Seen from")?.unwrap_or(225.0),
+            marker_cm: number_param(p, "ar_marker", "Printed marker")?,
+            ..Default::default()
+        };
+        let r = crate::ar_write::write_ar(table, &path, &o, ctx.gate.stop)?;
+        if ctx.stopped() {
+            return err(crate::model::STOPPED);
+        }
+        let longest = r.shown.iter().cloned().fold(0.0, f64::max);
+        let size = if longest < 1.0 {
+            format!("{} cm", crate::model::fmt_real((longest * 100.0).round()))
+        } else {
+            format!("{} m", crate::model::fmt_real((longest * 10.0).round() / 10.0))
+        };
+        ctx.notes.info(format!(
+            "{} triangles, {} on the table{}: put the folder {} on a web server, such as GitHub Pages, and open index.html there",
+            fmt_count(r.after as u64),
+            size,
+            r.scale_label().map(|l| format!(", {}", l)).unwrap_or_default(),
+            path.display()
+        ));
+        if r.after < r.before {
+            ctx.notes.info(format!("{} triangles made {}, for phones", fmt_count(r.before as u64), fmt_count(r.after as u64)));
+        }
+        match &address {
+            None => ctx.notes.warn(
+                "No address on the web is given, so there is no QR code. Give the address the folder will have, such as https://name.github.io/models/house/.",
+            ),
+            Some(a) if !a.starts_with("https://") => ctx.notes.warn("AR needs the page on an address with https://; phones do not start it from http."),
+            _ => {}
+        }
+        ctx.files.extend(r.files);
+        return Ok(Vec::new());
+    }
     if ext == "gml" && (p.get("format").as_deref() == Some("citygml") || input(inp, "Input").mesh.is_some()) {
         let table = input(inp, "Input");
         let lod = number_param(p, "citygml_lod", "Level of detail")?.unwrap_or(2.0) as u8;
@@ -1424,7 +1536,13 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         // OpenUSD: the 3D model, or the lines and points, with layers and variants.
         let table = input(inp, "Input");
         let field = |key: &str| -> Result<Option<usize>> { p.get(key).filter(|v| !v.trim().is_empty()).map(|v| table.need_field(&v)).transpose() };
-        let opts = crate::usd_write::UsdOpts { layer_by: field("usd_layers")?, variant_by: field("usd_variants")?, origin: model_origin(p)? };
+        let opts = crate::usd_write::UsdOpts {
+            layer_by: field("usd_layers")?,
+            variant_by: field("usd_variants")?,
+            origin: model_origin(p)?,
+            y_up: false,
+            binary: false,
+        };
         if table.mesh.is_none() && table.has_geometry() && ctx.geographic(table.crs) == Some(true) {
             ctx.notes.warn("The lines and points are in degrees: reproject them to metres first, or they come out tiny and flat in a 3D program.");
         }

@@ -65,7 +65,7 @@
             "stroke": "#333333",
             "width": 1.2,
             "opacity": 50,
-            "no_legend": true
+            "legend": false
           },
           {
             "from": "play:Frames",

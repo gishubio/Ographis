@@ -228,6 +228,7 @@
             "RandomPointsInArea",
             "OutlineFromAbove",
             "IdsChecker",
+            "XsdChecker",
             "GameEngineExporter",
             "SplatMaker",
             "PlaceFetcher",
@@ -1129,6 +1130,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -1482,6 +1484,68 @@
                   "walk_utc": {
                     "title": "Hours from UTC",
                     "description": "a string. Walk-through: of the clock that Time of the sun is in, such as -10 for Hawaii. Empty: Swedish time in and near Sweden, else by the longitude"
+                  },
+                  "ar_size": {
+                    "title": "Size on the table",
+                    "description": "a string. AR on the table: the longest side of the model, in centimetres, such as 50. Empty: real size, to stand in it outdoors",
+                    "default": "50"
+                  },
+                  "ar_most": {
+                    "title": "Triangles at most",
+                    "description": "a string. AR on the table: a larger model is made lighter, so that phones show it smoothly. Empty: as it is",
+                    "default": "200000"
+                  },
+                  "ar_address": {
+                    "title": "Address on the web",
+                    "description": "a string. AR on the table: where the folder will be, such as https://name.github.io/models/house/, for the QR code that leads a phone to the page. AR needs an address with https. Empty: no QR code"
+                  },
+                  "ar_title": {
+                    "title": "Title",
+                    "description": "a string. AR on the table: the heading of the page. Empty: the name of the folder"
+                  },
+                  "ar_from": {
+                    "title": "Seen from",
+                    "description": "one of the values in choices, as a string. AR on the table: where the page first shows the model from, and its picture. On the table it stands as it lies on the map, with north away from the phone",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "225",
+                          "180",
+                          "135",
+                          "90",
+                          "45",
+                          "0",
+                          "315",
+                          "270"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "225"
+                  },
+                  "ar_marker": {
+                    "title": "Printed marker",
+                    "description": "a string. AR on the table: the side of a printed marker in centimetres, such as 10, for a second page, marker.html, that puts the model on the marker through the camera in any browser, Firefox on Android too. marker.svg is the marker to print. Empty: no such page"
+                  },
+                  "ar_scale": {
+                    "title": "Size in AR",
+                    "description": "one of the values in choices, as a string. AR on the table: whether the size stays as set, so that the scale holds, or can be changed with two fingers",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "fixed",
+                          "auto"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "fixed"
                   },
                   "print_scale": {
                     "title": "Scale",
@@ -1991,6 +2055,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -2127,6 +2192,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -2425,6 +2491,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -2545,6 +2612,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -2871,6 +2939,7 @@
                           "citygml",
                           "3dtiles",
                           "walk",
+                          "ar",
                           "usda",
                           "usdz",
                           "landxml",
@@ -4029,14 +4098,16 @@
                 "properties": {
                   "at": {
                     "title": "Split at",
-                    "description": "one of the values in choices, as a string. The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own",
+                    "description": "one of the values in choices, as a string. The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own. Or by length: pieces of a length from the start, or each line in as many parts of the same length",
                     "anyOf": [
                       {
                         "enum": [
                           "both",
                           "points",
                           "crossings",
-                          "corners"
+                          "corners",
+                          "length",
+                          "parts"
                         ]
                       },
                       {
@@ -4045,6 +4116,16 @@
                       }
                     ],
                     "default": "both"
+                  },
+                  "length": {
+                    "title": "Length of a piece",
+                    "description": "a string. Every so many metres: the length of each piece from the start of the line, in the units of the coordinate system; the last piece is what is left",
+                    "default": "100"
+                  },
+                  "pieces": {
+                    "title": "Parts",
+                    "description": "a string. In equal parts: how many parts of the same length each line becomes",
+                    "default": "2"
                   },
                   "areas": {
                     "title": "Areas",
@@ -11327,6 +11408,10 @@
                       }
                     ],
                     "default": "border"
+                  },
+                  "gaps": {
+                    "title": "Fill gaps smaller than",
+                    "description": "a string. Holes between areas that should meet, smaller than this in square units of the coordinate system, are filled by a neighbour as slivers are, such as after Snap. Empty: gaps are left"
                   }
                 }
               }
@@ -12168,6 +12253,32 @@
                   "model": {
                     "title": "IFC model",
                     "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The IFC file to check. With it, every facet of IDS 1.0 is checked on the model itself, as buildingSMART's test cases have it: classifications, what objects are part of, data types, units and what occurrences have from their types. Objects that come in are then sorted by their GlobalId. Without it, the objects that come in are checked by their columns."
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "XsdChecker"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "title": "XML files",
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. An XML file, such as deliveries/plan.xml, or a folder or a pattern, such as deliveries/*.gml, for every file that matches"
+                  },
+                  "xsd": {
+                    "title": "Schema",
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The XML Schema (.xsd) the files are to follow; the schemas it takes in are found beside it. Empty: the one each file names in xsi:schemaLocation or xsi:noNamespaceSchemaLocation, as a file beside it"
                   }
                 }
               }

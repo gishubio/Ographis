@@ -1038,7 +1038,7 @@ impl Viewer<'_> {
     /// stays where it was put among the others and in its group.
     fn show_caption(&mut self, node: NodeId, rect: Rect, ui: &mut Ui, snarl: &Snarl<GNode>) {
         let n = &snarl[node];
-        if n.is_note() || n.disabled {
+        if n.is_note() {
             return;
         }
         // Under the sheets of a stack, when the node reads many files.
@@ -1051,6 +1051,11 @@ impl Viewer<'_> {
         ui.spacing_mut().item_spacing.x = 5.0;
         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
         let small = |text: &str| RichText::new(text).font(theme::mono(10.5));
+        // Under the node rather than in its header, so that disabling it does not make it wider.
+        if n.disabled {
+            ui.label(small("disabled").color(self.pal.muted)).on_hover_text("Right-click the node to enable it");
+            return;
+        }
         (|| {
             if self.running == Some(n.id.as_str()) {
                 if self.paused {
@@ -1228,10 +1233,8 @@ impl SnarlViewer<GNode> for Viewer<'_> {
             let r = ui.interact(title.rect, ui.id().with(("node-said", node)), egui::Sense::hover());
             r.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, said.clone()));
         }
-        if n.disabled {
-            ui.label(RichText::new("disabled").font(theme::mono(10.5)).color(self.pal.muted)).on_hover_text("Right-click the node to enable it");
-            return;
-        }
+        // That the node is disabled is said under it, by show_caption, so that the node keeps
+        // its width.
         if let Some(hosts) = self.reaches.get(&n.id).filter(|h| !h.is_empty()) {
             let offline = og_engine::web::offline();
             let color = if offline { self.pal.warn } else { self.pal.muted };

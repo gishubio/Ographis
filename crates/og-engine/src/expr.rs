@@ -210,6 +210,12 @@ enum Func {
     Week,
     DateAdd,
     DateDiff,
+    ListCount,
+    ListSort,
+    ListContains,
+    ListGet,
+    ListUnique,
+    ListJoin,
 }
 
 /// (name, function, fewest arguments, most arguments, description)
@@ -272,6 +278,42 @@ const FUNCS: &[(&str, Func, usize, usize, &str)] = &[
     ("radians", Func::Radians, 1, 1, "radians(degrees) converts degrees to radians"),
     ("degrees", Func::Degrees, 1, 1, "degrees(radians) converts radians to degrees"),
     ("clamp", Func::Clamp, 3, 3, "clamp(minimum, number, maximum) keeps the number within the two"),
+    (
+        "list_count",
+        Func::ListCount,
+        1,
+        2,
+        "list_count(list, separator) gives how many items a list holds: a list in JSON, such as [\"a\", \"b\"], or text with a separator between the items, a comma if none is given; 0 when it is empty",
+    ),
+    (
+        "list_sort",
+        Func::ListSort,
+        1,
+        3,
+        "list_sort(list, separator, order) sorts the items of a list, numbers by their value and text as Sort does, with Väg 2 before Väg 10; 'desc' as the order puts the largest first. A list in JSON stays JSON",
+    ),
+    (
+        "list_contains",
+        Func::ListContains,
+        2,
+        3,
+        "list_contains(list, value, separator) is true when one of the items is the value, whole: list_contains(tags, 'skola') is not true of förskola",
+    ),
+    (
+        "list_get",
+        Func::ListGet,
+        2,
+        3,
+        "list_get(list, n, separator) gives the item at n, 1 for the first and -1 for the last, or null when there is none",
+    ),
+    ("list_unique", Func::ListUnique, 1, 2, "list_unique(list, separator) leaves out the items that came before, in the order they come"),
+    (
+        "list_join",
+        Func::ListJoin,
+        1,
+        3,
+        "list_join(list, separator, its separator) writes the items as text with the separator between them, ', ' if none is given: [\"a\", \"b\"] becomes a, b. A text list is read at its own separator, a comma if none is given",
+    ),
     ("strpos", Func::Strpos, 2, 2, "strpos(text, search) gives where the search begins, counted from 1, or 0"),
     ("starts_with", Func::StartsWith, 2, 2, "starts_with(text, beginning) is true when the text begins so"),
     ("ends_with", Func::EndsWith, 2, 2, "ends_with(text, end) is true when the text ends so"),
@@ -985,6 +1027,70 @@ fn arith(op: BinOp, x: Num, y: Num) -> Value {
     }
 }
 
+/// The items of a list: a list in JSON, or text with a separator between the items, each
+/// without the spaces around it and the empty ones left out, with what joins them again.
+enum List {
+    Json(Vec<serde_json::Value>),
+    Text(Vec<String>, String),
+}
+
+impl List {
+    fn of(text: &str, sep: &str) -> Result<List> {
+        let t = text.trim();
+        if t.starts_with('[') {
+            if let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(t) {
+                return Ok(List::Json(items));
+            }
+        }
+        if sep.is_empty() {
+            return Err(GbError("The separator of a list cannot be empty.".into()));
+        }
+        let items: Vec<String> = t.split(sep).map(|i| i.trim().to_string()).filter(|i| !i.is_empty()).collect();
+        // Joined as they were: "a, b" again with a space after the separator.
+        let spaced = !sep.trim().is_empty() && t.contains(&format!("{} ", sep));
+        let joiner = if spaced { format!("{} ", sep) } else { sep.to_string() };
+        Ok(List::Text(items, joiner))
+    }
+}
+
+/// An item of a list in JSON as text: a text as it is, without quotes; the rest as JSON.
+fn json_text(v: &serde_json::Value) -> String {
+    match v {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+/// An item of a list in JSON as a value: text, a whole number, a number, true or false, or
+/// null; an object or a list as JSON text.
+fn json_value(v: &serde_json::Value) -> Value {
+    use serde_json::Value as J;
+    match v {
+        J::Null => Value::Null,
+        J::Bool(b) => Value::Bool(*b),
+        J::Number(n) => n.as_i64().map_or_else(|| Value::Real(n.as_f64().unwrap_or(f64::NAN)), Value::Int),
+        J::String(s) => Value::Text(s.clone()),
+        other => Value::Text(other.to_string()),
+    }
+}
+
+/// Values of JSON in order: numbers by their value before text, text as Sort has it, the
+/// rest by their JSON.
+fn json_cmp(a: &serde_json::Value, b: &serde_json::Value) -> std::cmp::Ordering {
+    use serde_json::Value as J;
+    use std::cmp::Ordering;
+    match (a, b) {
+        (J::Number(x), J::Number(y)) => x.as_f64().unwrap_or(0.0).total_cmp(&y.as_f64().unwrap_or(0.0)),
+        (J::Number(_), _) => Ordering::Less,
+        (_, J::Number(_)) => Ordering::Greater,
+        (J::String(x), J::String(y)) => crate::nodes::natural_cmp(x, y),
+        (J::String(_), _) => Ordering::Less,
+        (_, J::String(_)) => Ordering::Greater,
+        _ => a.to_string().cmp(&b.to_string()),
+    }
+}
+
 fn call(f: Func, args: &[Expr], row: &Row) -> Result<Value> {
     // Functions that must not evaluate all their arguments up front.
     match f {
@@ -1006,6 +1112,13 @@ fn call(f: Func, args: &[Expr], row: &Row) -> Result<Value> {
     let v: Vec<Value> = args.iter().map(|a| eval(a, row)).collect::<Result<_>>()?;
     if f == Func::Concat {
         return Ok(Value::Text(v.iter().map(|x| x.to_text()).collect()));
+    }
+    // An empty list holds nothing, rather than an unknown number of items.
+    if f == Func::ListCount && v[0].is_null() {
+        return Ok(Value::Int(0));
+    }
+    if f == Func::ListContains && v[0].is_null() {
+        return Ok(Value::Bool(false));
     }
     if v.iter().any(|x| x.is_null()) {
         return Ok(Value::Null);
@@ -1184,6 +1297,88 @@ fn call(f: Func, args: &[Expr], row: &Row) -> Result<Value> {
                 Num::I(i) => Value::Int(i),
                 Num::R(r) => Value::Real(r),
             }
+        }
+        Func::ListCount => {
+            let sep = if v.len() > 1 { text(1) } else { ",".into() };
+            Value::Int(match List::of(&text(0), &sep)? {
+                List::Json(items) => items.len(),
+                List::Text(items, _) => items.len(),
+            } as i64)
+        }
+        Func::ListSort => {
+            let sep = if v.len() > 1 { text(1) } else { ",".into() };
+            let descending = match v.get(2).map(|o| o.to_text().trim().to_lowercase()) {
+                None => false,
+                Some(o) if o.is_empty() || o == "asc" => false,
+                Some(o) if o == "desc" => true,
+                Some(o) => return Err(GbError(format!("list_sort: the order is 'asc' or 'desc', not '{}'", o))),
+            };
+            let order = |o: std::cmp::Ordering| if descending { o.reverse() } else { o };
+            match List::of(&text(0), &sep)? {
+                List::Json(mut items) => {
+                    items.sort_by(|a, b| order(json_cmp(a, b)));
+                    Value::Text(serde_json::to_string(&items).unwrap_or_default())
+                }
+                List::Text(mut items, joiner) => {
+                    let numbers: Option<Vec<f64>> = items.iter().map(|i| crate::model::parse_number(i)).collect();
+                    match numbers {
+                        Some(_) => items.sort_by(|a, b| {
+                            let (x, y) = (crate::model::parse_number(a).unwrap_or(0.0), crate::model::parse_number(b).unwrap_or(0.0));
+                            order(x.total_cmp(&y))
+                        }),
+                        None => items.sort_by(|a, b| order(crate::nodes::natural_cmp(a, b))),
+                    }
+                    Value::Text(items.join(&joiner))
+                }
+            }
+        }
+        Func::ListContains => {
+            let sep = if v.len() > 2 { text(2) } else { ",".into() };
+            let wanted = text(1);
+            let wanted = wanted.trim();
+            let number = crate::model::parse_number(wanted);
+            let same = |item: &str| item == wanted || matches!((number, crate::model::parse_number(item)), (Some(a), Some(b)) if a == b);
+            Value::Bool(match List::of(&text(0), &sep)? {
+                List::Json(items) => items.iter().any(|i| same(&json_text(i))),
+                List::Text(items, _) => items.iter().any(|i| same(i)),
+            })
+        }
+        Func::ListGet => {
+            let sep = if v.len() > 2 { text(2) } else { ",".into() };
+            let n = int(1)?;
+            let at = |len: usize| -> Option<usize> {
+                match n {
+                    n if n > 0 && (n as usize) <= len => Some(n as usize - 1),
+                    n if n < 0 && n.unsigned_abs() as usize <= len => Some(len - n.unsigned_abs() as usize),
+                    _ => None,
+                }
+            };
+            match List::of(&text(0), &sep)? {
+                List::Json(items) => at(items.len()).map_or(Value::Null, |i| json_value(&items[i])),
+                List::Text(items, _) => at(items.len()).map_or(Value::Null, |i| Value::Text(items[i].clone())),
+            }
+        }
+        Func::ListUnique => {
+            let sep = if v.len() > 1 { text(1) } else { ",".into() };
+            let mut seen = std::collections::HashSet::new();
+            match List::of(&text(0), &sep)? {
+                List::Json(items) => {
+                    let kept: Vec<serde_json::Value> = items.into_iter().filter(|i| seen.insert(i.to_string())).collect();
+                    Value::Text(serde_json::to_string(&kept).unwrap_or_default())
+                }
+                List::Text(items, joiner) => {
+                    let kept: Vec<String> = items.into_iter().filter(|i| seen.insert(i.clone())).collect();
+                    Value::Text(kept.join(&joiner))
+                }
+            }
+        }
+        Func::ListJoin => {
+            let joiner = if v.len() > 1 { text(1) } else { ", ".into() };
+            let sep = if v.len() > 2 { text(2) } else { ",".into() };
+            Value::Text(match List::of(&text(0), &sep)? {
+                List::Json(items) => items.iter().map(json_text).collect::<Vec<_>>().join(&joiner),
+                List::Text(items, _) => items.join(&joiner),
+            })
         }
         Func::Strpos => {
             let (t, s) = (text(0), text(1));
@@ -1465,6 +1660,47 @@ mod tests {
         assert_eq!(run("starts_with(a, 'Stor')", &f, row()).unwrap(), Value::Bool(true));
         assert_eq!(run("nullif('-', '-')", &[], vec![]).unwrap(), Value::Null);
         assert!(run("regexp_match(a, '(')", &f, row()).unwrap_err().0.contains("pattern"));
+    }
+
+    #[test]
+    fn items_of_a_list_are_counted_and_sorted() {
+        let one = |src: &str, v: &str| run(src, &["l"], vec![t(v)]).unwrap();
+        // Text with a separator, a comma when none is given; empty items are left out.
+        assert_eq!(one("list_count(l)", "Borås, Alingsås,, Ulricehamn"), Value::Int(3));
+        assert_eq!(one("list_count(l, ';')", "a;b"), Value::Int(2));
+        assert_eq!(one("list_count(l)", ""), Value::Int(0));
+        assert_eq!(run("list_count(l)", &["l"], vec![Value::Null]).unwrap(), Value::Int(0));
+        // A list in JSON, as Input and Call a web address give them.
+        assert_eq!(one("list_count(l)", r#"["a", "b, c", {"x": 1}]"#), Value::Int(3));
+        assert_eq!(one("list_count(l)", "[]"), Value::Int(0));
+        // Sorted as Sort does: numbers by value, Väg 2 before Väg 10, joined as they were.
+        assert_eq!(one("list_sort(l)", "Väg 10, väg 2, Allé 1"), t("Allé 1, väg 2, Väg 10"));
+        assert_eq!(one("list_sort(l, ';', 'desc')", "3;20;100"), t("100;20;3"));
+        assert_eq!(one("list_sort(l, '|')", "b|a"), t("a|b"));
+        assert_eq!(one("list_sort(l)", r#"["b", 10, "a", 2]"#), t(r#"[2,10,"a","b"]"#));
+        assert_eq!(run("list_sort(l)", &["l"], vec![Value::Null]).unwrap(), Value::Null);
+        assert!(run("list_sort(l, ',', 'up')", &["l"], vec![t("a")]).unwrap_err().0.contains("'asc' or 'desc'"));
+        assert!(run("list_count(l, '')", &["l"], vec![t("a")]).unwrap_err().0.contains("separator"));
+        // Whole items only: skola is not förskola. Numbers by their value.
+        assert_eq!(one("list_contains(l, 'skola')", "förskola, skola"), Value::Bool(true));
+        assert_eq!(one("list_contains(l, 'skola')", "förskola, gymnasium"), Value::Bool(false));
+        assert_eq!(one("list_contains(l, 2)", "[1, 2.0, 3]"), Value::Bool(true));
+        assert_eq!(one("list_contains(l, 'b c', ';')", "a;b c"), Value::Bool(true));
+        assert_eq!(run("list_contains(l, 'a')", &["l"], vec![Value::Null]).unwrap(), Value::Bool(false));
+        // From the start and from the end; none beyond.
+        assert_eq!(one("list_get(l, 1)", "Borås, Alingsås, Ulricehamn"), t("Borås"));
+        assert_eq!(one("list_get(l, -1)", "Borås, Alingsås, Ulricehamn"), t("Ulricehamn"));
+        assert_eq!(one("list_get(l, 4)", "Borås, Alingsås, Ulricehamn"), Value::Null);
+        assert_eq!(one("list_get(l, 0)", "Borås"), Value::Null);
+        assert_eq!(one("list_get(l, 2)", r#"["a", 7, {"x": 1}]"#), Value::Int(7));
+        assert_eq!(one("list_get(l, 3)", r#"["a", 7, {"x": 1}]"#), t(r#"{"x":1}"#));
+        // The first of each kept, in the order they come.
+        assert_eq!(one("list_unique(l)", "Borås, Alingsås, Borås"), t("Borås, Alingsås"));
+        assert_eq!(one("list_unique(l)", r#"["b", "a", "b", 1, 1]"#), t(r#"["b","a",1]"#));
+        // As text for a label or a sheet.
+        assert_eq!(one("list_join(l)", r#"["a", "b", 3]"#), t("a, b, 3"));
+        assert_eq!(one("list_join(l, ' / ')", "a,b"), t("a / b"));
+        assert_eq!(one("list_join(l, ', ', ';')", "a;b"), t("a, b"));
     }
 
     #[test]

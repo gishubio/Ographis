@@ -1,0 +1,93 @@
+{
+  "format": "ographis/1",
+  "name": "Islands on the table in AR",
+  "description": "The made-up islands as a diorama, put on a table through the camera of a phone or a tablet: a folder for the web with a page, the model as glTF for Android and as USDZ for iPhone and iPad, a picture and a QR code. Put the folder out/ar_islands on GitHub Pages or another web server with https, at the address in the Output, and open it on the phone, or scan the QR code on the page from a computer.",
+  "nodes": [
+    {
+      "id": "cover",
+      "type": "Reader",
+      "x": 20,
+      "y": 20,
+      "comment": "Land cover. Made-up islands off the coast, with kinds of land named as in Lantmäteriet's land cover",
+      "params": {
+        "path": "islands.geojson"
+      }
+    },
+    {
+      "id": "heights",
+      "type": "Reader",
+      "x": 20,
+      "y": 160,
+      "comment": "Heights. A made-up terrain model of the islands",
+      "params": {
+        "path": "islands_heights.tif",
+        "raster_as": "grid"
+      }
+    },
+    {
+      "id": "diorama",
+      "type": "DioramaMaker",
+      "x": 280,
+      "y": 20,
+      "params": {
+        "class": "kind",
+        "board": "round",
+        "trees": "60",
+        "houses": "60",
+        "animals": "sheep 8, cows 3, horses 3\nelephant 1, giraffes 2",
+        "boats": "5",
+        "clouds": "0",
+        "steps": "4"
+      },
+      "comment": "Terraces from the heights, trees in the forest, houses in the town, animals on the fields and boats on the water. No clouds, which would float above the table"
+    },
+    {
+      "id": "ar",
+      "type": "Writer",
+      "x": 540,
+      "y": 20,
+      "params": {
+        "path": "out/ar_islands",
+        "format": "ar",
+        "ar_size": "40",
+        "ar_most": "150000",
+        "ar_title": "The islands off the coast",
+        "ar_marker": "10",
+        "ar_address": "https://gishubio.github.io/ographis/ar/islands/"
+      },
+      "comment": "AR on the table, 40 cm across, and on a printed marker of 10 cm in marker.html. Change the address to where the folder will be on the web, for the QR code"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "diorama",
+        "Areas"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "diorama",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "diorama",
+        "Diorama"
+      ],
+      "to": [
+        "ar",
+        "Input"
+      ]
+    }
+  ]
+}

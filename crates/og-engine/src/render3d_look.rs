@@ -433,12 +433,17 @@ pub(super) fn lawn(p: V3, plinth: Option<&Plinth>) -> (V3, V3) {
     }
     let patch = fbm(p[0] * 0.12, p[1] * 0.12, 4);
     let fine = value_noise(p[0] * 9.0, p[1] * 9.0);
-    let stripe = if (p[0] / 1.4).floor().rem_euclid(2.0) == 0.0 { 1.02 } else { 0.98 };
-    let dry = smooth(0.68, 0.85, fbm(p[0] * 0.03 + 7.0, p[1] * 0.03 - 3.0, 3)) * 0.25;
-    let green = [0.16, 0.24, 0.09];
+    let stripe = if (p[0] / 1.4).floor().rem_euclid(2.0) == 0.0 { 1.03 } else { 0.97 };
+    let dry = smooth(0.62, 0.85, fbm(p[0] * 0.03 + 7.0, p[1] * 0.03 - 3.0, 3)) * 0.35;
+    // Grass of a few kinds side by side: yellower and bluer greens in drifts of some metres,
+    // and dark tufts of clover and moss in smaller patches.
+    let kind = fbm(p[0] * 0.05 - 11.0, p[1] * 0.05 + 4.0, 3);
+    let green = add(mul([0.15, 0.25, 0.08], 1.0 - kind), mul([0.13, 0.22, 0.11], kind));
+    let clover = smooth(0.62, 0.78, fbm(p[0] * 0.45 + 2.0, p[1] * 0.45 - 6.0, 3)) * 0.22;
+    let green = add(mul(green, 1.0 - clover), mul([0.09, 0.17, 0.07], clover));
     let straw = [0.27, 0.25, 0.11];
     let base = add(mul(green, 1.0 - dry), mul(straw, dry));
-    let tone = (0.84 + 0.32 * patch) * (0.93 + 0.14 * fine) * stripe;
+    let tone = (0.78 + 0.44 * patch) * (0.92 + 0.16 * fine) * stripe;
     let n = norm([(fine - 0.5) * 0.25, (value_noise(p[0] * 9.0 + 5.0, p[1] * 9.0) - 0.5) * 0.25, 1.0]);
     (mul(base, tone), n)
 }

@@ -797,7 +797,7 @@ const ENCODINGS: &[(&str, &str)] = &[
 
 pub use attr_filter::{checks_of, value_problems, Check};
 pub use attr_table::{
-    attribute_rules, attribute_types, manager_from_old, manager_is_old, new_attributes, rules_json, sort_cmp, sort_keys, type_of_name, AttrAction,
+    attribute_rules, attribute_types, manager_from_old, manager_is_old, natural_cmp, new_attributes, rules_json, sort_cmp, sort_keys, type_of_name, AttrAction,
     SORT_DIRECTIONS,
 };
 pub use attr_text::{change_case, replace_text, substring};
@@ -811,7 +811,7 @@ pub use input::{
     DEFAULT_PATTERN, READ_FORMATS, SERVICE_PREFIXES, WEB_SERVICES,
 };
 pub use json::{geojson, json_paths_of, name_of_path};
-pub use map::{arrange_layers, map_layers, map_layers_json, map_template, MapLayer};
+pub use map::{arrange_layers, map_layers, map_layers_json, map_template, MapLayer, LAYER_KEYS};
 pub use output::{output_kind, view_name, writer_file, NameTemplate, OUTPUT_FORMATS, OUTPUT_GROUPS, SHEET_COLORS, SHEET_FONTS, WRITER_FORMATS};
 pub use raster::mosaic_images;
 
@@ -883,6 +883,7 @@ mod tools091;
 mod tools094;
 mod tools095;
 mod tools097b;
+mod xsd097;
 pub use custom096::inner_model;
 mod vector093;
 pub mod vector_tiles;
@@ -948,6 +949,7 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         tools097b::TYPES,
         tools095::TYPES,
         ifc096::TYPES,
+        xsd097::TYPES,
         engines096::TYPES,
         splats096::TYPES,
         place096::TYPES,

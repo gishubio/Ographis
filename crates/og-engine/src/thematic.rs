@@ -43,6 +43,8 @@ pub struct ThemeSpec {
     pub round_breaks: bool,
     /// A second attribute, coloured with the first in a square of three by three colours.
     pub color_by2: String,
+    /// The nine colours of a bivariate map, by the name in BIVARIATE_SCHEMES. Empty: teal and pink.
+    pub bivariate: String,
     /// A dot for every `dots_per` of this attribute, strewn over each area.
     pub dots_by: String,
     pub dots_per: f64,
@@ -72,6 +74,7 @@ impl Default for ThemeSpec {
             reverse: false,
             round_breaks: false,
             color_by2: String::new(),
+            bivariate: String::new(),
             dots_by: String::new(),
             dots_per: 0.0,
             nested: false,
@@ -183,6 +186,63 @@ pub const BIVARIATE: [[u8; 3]; 9] = [
     [0x8c, 0x62, 0xaa],
     [0x3b, 0x49, 0x94],
 ];
+
+/// The squares of nine colours of a bivariate map, after Joshua Stevens: (name, words,
+/// colours), each from grey low and low to dark both high, the first attribute to the right
+/// and the second up.
+pub const BIVARIATE_SCHEMES: &[(&str, &str, [[u8; 3]; 9])] = &[
+    ("teal_pink", "Teal and pink", BIVARIATE),
+    (
+        "red_blue",
+        "Red and blue",
+        [
+            [0xe8, 0xe8, 0xe8],
+            [0xe4, 0xac, 0xac],
+            [0xc8, 0x5a, 0x5a],
+            [0xb0, 0xd5, 0xdf],
+            [0xad, 0x9e, 0xa5],
+            [0x98, 0x53, 0x56],
+            [0x64, 0xac, 0xbe],
+            [0x62, 0x7f, 0x8c],
+            [0x57, 0x42, 0x49],
+        ],
+    ),
+    (
+        "gold_purple",
+        "Gold and purple",
+        [
+            [0xe8, 0xe8, 0xe8],
+            [0xe4, 0xd9, 0xac],
+            [0xc8, 0xb3, 0x5a],
+            [0xcb, 0xb8, 0xd7],
+            [0xc8, 0xad, 0xa0],
+            [0xaf, 0x8e, 0x53],
+            [0x99, 0x72, 0xaf],
+            [0x97, 0x6b, 0x82],
+            [0x80, 0x4d, 0x36],
+        ],
+    ),
+    (
+        "blue_green",
+        "Blue and green",
+        [
+            [0xe8, 0xe8, 0xe8],
+            [0xb5, 0xc0, 0xda],
+            [0x6c, 0x83, 0xb5],
+            [0xb8, 0xd6, 0xbe],
+            [0x90, 0xb2, 0xb3],
+            [0x56, 0x79, 0x94],
+            [0x73, 0xae, 0x80],
+            [0x5a, 0x91, 0x78],
+            [0x2a, 0x5a, 0x5b],
+        ],
+    ),
+];
+
+/// The nine colours of a scheme by its name; teal and pink for any other.
+pub fn bivariate_colours(name: &str) -> [[u8; 3]; 9] {
+    BIVARIATE_SCHEMES.iter().find(|s| s.0 == name.trim()).map_or(BIVARIATE, |s| s.2)
+}
 
 /// Limits of classes moved to even numbers: as coarse as they can be while each stays near
 /// where it was, the lowest at or under the smallest value and the highest at or over the largest.
@@ -465,12 +525,10 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
             };
             let (a, b) = (thirds(i), thirds(j));
             let alpha = style.fill.map_or(255, |c| c[3]).max(1);
-            theme.bivariate = Some(Bivariate {
-                colours: BIVARIATE.map(|c| [c[0], c[1], c[2], alpha]),
-                a: spec.color_by.trim().to_string(),
-                b: spec.color_by2.trim().to_string(),
-            });
-            a.iter().zip(&b).map(|(a, b)| a.zip(*b).map(|(a, b)| BIVARIATE[b * 3 + a])).collect()
+            let nine = bivariate_colours(&spec.bivariate);
+            theme.bivariate =
+                Some(Bivariate { colours: nine.map(|c| [c[0], c[1], c[2], alpha]), a: spec.color_by.trim().to_string(), b: spec.color_by2.trim().to_string() });
+            a.iter().zip(&b).map(|(a, b)| a.zip(*b).map(|(a, b)| nine[b * 3 + a])).collect()
         } else if spec.ramp == "as_written" {
             // The colours the attribute holds, such as the colours of a CAD drawing.
             let cs: Vec<Option<[u8; 3]>> =
@@ -841,6 +899,15 @@ mod tests {
         // Low first and high second, then the other way round.
         assert_eq!(fills[0], b.colours[2 * 3]);
         assert_eq!(fills[5], b.colours[2]);
+        assert_eq!(b.colours[2], [0x5a, 0xc8, 0xc8, 255], "teal and pink when none is chosen");
+        // Another square of colours: red for the first attribute high and the second low.
+        let spec = ThemeSpec { color_by: "mag".into(), color_by2: "other".into(), bivariate: "red_blue".into(), ..Default::default() };
+        let th = prepare(&t, &LayerStyle::default(), &spec).unwrap();
+        let fills: Vec<[u8; 4]> = th.looks.unwrap().iter().map(|l| l.fill.unwrap()).collect();
+        assert_eq!(fills[5], [0xc8, 0x5a, 0x5a, 255]);
+        assert_eq!(th.bivariate.unwrap().colours[0], [0xe8, 0xe8, 0xe8, 255]);
+        // Every square goes from the same grey, low and low.
+        assert!(BIVARIATE_SCHEMES.iter().all(|s| s.2[0] == [0xe8, 0xe8, 0xe8]));
         let spec = ThemeSpec { dots_by: "mag".into(), dots_per: 2.0, ..Default::default() };
         let th = prepare(&t, &LayerStyle::default(), &spec).unwrap();
         assert_eq!(th.dots.unwrap(), vec![1, 1, 2, 2, 3, 3]);

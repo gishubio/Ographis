@@ -246,6 +246,12 @@ Why Ographis works as it does, and what it does not do yet.
 - **The walk-through is one page.** The model is inside it, so that it opens from the disk
   without a server; three.js comes from unpkg. The sun is worked out in the page, so that
   the time can be moved there.
+- **AR on the table is done by the phone.** The page hands the model to AR Quick Look on
+  iPhone and iPad and to Scene Viewer or WebXR on Android, through <model-viewer> from
+  Google, which comes with the folder. They find the table, keep the model still as one
+  walks around it and light it as the room is lit, better than a library in the page could.
+  Ographis makes what is its own: the model small, with its middle at the bottom, as glTF and
+  as USDZ with Y up, which Apple wants, the page and the QR code.
 - **Buildings are made from their attributes, not from a library of models.** A roof shape,
   a height and a kind give a building that looks like one at a distance of a street, and a
   facade is one texture of a bay and a storey, repeated, so that it costs little to draw.
@@ -624,6 +630,9 @@ Why Ographis works as it does, and what it does not do yet.
 - The walk-through needs a browser with WebGL and three.js from unpkg, so it needs the web
   the first time it is opened. Walking is stopped by walls at the knees and the chest, not
   by what hangs lower or higher.
+- *AR on the table* needs the folder on a web server with https: a page opened from the
+  disk shows only the picture, and AR does not start. On Android, AR starts in Chrome, not
+  in Firefox, which the page says.
 - *Make buildings*: roofs other than flat, shed, gable and hipped (mansard, dome, onion and
   others) are made as gable or hipped, with a word in the log. Buildings are made one by
   one: parts that stand on each other, as building:part of OpenStreetMap, are not put

@@ -317,6 +317,13 @@ pub const FORMATS: &[Format] = &[
         write: OWN,
         note: "A page with three.js and the model in it: walk at the height of the eyes, following the ground and stopped by walls, or fly; click an object for its attributes; the sun and shadows at a date and time",
     },
+    Format {
+        name: "AR on the table",
+        files: "model.glb and model.usdz in a folder",
+        read: "",
+        write: OWN,
+        note: "A page for the web with the model on it, made small, such as 50 cm across: on a phone or a tablet it is put on a table through the camera, by AR Quick Look on iPhone and iPad and Scene Viewer or WebXR on Android, through <model-viewer>; with a QR code to the page",
+    },
     Format { name: "Point clouds", files: ".las, .laz, .copc.laz", read: "Ographis (las, laz-rs)", write: "Ographis (las, laz-rs)", note: "COPC read from the web part by part. Written as LAS 1.4 with classes, intensity, returns and colours" },
     Format {
         name: "Gaussian splats",
@@ -455,6 +462,7 @@ mod tests {
                 "qgis" => assert!(listed("qgz")),
                 "webmap" => assert!(listed("index.html")),
                 "walk" => assert!(FORMATS.iter().any(|f| f.name == "3D walk-through")),
+                "ar" => assert!(FORMATS.iter().any(|f| f.name == "AR on the table")),
                 e => assert!(listed(e), "{} is not on the page", e),
             }
         }

@@ -94,6 +94,89 @@ fn with_bodies(t: Table, bodies: Vec<og_engine::dwg::Body>, report: og_engine::d
     t
 }
 
+/// XML checked against an XML Schema by libxml2, through CPLValidateXML of GDAL.
+mod xsd_check {
+    use og_engine::model::{GbError, Result};
+    use std::cell::RefCell;
+    use std::ffi::{c_char, c_int, CStr, CString};
+    use std::path::Path;
+
+    thread_local! {
+        /// What libxml2 found, by way of GDAL, while one file is checked.
+        static FOUND: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    }
+
+    unsafe extern "C" fn collect(_class: gdal_sys::CPLErr::Type, _num: c_int, msg: *const c_char) {
+        if msg.is_null() {
+            return;
+        }
+        // SAFETY: GDAL hands a text that ends in a zero, alive for this call.
+        let text = unsafe { CStr::from_ptr(msg) }.to_string_lossy().into_owned();
+        FOUND.with(|f| {
+            let mut f = f.borrow_mut();
+            if f.len() < 100_000 {
+                f.push(text);
+            }
+        });
+    }
+
+    /// The line, the column and the words of a message such as
+    /// "XML validation failed: /data/a.xml:12:0:Element 'b': This element is not expected."
+    fn place_of(msg: &str, file: &str) -> (u64, u64, String) {
+        let rest = msg.trim().trim_start_matches("XML validation failed:").trim().trim_start_matches("libXML:").trim();
+        let rest = rest.strip_prefix(file).unwrap_or(rest);
+        let mut parts = rest.trim_start_matches(':').splitn(3, ':');
+        let (a, b, c) = (parts.next(), parts.next(), parts.next());
+        match (a.and_then(|x| x.trim().parse::<u64>().ok()), b.and_then(|x| x.trim().parse::<u64>().ok()), c) {
+            (Some(line), Some(col), Some(words)) => (line, col, words.trim().to_string()),
+            (Some(line), _, _) => (line, 0, b.into_iter().chain(c).collect::<Vec<_>>().join(":").trim().to_string()),
+            _ => (0, 0, rest.trim().to_string()),
+        }
+    }
+
+    pub fn validate(xml: &Path, xsd: &Path) -> Result<Vec<(u64, u64, String)>> {
+        let file = xml.to_string_lossy().into_owned();
+        let (x, s) = (
+            CString::new(file.clone()).map_err(|_| GbError("The name of the XML file cannot be passed on.".into()))?,
+            CString::new(xsd.to_string_lossy().into_owned()).map_err(|_| GbError("The name of the schema cannot be passed on.".into()))?,
+        );
+        FOUND.with(|f| f.borrow_mut().clear());
+        // SAFETY: the handler is pushed and popped around the one call on this thread, and
+        // both names live through it.
+        let ok = unsafe {
+            gdal_sys::CPLPushErrorHandler(Some(collect));
+            let ok = gdal_sys::CPLValidateXML(x.as_ptr(), s.as_ptr(), std::ptr::null_mut());
+            gdal_sys::CPLPopErrorHandler();
+            ok
+        };
+        let found: Vec<String> = FOUND.with(|f| std::mem::take(&mut *f.borrow_mut()));
+        if let Some(m) = found.iter().find(|m| m.contains("libxml2") && (m.contains("not available") || m.contains("without"))) {
+            return Err(GbError(format!("This GDAL cannot check XML against a schema: {}", m.trim())));
+        }
+        if let Some(m) = found.iter().find(|m| m.contains("Cannot parse") && m.contains(&*xsd.to_string_lossy())) {
+            return Err(GbError(format!("The schema cannot be read: {}", m.trim())));
+        }
+        let mut out: Vec<(u64, u64, String)> = found.iter().map(|m| place_of(m, &file)).collect();
+        if ok == 0 && out.is_empty() {
+            out.push((0, 0, "The file does not follow the schema.".into()));
+        }
+        Ok(out)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn messages_give_their_line_and_column() {
+            let m = "XML validation failed: /data/a.xml:12:0:Element 'b': This element is not expected.";
+            assert_eq!(super::place_of(m, "/data/a.xml"), (12, 0, "Element 'b': This element is not expected.".into()));
+            // As GDAL 3.8 has it, with the line only.
+            let m = "libXML: /data/a.xml:3: Element 'area': 'large' is not a valid value of the atomic type 'xs:decimal'.";
+            assert_eq!(super::place_of(m, "/data/a.xml"), (3, 0, "Element 'area': 'large' is not a valid value of the atomic type 'xs:decimal'.".into()));
+            assert_eq!(super::place_of("Something else", "/data/a.xml"), (0, 0, "Something else".into()));
+        }
+    }
+}
+
 pub struct GdalBackend;
 
 /// One step of the self-test: what was tried and how it went.
@@ -1195,6 +1278,10 @@ impl Backend for GdalBackend {
         r
     }
 
+    fn validate_xml(&self, xml: &Path, xsd: &Path) -> Result<Vec<(u64, u64, String)>> {
+        xsd_check::validate(xml, xsd)
+    }
+
     fn make_valid(&self, geoms: &[geo::Geometry<f64>]) -> Result<Vec<Option<geo::Geometry<f64>>>> {
         use gdal::vector::ToGdal;
         use rayon::prelude::*;
@@ -1406,7 +1493,8 @@ impl Backend for GdalBackend {
 
     fn crs_info(&self, epsg: u32) -> Option<CrsInfo> {
         let s = SpatialRef::from_epsg(epsg).ok()?;
-        Some(CrsInfo { name: s.name().unwrap_or_else(|| format!("EPSG:{}", epsg)), geographic: s.is_geographic() })
+        let area = s.area_of_use().map(|a| ([a.west_lon_degree, a.south_lat_degree, a.east_lon_degree, a.north_lat_degree], a.name));
+        Some(CrsInfo { name: s.name().unwrap_or_else(|| format!("EPSG:{}", epsg)), geographic: s.is_geographic(), area })
     }
 
     fn fetch(&self, url: &str, keep: bool, notes: &mut Notes) -> Result<PathBuf> {

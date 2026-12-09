@@ -373,6 +373,26 @@ pub fn check(text: &str) -> Vec<Finding> {
                 continue;
             };
             check_value(&n.id, t, spec, value, &ws, &mut out);
+            // The rows of a layer list, as Draw map has them: each setting a known one.
+            if let (ParamKind::MapLayers(_), serde_json::Value::Array(rows)) = (&spec.kind, value) {
+                for (k, row) in rows.iter().enumerate() {
+                    let Some(row) = row.as_object() else { continue };
+                    let name = row.get("from").and_then(|f| f.as_str()).unwrap_or("?");
+                    for key in row.keys().filter(|k| !crate::nodes::LAYER_KEYS.contains(&k.as_str())) {
+                        out.push(err(
+                            at,
+                            format!(
+                                "The layer {} ({}) of \"{}\" has no setting \"{}\".{}",
+                                k + 1,
+                                name,
+                                n.id,
+                                key,
+                                nearest(key, crate::nodes::LAYER_KEYS.iter().copied())
+                            ),
+                        ));
+                    }
+                }
+            }
         }
         let mut texts = Vec::new();
         for v in n.params.values() {
@@ -602,6 +622,31 @@ fn takes_colour_code(list: &[(&str, &str)]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_of_each_layer_of_a_map_are_checked() {
+        let found = check(
+            r##"{"nodes": [{"id": "map", "type": "MapRenderer", "params": {"layers": [
+            {"from": "roads:Output", "stroke": "#333333", "widht": 2, "legend": false}]}}], "edges": []}"##,
+        );
+        let wrong: Vec<&str> = found.iter().filter(|f| f.error).map(|f| f.message.as_str()).collect();
+        assert_eq!(wrong.len(), 1, "{:?}", wrong);
+        assert!(wrong[0].starts_with("The layer 1 (roads:Output) of \"map\" has no setting \"widht\". Did you mean width?"), "{}", wrong[0]);
+    }
+
+    #[test]
+    fn every_setting_of_a_layer_is_known_to_the_check() {
+        // Each name map_layers reads from a row is in LAYER_KEYS, so that the check does not
+        // call a setting unknown that the map uses.
+        let src = include_str!("nodes/map.rs");
+        let start = src.find("pub fn map_layers(").unwrap();
+        let body = &src[start..start + src[start..].find("\n}\n").unwrap()];
+        for piece in body.split('"').skip(1).step_by(2) {
+            if !piece.is_empty() && piece.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_') && piece != "layers" {
+                assert!(crate::nodes::LAYER_KEYS.contains(&piece), "{} is read from a layer but not in LAYER_KEYS", piece);
+            }
+        }
+    }
 
     #[test]
     fn every_type_is_described_and_the_schema_names_them_all() {

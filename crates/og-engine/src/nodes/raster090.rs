@@ -108,14 +108,56 @@ impl spade::HasPosition for Valued {
     }
 }
 
+/// How far an interpolation has come, and whether it should stop: read by the node while
+/// the work goes on in a thread of its own.
+#[derive(Default)]
+pub struct Interpolating {
+    /// The cells done so far, counted a row at a time.
+    pub cells: std::sync::atomic::AtomicU64,
+    /// Whether the triangles are made, so that the cells are begun.
+    pub triangles_made: std::sync::atomic::AtomicBool,
+    /// Set from outside to stop: the cells not done yet are then left empty.
+    pub stop: std::sync::atomic::AtomicBool,
+    /// Set from outside to pause: no row is begun until it is cleared, or stopped.
+    pub pause: std::sync::atomic::AtomicBool,
+}
+
 /// Values at the middles of the cells, between the points. `method` is one of INTERPOLATION.
+/// The work is done a row at a time over the cores, and counted in `state`.
 #[allow(clippy::too_many_arguments)]
-pub fn interpolate(points: &[(f64, f64, f64)], w: usize, h: usize, gt: [f64; 6], method: &str, k: usize, power: f64, reach: Option<f64>) -> Result<Vec<f32>> {
+pub fn interpolate(
+    points: &[(f64, f64, f64)],
+    w: usize,
+    h: usize,
+    gt: [f64; 6],
+    method: &str,
+    k: usize,
+    power: f64,
+    reach: Option<f64>,
+    state: &Interpolating,
+) -> Result<Vec<f32>> {
     use rayon::prelude::*;
     use rstar::{primitives::GeomWithData, RTree};
+    use std::sync::atomic::Ordering::Relaxed;
     let center = |c: usize, r: usize| (gt[0] + (c as f64 + 0.5) * gt[1], gt[3] + (r as f64 + 0.5) * gt[5]);
     let tree: RTree<GeomWithData<[f64; 2], f64>> = RTree::bulk_load(points.iter().map(|(x, y, v)| GeomWithData::new([*x, *y], *v)).collect());
+    let idw = |at: (f64, f64)| idw_at(&tree, at, k, power, reach);
     let near_enough = |x: f64, y: f64| reach.is_none_or(|r| tree.nearest_neighbor([x, y]).is_some_and(|n| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r));
+    // Each row by `row`, over the cores, counted when it is done. Once stopped, the rows
+    // left are empty.
+    let rows = |row: &(dyn Fn(usize) -> Vec<f32> + Sync)| -> Vec<f32> {
+        (0..h)
+            .into_par_iter()
+            .flat_map_iter(|r| {
+                while state.pause.load(Relaxed) && !state.stop.load(Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                let row: Vec<f32> = if state.stop.load(Relaxed) { vec![f32::NAN; w] } else { row(r) };
+                state.cells.fetch_add(w as u64, Relaxed);
+                row
+            })
+            .collect()
+    };
     let values: Vec<f32> = match method {
         "tin" | "natural" => {
             use spade::{DelaunayTriangulation, FloatTriangulation, Triangulation};
@@ -123,62 +165,60 @@ pub fn interpolate(points: &[(f64, f64, f64)], w: usize, h: usize, gt: [f64; 6],
             // place become one.
             let tri: DelaunayTriangulation<Valued> = DelaunayTriangulation::bulk_load(points.iter().map(|(x, y, v)| Valued { x: *x, y: *y, v: *v }).collect())
                 .map_err(|e| GbError(format!("The points cannot be made into triangles: {:?}", e)))?;
+            state.triangles_made.store(true, Relaxed);
             let natural = method == "natural";
-            (0..h)
-                .into_par_iter()
-                .flat_map_iter(|r| {
-                    let bary = tri.barycentric();
-                    let nn = tri.natural_neighbor();
-                    (0..w)
-                        .map(|c| {
-                            let (x, y) = center(c, r);
-                            if !near_enough(x, y) {
-                                return f32::NAN;
-                            }
-                            let p = spade::Point2::new(x, y);
-                            let v = if natural { nn.interpolate(|v| v.data().v, p) } else { bary.interpolate(|v| v.data().v, p) };
-                            v.map_or(f32::NAN, |v| v as f32)
-                        })
-                        .collect::<Vec<_>>()
+            rows(&|r| {
+                let bary = tri.barycentric();
+                let nn = tri.natural_neighbor();
+                (0..w)
+                    .map(|c| {
+                        let (x, y) = center(c, r);
+                        if !near_enough(x, y) {
+                            return f32::NAN;
+                        }
+                        let p = spade::Point2::new(x, y);
+                        let v = if natural { nn.interpolate(|v| v.data().v, p) } else { bary.interpolate(|v| v.data().v, p) };
+                        v.map_or(f32::NAN, |v| v as f32)
+                    })
+                    .collect()
+            })
+        }
+        "nearest" => rows(&|r| {
+            (0..w)
+                .map(|c| {
+                    let (x, y) = center(c, r);
+                    match tree.nearest_neighbor([x, y]) {
+                        Some(n) if reach.is_none_or(|r| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r) => n.data as f32,
+                        _ => f32::NAN,
+                    }
                 })
                 .collect()
-        }
-        "nearest" => (0..w * h)
-            .into_par_iter()
-            .map(|i| {
-                let (x, y) = center(i % w, i / w);
-                match tree.nearest_neighbor([x, y]) {
-                    Some(n) if reach.is_none_or(|r| (n.geom()[0] - x).hypot(n.geom()[1] - y) <= r) => n.data as f32,
-                    _ => f32::NAN,
-                }
-            })
-            .collect(),
-        _ => (0..w * h)
-            .into_par_iter()
-            .map(|i| {
-                let (x, y) = center(i % w, i / w);
-                let (mut sum, mut weights) = (0.0, 0.0);
-                for n in tree.nearest_neighbor_iter([x, y]).take(k.max(1)) {
-                    let d = (n.geom()[0] - x).hypot(n.geom()[1] - y);
-                    if reach.is_some_and(|r| d > r) {
-                        break;
-                    }
-                    if d < 1e-9 {
-                        return n.data as f32;
-                    }
-                    let wt = 1.0 / d.powf(power);
-                    sum += wt * n.data;
-                    weights += wt;
-                }
-                if weights > 0.0 {
-                    (sum / weights) as f32
-                } else {
-                    f32::NAN
-                }
-            })
-            .collect(),
+        }),
+        _ => rows(&|r| (0..w).map(|c| idw(center(c, r))).collect()),
     };
     Ok(values)
+}
+
+/// The cell at `(x, y)` by inverse distance, for `interpolate`.
+fn idw_at(tree: &rstar::RTree<rstar::primitives::GeomWithData<[f64; 2], f64>>, (x, y): (f64, f64), k: usize, power: f64, reach: Option<f64>) -> f32 {
+    let (mut sum, mut weights) = (0.0, 0.0);
+    for n in tree.nearest_neighbor_iter([x, y]).take(k.max(1)) {
+        let d = (n.geom()[0] - x).hypot(n.geom()[1] - y);
+        if reach.is_some_and(|r| d > r) {
+            break;
+        }
+        if d < 1e-9 {
+            return n.data as f32;
+        }
+        let wt = 1.0 / d.powf(power);
+        sum += wt * n.data;
+        weights += wt;
+    }
+    if weights > 0.0 {
+        (sum / weights) as f32
+    } else {
+        f32::NAN
+    }
 }
 
 fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -247,7 +287,43 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if matches!(method.as_str(), "tin" | "natural") && points.len() < 3 {
         return err("Triangles need at least three points. Choose inverse distance or the nearest point.");
     }
-    let values = interpolate(&points, w, h, gt, &method, k, power, reach)?;
+    // What it is about to do, at once in the log, as a large raster takes a while.
+    let how = match method.as_str() {
+        "tin" => "linear in triangles",
+        "natural" => "natural neighbours",
+        "nearest" => "the nearest point",
+        _ => "inverse distance",
+    };
+    (ctx.say)(
+        crate::run::Level::Info,
+        &format!("{}: {} points to {} × {} cells, by {}", ctx.node_name, fmt_count(points.len() as u64), fmt_count(w as u64), fmt_count(h as u64), how),
+    );
+    // The work in a thread of its own, so that the node can say how far it has come and
+    // stop it when the run is stopped.
+    let state = Interpolating::default();
+    let total = (w * h) as u64;
+    let triangles = matches!(method.as_str(), "tin" | "natural");
+    let values = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| interpolate(&points, w, h, gt, &method, k, power, reach, &state));
+        let mut said_triangles = false;
+        while !worker.is_finished() {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+            if triangles && !said_triangles && state.triangles_made.load(std::sync::atomic::Ordering::Relaxed) {
+                said_triangles = true;
+                (ctx.say)(crate::run::Level::Info, &format!("{}: the triangles are made", ctx.node_name));
+            }
+            (ctx.progress)("cells", state.cells.load(std::sync::atomic::Ordering::Relaxed), Some(total));
+            // Passed on to the work, which waits between rows while the run is paused.
+            state.pause.store(ctx.gate.pause.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
+            if ctx.gate.stop.load(std::sync::atomic::Ordering::Relaxed) {
+                state.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        worker.join().unwrap_or_else(|_| err("The interpolation failed."))
+    })?;
+    if state.stop.load(std::sync::atomic::Ordering::Relaxed) {
+        return err(crate::model::STOPPED);
+    }
     let g = Grid { width: w, height: h, values, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
     ctx.notes.info(format!("{} points", fmt_count(points.len() as u64)));
     note_grid(&g, ctx, "values");
@@ -968,6 +1044,21 @@ mod tests {
             let g = out[0].1.grid.clone().unwrap();
             let v = g.at(95.0, 95.0).unwrap();
             assert!((9.0..=10.0).contains(&v), "{} gives {}", m, v);
+        }
+        // The cells are counted as they are done, so that the log can say how far it has
+        // come; once stopped, the rows left are empty.
+        let pts = [(0.0, 0.0, 1.0), (100.0, 0.0, 2.0), (0.0, 100.0, 3.0), (100.0, 100.0, 4.0)];
+        let gt = [0.0, 10.0, 0.0, 100.0, 0.0, -10.0];
+        for m in ["tin", "natural", "idw", "nearest"] {
+            let state = Interpolating::default();
+            let v = interpolate(&pts, 10, 10, gt, m, 12, 2.0, None, &state).unwrap();
+            assert_eq!(state.cells.load(std::sync::atomic::Ordering::Relaxed), 100, "{}", m);
+            assert_eq!(state.triangles_made.load(std::sync::atomic::Ordering::Relaxed), matches!(m, "tin" | "natural"), "{}", m);
+            assert!(v.iter().all(|v| v.is_finite()), "{}", m);
+            let stopped = Interpolating::default();
+            stopped.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let v = interpolate(&pts, 10, 10, gt, m, 12, 2.0, None, &stopped).unwrap();
+            assert!(v.iter().all(|v| v.is_nan()), "{}", m);
         }
         // Resample to 20 m: the mean of four cells, and the cell under the middle.
         let fine = Grid {

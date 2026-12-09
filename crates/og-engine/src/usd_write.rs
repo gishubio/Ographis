@@ -20,6 +20,25 @@ pub struct UsdOpts {
     pub variant_by: Option<usize>,
     /// The origin the model is written around; by default near its middle.
     pub origin: Option<[f64; 3]>,
+    /// Y up rather than Z, as the AR of Apple's phones and some viewers want it: x stays
+    /// east, y is up and z points south.
+    pub y_up: bool,
+    /// The main layer of a .usdz as binary USD (.usdc), several times smaller than the text,
+    /// as AR on the table writes it.
+    pub binary: bool,
+}
+
+/// The model turned from Z up to Y up: (x, y, z) becomes (x, z, −y), so that it stays the
+/// right way round.
+fn turned_y_up(m: &Mesh) -> Mesh {
+    let mut out = m.clone();
+    for p in &mut out.positions {
+        *p = [p[0], p[2], -p[1]];
+    }
+    for n in &mut out.normals {
+        *n = [n[0], n[2], -n[1]];
+    }
+    out
 }
 
 /// A name that USD takes for a prim: letters, digits and _, not starting with a digit.
@@ -91,8 +110,14 @@ fn quoted(s: &str) -> String {
 }
 
 fn num(v: f64) -> String {
+    num_to(v, 3)
+}
+
+/// A number to `places` decimals, without the zeros at the end.
+fn num_to(v: f64, places: i32) -> String {
     if v.is_finite() {
-        let r = (v * 1000.0).round() / 1000.0;
+        let f = 10f64.powi(places);
+        let r = (v * f).round() / f;
         if r == r.trunc() && r.abs() < 1e15 {
             format!("{}", r as i64)
         } else {
@@ -122,15 +147,38 @@ enum Shape<'a> {
 pub fn write_usd(table: &Table, path: &Path, opts: &UsdOpts) -> Result<Vec<PathBuf>> {
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
     let packed = ext == "usdz";
+    let turned;
     let shape = match table.mesh.as_deref() {
+        Some(m) if opts.y_up => {
+            turned = turned_y_up(m);
+            Shape::Mesh(&turned)
+        }
         Some(m) => Shape::Mesh(m),
-        None if table.has_geometry() => Shape::Loose(table),
+        None if table.has_geometry() && !opts.y_up => Shape::Loose(table),
+        None if table.has_geometry() => return err("Lines and points are written with Z up only. Make them into a 3D model first."),
         None => return err("The stream has no 3D model, lines or points to write as USD."),
     };
-    let origin = opts.origin.unwrap_or_else(|| match &shape {
-        Shape::Mesh(m) => crate::mesh_write::origin_of(m),
-        Shape::Loose(t) => loose_origin(t),
+    // Where the model lies on the map, Z up, as the metadata gives it; and the same point as
+    // the points are written, turned when the model is Y up.
+    let geo_origin = opts.origin.unwrap_or_else(|| match (table.mesh.as_deref(), &shape) {
+        (Some(m), _) => crate::mesh_write::origin_of(m),
+        (None, Shape::Loose(t)) => loose_origin(t),
+        (None, Shape::Mesh(m)) => crate::mesh_write::origin_of(m),
     });
+    let origin = if opts.y_up { [geo_origin[0], geo_origin[2], -geo_origin[1]] } else { geo_origin };
+    // To a millimetre, and finer for a small model, such as one for a table: to a thousandth
+    // of its size at the least.
+    let places = match &shape {
+        Shape::Mesh(m) => m.bounds().map_or(3, |(lo, hi)| {
+            let longest = (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f64::max);
+            if longest > 0.0 {
+                (3 + (10.0 / longest).log10().ceil() as i32).clamp(3, 7)
+            } else {
+                3
+            }
+        }),
+        Shape::Loose(_) => 3,
+    };
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("model").to_string();
     // The files of the model: (name inside the folder or package, contents).
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
@@ -186,7 +234,7 @@ pub fn write_usd(table: &Table, path: &Path, opts: &UsdOpts) -> Result<Vec<PathB
         };
         let name = names.unique(&label);
         let body = match &shape {
-            Shape::Mesh(m) => mesh_parts(m, &by_object[k], origin, indent + 4),
+            Shape::Mesh(m) => mesh_parts(m, &by_object[k], origin, indent + 4, places),
             Shape::Loose(t) => t.features.get(k).map(|f| loose_parts(f, origin, indent + 4)).unwrap_or_default(),
         };
         if body.is_empty() {
@@ -263,18 +311,19 @@ pub fn write_usd(table: &Table, path: &Path, opts: &UsdOpts) -> Result<Vec<PathB
         if default_prim {
             h.push_str("    defaultPrim = \"World\"\n");
         }
-        h.push_str("    metersPerUnit = 1\n    upAxis = \"Z\"\n");
+        h.push_str(if opts.y_up { "    metersPerUnit = 1\n    upAxis = \"Y\"\n" } else { "    metersPerUnit = 1\n    upAxis = \"Z\"\n" });
         if meta {
             let _ = writeln!(
                 h,
-                "    doc = \"Written by Ographis {}. Z up, in metres from the origin in customLayerData, in the coordinate system there.\"",
-                env!("CARGO_PKG_VERSION")
+                "    doc = \"Written by Ographis {}. {} up, in metres from the origin in customLayerData, in the coordinate system there.\"",
+                env!("CARGO_PKG_VERSION"),
+                if opts.y_up { "Y" } else { "Z" }
             );
             h.push_str("    customLayerData = {\n");
             if let Some(c) = table.crs {
                 let _ = writeln!(h, "        string crs = \"EPSG:{}\"", c);
             }
-            let _ = writeln!(h, "        double3 crsOrigin = ({}, {}, {})", num(origin[0]), num(origin[1]), num(origin[2]));
+            let _ = writeln!(h, "        double3 crsOrigin = ({}, {}, {})", num(geo_origin[0]), num(geo_origin[1]), num(geo_origin[2]));
             let _ = writeln!(h, "        string creator = \"Ographis {}\"", env!("CARGO_PKG_VERSION"));
             h.push_str("    }\n");
         }
@@ -290,9 +339,9 @@ pub fn write_usd(table: &Table, path: &Path, opts: &UsdOpts) -> Result<Vec<PathB
     let geo_note = table.crs.map(|c| format!("    custom string ographis:crs = \"EPSG:{}\"\n", c)).unwrap_or_default();
     let world_open = format!(
         "def Xform \"World\" (\n    kind = \"assembly\"\n)\n{{\n{geo_note}    custom double3 ographis:crsOrigin = ({}, {}, {})\n",
-        num(origin[0]),
-        num(origin[1]),
-        num(origin[2])
+        num(geo_origin[0]),
+        num(geo_origin[1]),
+        num(geo_origin[2])
     );
     let mut main = String::new();
     if opts.layer_by.is_some() {
@@ -322,8 +371,16 @@ pub fn write_usd(table: &Table, path: &Path, opts: &UsdOpts) -> Result<Vec<PathB
         main.push_str(&group_text(&all, 4));
         main.push_str("}\n");
     }
-    let main_name = format!("{}.usda", stem);
-    files.insert(0, (main_name, main.into_bytes()));
+    let (main_name, main) = if packed && opts.binary {
+        // The text read back by openusd and written as a crate file of binary USD.
+        let data = openusd::usda::parse(&main).map_err(|e| GbError(format!("The model cannot be made into binary USD: {}", e)))?;
+        let mut out = std::io::Cursor::new(Vec::new());
+        openusd::usdc::CrateWriter::write(&data, &mut out).map_err(|e| GbError(format!("The model cannot be written as binary USD: {}", e)))?;
+        (format!("{}.usdc", stem), out.into_inner())
+    } else {
+        (format!("{}.usda", stem), main.into_bytes())
+    };
+    files.insert(0, (main_name, main));
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).map_err(|e| GbError(format!("Cannot create the folder {}: {}", dir.display(), e)))?;
     }
@@ -408,7 +465,7 @@ fn joined<T>(items: impl Iterator<Item = T>, f: impl Fn(T) -> String) -> String 
 }
 
 /// The meshes of one object, one for each of its materials.
-fn mesh_parts(m: &Mesh, tris: &[usize], o: [f64; 3], indent: usize) -> String {
+fn mesh_parts(m: &Mesh, tris: &[usize], o: [f64; 3], indent: usize, places: i32) -> String {
     let pad = " ".repeat(indent);
     let mut by_mat: Vec<(u32, Vec<usize>)> = Vec::new();
     for t in tris {
@@ -442,14 +499,19 @@ fn mesh_parts(m: &Mesh, tris: &[usize], o: [f64; 3], indent: usize) -> String {
         let _ = writeln!(
             s,
             "{pad}    point3f[] points = [{}]",
-            joined(points.iter(), |p: &[f64; 3]| format!("({}, {}, {})", num(p[0] - o[0]), num(p[1] - o[1]), num(p[2] - o[2])))
+            joined(points.iter(), |p: &[f64; 3]| format!(
+                "({}, {}, {})",
+                num_to(p[0] - o[0], places),
+                num_to(p[1] - o[1], places),
+                num_to(p[2] - o[2], places)
+            ))
         );
         if normals {
             let all = list.iter().flat_map(|t| m.tris[*t].n.map(|n| m.normals[n as usize]));
             let _ = writeln!(
                 s,
                 "{pad}    normal3f[] normals = [{}] (\n{pad}        interpolation = \"faceVarying\"\n{pad}    )",
-                joined(all, |n: [f32; 3]| format!("({}, {}, {})", n[0], n[1], n[2]))
+                joined(all, |n: [f32; 3]| format!("({}, {}, {})", num_to(n[0] as f64, 4), num_to(n[1] as f64, 4), num_to(n[2] as f64, 4)))
             );
         }
         if uvs {
@@ -457,7 +519,7 @@ fn mesh_parts(m: &Mesh, tris: &[usize], o: [f64; 3], indent: usize) -> String {
             let _ = writeln!(
                 s,
                 "{pad}    texCoord2f[] primvars:st = [{}] (\n{pad}        interpolation = \"faceVarying\"\n{pad}    )",
-                joined(all, |u: [f32; 2]| format!("({}, {})", u[0], u[1]))
+                joined(all, |u: [f32; 2]| format!("({}, {})", num_to(u[0] as f64, 6), num_to(u[1] as f64, 6)))
             );
         }
         if let Some(mm) = m.materials.get(*mat as usize) {
@@ -585,7 +647,8 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let t = two_houses();
         let path = dir.join("town.usda");
-        let files = write_usd(&t, &path, &UsdOpts { layer_by: Some(0), variant_by: Some(1), origin: Some([100.0, 200.0, 0.0]) }).unwrap();
+        let files =
+            write_usd(&t, &path, &UsdOpts { layer_by: Some(0), variant_by: Some(1), origin: Some([100.0, 200.0, 0.0]), y_up: false, binary: false }).unwrap();
         assert_eq!(files.len(), 2);
         let main = std::fs::read_to_string(&path).unwrap();
         assert!(main.starts_with("#usda 1.0"));

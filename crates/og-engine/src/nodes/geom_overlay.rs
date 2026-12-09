@@ -923,8 +923,14 @@ pub(super) fn run_nearest(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
 
 // ---------- Split lines ----------
 
-pub(super) const SPLIT_AT: &[(&str, &str)] =
-    &[("both", "Points and crossings"), ("points", "Points only"), ("crossings", "Crossings only"), ("corners", "Every corner: a line for each segment")];
+pub(super) const SPLIT_AT: &[(&str, &str)] = &[
+    ("both", "Points and crossings"),
+    ("points", "Points only"),
+    ("crossings", "Crossings only"),
+    ("corners", "Every corner: a line for each segment"),
+    ("length", "Every so many metres"),
+    ("parts", "In equal parts"),
+];
 
 pub(super) const SPLITTER_PARAMS: &[ParamSpec] = &[
     ParamSpec {
@@ -932,8 +938,16 @@ pub(super) const SPLITTER_PARAMS: &[ParamSpec] = &[
         label: "Split at",
         kind: ParamKind::Choice(SPLIT_AT),
         default: "both",
-        hint: "The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own",
+        hint: "The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own. Or by length: pieces of a length from the start, or each line in as many parts of the same length",
     },
+    ParamSpec {
+        key: "length",
+        label: "Length of a piece",
+        kind: ParamKind::Text,
+        default: "100",
+        hint: "Every so many metres: the length of each piece from the start of the line, in the units of the coordinate system; the last piece is what is left",
+    },
+    ParamSpec { key: "pieces", label: "Parts", kind: ParamKind::Text, default: "2", hint: "In equal parts: how many parts of the same length each line becomes" },
     ParamSpec {
         key: "areas",
         label: "Areas",
@@ -1009,6 +1023,30 @@ pub(super) fn cut_line(line: &LineString<f64>, mut at: Vec<At>) -> Vec<LineStrin
     parts
 }
 
+/// The places along a line at every `every` from its start, or that cut it in `pieces` of the
+/// same length: as (segment, how far along it).
+fn places_along(line: &LineString<f64>, every: Option<f64>, pieces: usize) -> Vec<At> {
+    let lens: Vec<f64> = line.0.windows(2).map(|w| (w[1].x - w[0].x).hypot(w[1].y - w[0].y)).collect();
+    let total: f64 = lens.iter().sum();
+    if total <= 0.0 {
+        return Vec::new();
+    }
+    let step = every.unwrap_or(total / pieces.max(1) as f64);
+    // Not a piece of a millimetre's length at the end, from rounding.
+    let wanted: Vec<f64> = (1..).map(|k| k as f64 * step).take_while(|d| *d < total - 1e-9 * total.max(1.0)).take(1_000_000).collect();
+    let mut out = Vec::with_capacity(wanted.len());
+    let (mut seg, mut start) = (0usize, 0.0);
+    for d in wanted {
+        while seg + 1 < lens.len() && start + lens[seg] < d {
+            start += lens[seg];
+            seg += 1;
+        }
+        let t = if lens[seg] > 0.0 { ((d - start) / lens[seg]).clamp(0.0, 1.0) } else { 0.0 };
+        out.push((seg, t));
+    }
+    out
+}
+
 /// The nearest place on a segment to a point, and how far away it is.
 pub(super) fn on_segment(p: Coord<f64>, a: Coord<f64>, b: Coord<f64>) -> (f64, f64) {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -1051,8 +1089,30 @@ pub(super) fn run_splitter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
         .collect();
     let index = RTree::bulk_load(boxes);
     let mut cuts: Vec<Vec<At>> = vec![Vec::new(); strings.len()];
+    let by_length = matches!(how.as_str(), "length" | "parts");
+    if by_length {
+        if ctx.geographic(lines.crs) == Some(true) {
+            return err("The lines are in degrees. Reproject them to a coordinate system in metres first, such as SWEREF 99 TM.");
+        }
+        let every = if how == "length" {
+            let l = number_param(p, "length", "Length of a piece")?.unwrap_or(100.0);
+            if l <= 0.0 {
+                return err("The length of a piece must be more than 0.");
+            }
+            Some(l)
+        } else {
+            None
+        };
+        let pieces = number_param(p, "pieces", "Parts")?.unwrap_or(2.0).round();
+        if every.is_none() && !(1.0..=100_000.0).contains(&pieces) {
+            return err("The parts must be from 1 to 100 000.");
+        }
+        for (k, (_, l)) in strings.iter().enumerate() {
+            cuts[k] = places_along(l, every, pieces as usize);
+        }
+    }
 
-    if how != "crossings" {
+    if how != "crossings" && !by_length {
         let mut unused = 0usize;
         for f in &points.features {
             let coords: Vec<Coord<f64>> = match &f.geom {
@@ -1081,7 +1141,7 @@ pub(super) fn run_splitter(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
             ctx.notes.warn("Nothing is connected to Points, so no line was split.".to_string());
         }
     }
-    if how != "points" {
+    if how != "points" && !by_length {
         for (i, (k, s, a, b)) in segs.iter().enumerate() {
             let env = AABB::from_corners([a.x.min(b.x), a.y.min(b.y)], [a.x.max(b.x), a.y.max(b.y)]);
             for o in index.locate_in_envelope_intersecting(env) {
@@ -1361,7 +1421,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Splits lines where points lie on them, where they cross or meet each other, or both, or at every corner, so that each segment is a line of its own, which was Split lines into segments before 0.96.8; the outlines of areas can be split that way too. Each part keeps the attributes of its line.",
+        desc: "Splits lines where points lie on them, where they cross or meet each other, or both, or at every corner, so that each segment is a line of its own, which was Split lines into segments before 0.96.8; the outlines of areas can be split that way too. Or by length: pieces of so many metres from the start of each line, or each line in as many parts of the same length. Each part keeps the attributes of its line.",
         inputs: &["Lines", "Points"],
         outputs: &["Lines", "Other"],
         ports: None,
@@ -1371,6 +1431,8 @@ pub(super) const TYPES: &[NodeType] = &[
             Some("points") => "at points".into(),
             Some("crossings") => "at crossings".into(),
             Some("corners") => "at every corner".into(),
+            Some("length") => format!("every {}", p.get("length").unwrap_or_else(|| "100".into())),
+            Some("parts") => format!("in {} parts", p.get("pieces").unwrap_or_else(|| "2".into())),
             _ => "at points and crossings".into(),
         },
     },

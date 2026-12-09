@@ -352,6 +352,42 @@
         "help": "clamp(minimum, number, maximum) keeps the number within the two"
       },
       {
+        "name": "list_count",
+        "min_args": 1,
+        "max_args": 2,
+        "help": "list_count(list, separator) gives how many items a list holds: a list in JSON, such as [\"a\", \"b\"], or text with a separator between the items, a comma if none is given; 0 when it is empty"
+      },
+      {
+        "name": "list_sort",
+        "min_args": 1,
+        "max_args": 3,
+        "help": "list_sort(list, separator, order) sorts the items of a list, numbers by their value and text as Sort does, with Väg 2 before Väg 10; 'desc' as the order puts the largest first. A list in JSON stays JSON"
+      },
+      {
+        "name": "list_contains",
+        "min_args": 2,
+        "max_args": 3,
+        "help": "list_contains(list, value, separator) is true when one of the items is the value, whole: list_contains(tags, 'skola') is not true of förskola"
+      },
+      {
+        "name": "list_get",
+        "min_args": 2,
+        "max_args": 3,
+        "help": "list_get(list, n, separator) gives the item at n, 1 for the first and -1 for the last, or null when there is none"
+      },
+      {
+        "name": "list_unique",
+        "min_args": 1,
+        "max_args": 2,
+        "help": "list_unique(list, separator) leaves out the items that came before, in the order they come"
+      },
+      {
+        "name": "list_join",
+        "min_args": 1,
+        "max_args": 3,
+        "help": "list_join(list, separator, its separator) writes the items as text with the separator between them, ', ' if none is given: [\"a\", \"b\"] becomes a, b. A text list is read at its own separator, a comma if none is given"
+      },
+      {
         "name": "strpos",
         "min_args": 2,
         "max_args": 2,
@@ -1707,6 +1743,10 @@
               "label": "3D walk-through in the browser (a folder)"
             },
             {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
+            },
+            {
               "value": "usda",
               "label": "OpenUSD (.usda)"
             },
@@ -2225,6 +2265,106 @@
           "shape": "a string",
           "default": "",
           "hint": "Walk-through: of the clock that Time of the sun is in, such as -10 for Hawaii. Empty: Swedish time in and near Sweden, else by the longitude"
+        },
+        {
+          "key": "ar_size",
+          "label": "Size on the table",
+          "kind": "text",
+          "shape": "a string",
+          "default": "50",
+          "hint": "AR on the table: the longest side of the model, in centimetres, such as 50. Empty: real size, to stand in it outdoors"
+        },
+        {
+          "key": "ar_most",
+          "label": "Triangles at most",
+          "kind": "text",
+          "shape": "a string",
+          "default": "200000",
+          "hint": "AR on the table: a larger model is made lighter, so that phones show it smoothly. Empty: as it is"
+        },
+        {
+          "key": "ar_address",
+          "label": "Address on the web",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "AR on the table: where the folder will be, such as https://name.github.io/models/house/, for the QR code that leads a phone to the page. AR needs an address with https. Empty: no QR code"
+        },
+        {
+          "key": "ar_title",
+          "label": "Title",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "AR on the table: the heading of the page. Empty: the name of the folder"
+        },
+        {
+          "key": "ar_from",
+          "label": "Seen from",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "225",
+              "label": "The south-west"
+            },
+            {
+              "value": "180",
+              "label": "The south"
+            },
+            {
+              "value": "135",
+              "label": "The south-east"
+            },
+            {
+              "value": "90",
+              "label": "The east"
+            },
+            {
+              "value": "45",
+              "label": "The north-east"
+            },
+            {
+              "value": "0",
+              "label": "The north"
+            },
+            {
+              "value": "315",
+              "label": "The north-west"
+            },
+            {
+              "value": "270",
+              "label": "The west"
+            }
+          ],
+          "default": "225",
+          "hint": "AR on the table: where the page first shows the model from, and its picture. On the table it stands as it lies on the map, with north away from the phone"
+        },
+        {
+          "key": "ar_marker",
+          "label": "Printed marker",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "AR on the table: the side of a printed marker in centimetres, such as 10, for a second page, marker.html, that puts the model on the marker through the camera in any browser, Firefox on Android too. marker.svg is the marker to print. Empty: no such page"
+        },
+        {
+          "key": "ar_scale",
+          "label": "Size in AR",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "fixed",
+              "label": "As set"
+            },
+            {
+              "value": "auto",
+              "label": "Can be pinched larger or smaller"
+            }
+          ],
+          "default": "fixed",
+          "hint": "AR on the table: whether the size stays as set, so that the scale holds, or can be changed with two fingers"
         },
         {
           "key": "print_scale",
@@ -3050,6 +3190,10 @@
               "label": "3D walk-through in the browser (a folder)"
             },
             {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
+            },
+            {
               "value": "usda",
               "label": "OpenUSD (.usda)"
             },
@@ -3351,6 +3495,10 @@
             {
               "value": "walk",
               "label": "3D walk-through in the browser (a folder)"
+            },
+            {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
             },
             {
               "value": "usda",
@@ -3894,6 +4042,10 @@
               "label": "3D walk-through in the browser (a folder)"
             },
             {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
+            },
+            {
               "value": "usda",
               "label": "OpenUSD (.usda)"
             },
@@ -4183,6 +4335,10 @@
             {
               "value": "walk",
               "label": "3D walk-through in the browser (a folder)"
+            },
+            {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
             },
             {
               "value": "usda",
@@ -4755,6 +4911,10 @@
             {
               "value": "walk",
               "label": "3D walk-through in the browser (a folder)"
+            },
+            {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
             },
             {
               "value": "usda",
@@ -6311,7 +6471,7 @@
       "title": "Split lines",
       "group": "tool",
       "category": "Geometry",
-      "description": "Splits lines where points lie on them, where they cross or meet each other, or both, or at every corner, so that each segment is a line of its own, which was Split lines into segments before 0.96.8; the outlines of areas can be split that way too. Each part keeps the attributes of its line.",
+      "description": "Splits lines where points lie on them, where they cross or meet each other, or both, or at every corner, so that each segment is a line of its own, which was Split lines into segments before 0.96.8; the outlines of areas can be split that way too. Or by length: pieces of so many metres from the start of each line, or each line in as many parts of the same length. Each part keeps the attributes of its line.",
       "inputs": [
         "Lines",
         "Points"
@@ -6344,10 +6504,34 @@
             {
               "value": "corners",
               "label": "Every corner: a line for each segment"
+            },
+            {
+              "value": "length",
+              "label": "Every so many metres"
+            },
+            {
+              "value": "parts",
+              "label": "In equal parts"
             }
           ],
           "default": "both",
-          "hint": "The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own"
+          "hint": "The points connected to Points, the places where lines cross or meet each other, or both. Or every corner, so that each segment is a line of its own. Or by length: pieces of a length from the start, or each line in as many parts of the same length"
+        },
+        {
+          "key": "length",
+          "label": "Length of a piece",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "Every so many metres: the length of each piece from the start of the line, in the units of the coordinate system; the last piece is what is left"
+        },
+        {
+          "key": "pieces",
+          "label": "Parts",
+          "kind": "text",
+          "shape": "a string",
+          "default": "2",
+          "hint": "In equal parts: how many parts of the same length each line becomes"
         },
         {
           "key": "areas",
@@ -16146,7 +16330,7 @@
       "title": "Eliminate slivers",
       "group": "tool",
       "category": "Geometry",
-      "description": "Merges small or thin areas, as overlays leave behind, into a neighbour: the one they share the longest border with, or the largest. The neighbour keeps its attributes. A sliver is smaller than an area, thinner than a roundness, or either. Slivers without a neighbour go to Left.",
+      "description": "Merges small or thin areas, as overlays leave behind, into a neighbour: the one they share the longest border with, or the largest. The neighbour keeps its attributes. A sliver is smaller than an area, thinner than a roundness, or either. Slivers without a neighbour go to Left. Small gaps between areas that should meet, such as after Snap, can be filled the same way.",
       "inputs": [
         "Areas"
       ],
@@ -16190,6 +16374,14 @@
           ],
           "default": "border",
           "hint": "It keeps the attributes of that one"
+        },
+        {
+          "key": "gaps",
+          "label": "Fill gaps smaller than",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Holes between areas that should meet, smaller than this in square units of the coordinate system, are filled by a neighbour as slivers are, such as after Snap. Empty: gaps are left"
         }
       ]
     },
@@ -17294,6 +17486,38 @@
           "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
           "default": "",
           "hint": "The IFC file to check. With it, every facet of IDS 1.0 is checked on the model itself, as buildingSMART's test cases have it: classifications, what objects are part of, data types, units and what occurrences have from their types. Objects that come in are then sorted by their GlobalId. Without it, the objects that come in are checked by their columns."
+        }
+      ]
+    },
+    {
+      "type": "XsdChecker",
+      "title": "Check against XSD",
+      "group": "input",
+      "category": "XML",
+      "description": "Checks XML files, such as GML or a delivery to an authority, against an XML Schema (.xsd), by libxml2 through GDAL: the schema given, or the one each file names beside it. Files tells for each file whether it follows its schema (valid 1, or 0) and how many faults it has; Remarks has a row for each fault, with its line, its column and what is wrong.",
+      "inputs": [],
+      "outputs": [
+        "Files",
+        "Remarks"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "path",
+          "label": "XML files",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "An XML file, such as deliveries/plan.xml, or a folder or a pattern, such as deliveries/*.gml, for every file that matches"
+        },
+        {
+          "key": "xsd",
+          "label": "Schema",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "The XML Schema (.xsd) the files are to follow; the schemas it takes in are found beside it. Empty: the one each file names in xsi:schemaLocation or xsi:noNamespaceSchemaLocation, as a file beside it"
         }
       ]
     },

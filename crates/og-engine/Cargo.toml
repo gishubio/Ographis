@@ -44,6 +44,12 @@ flate2 = "1"
 # Unpacks glTF compressed with EXT_meshopt_compression, as many 3D Tiles are. Built from the
 # C++ of meshoptimizer that comes with it.
 meshopt = { version = "0.7", default-features = false }
+# The QR code of a page for phones, such as AR on the table: the code of Project Nayuki, in Rust
+# without dependencies.
+qrcodegen = "1.8"
+# OpenUSD in Rust (MIT): the text that Ographis writes turned into binary .usdc, several times
+# smaller, for USDZ that phones load quickly.
+openusd = { version = "0.9", default-features = false }
 # Point clouds: LAS, and LAZ through the pure Rust port of LASzip.
 las = { version = "0.11", features = ["laz"] }
 # regexp_replace, regexp_match and regexp_substr in expressions.

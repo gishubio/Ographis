@@ -760,6 +760,21 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                         );
                         pick(ui, "color-by2", &mut t.color_by2, true);
                     });
+                    if !t.color_by2.is_empty() {
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new("Colours").small().color(pal.muted)).on_hover_text("The square of nine colours of the bivariate map");
+                            let schemes = og_engine::thematic::BIVARIATE_SCHEMES;
+                            let shown = schemes.iter().find(|s| s.0 == t.bivariate).map_or(schemes[0].1, |s| s.1);
+                            egui::ComboBox::from_id_salt(("bivariate", from)).selected_text(shown).width(130.0).show_ui(ui, |ui| {
+                                for (key, words, _) in schemes {
+                                    let picked = t.bivariate == *key || (t.bivariate.is_empty() && *key == "teal_pink");
+                                    if ui.selectable_label(picked, *words).clicked() {
+                                        t.bivariate = if *key == "teal_pink" { String::new() } else { key.to_string() };
+                                    }
+                                }
+                            });
+                        });
+                    }
                 }
             }
             ui.horizontal(|ui| {

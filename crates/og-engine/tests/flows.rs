@@ -4948,3 +4948,26 @@ fn a_revit_project_is_read_through_ifc() {
     assert_eq!(r.errors, 1);
     assert!(r.log.iter().any(|l| l.msg.contains("project.rvt cannot be read as a Revit file")));
 }
+
+#[test]
+fn interpolation_says_at_once_what_it_is_about_to_do() {
+    let dir = tmp("interpolate");
+    std::fs::write(dir.join("towns.csv"), TOWNS).unwrap();
+    let ws = Workspace::from_json(
+        r#"{
+      "format": "ographis/1", "name": "test",
+      "nodes": [
+        {"id": "t", "type": "Reader", "params": {"path": "towns.csv", "crs": "EPSG:3006", "x": "e", "y": "n"}},
+        {"id": "i", "type": "PointInterpolator", "name": "Interpolate", "params": {"cell": "10000", "method": "idw", "value": "population"}}
+      ],
+      "edges": [{"from": ["t", "Output"], "to": ["i", "Points"]}]
+    }"#,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    // A large raster takes a while, so the log says what it is about to do before it begins.
+    assert!(r.log.iter().any(|l| l.msg.starts_with("Interpolate: 5 points to ") && l.msg.ends_with(" cells, by inverse distance")));
+    let _ = std::fs::remove_dir_all(&dir);
+}

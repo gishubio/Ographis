@@ -19,6 +19,10 @@ pub struct Destination {
     pub what: String,
 }
 
+/// Settings that hold a web address without anything being sent there: the address the
+/// folder of AR on the table will have, which goes into its QR code.
+const ONLY_NAMED: &[&str] = &["ar_address"];
+
 /// Hosts a tool reaches by itself, whatever its settings say.
 fn built_in(kind: &str, p: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str, &'static str)> {
     match kind {
@@ -63,7 +67,7 @@ pub fn of_node(n: &crate::run::Node, settings: Option<&crate::settings::Settings
         };
         for spec in t.params {
             let Some(v) = value(spec.key) else { continue };
-            if v.trim().is_empty() {
+            if v.trim().is_empty() || ONLY_NAMED.contains(&spec.key) {
                 continue;
             }
             match spec.kind {
@@ -187,7 +191,8 @@ mod tests {
             {"id": "from_data", "type": "HttpCaller", "params": {"url": "link"}},
             {"id": "place", "type": "PlaceFetcher", "params": {"place": "Kinnekulle"}},
             {"id": "off", "type": "Reader", "disabled": true, "params": {"path": "https://hidden.example.org/a.fgb"}},
-            {"id": "map", "type": "MapRenderer", "params": {"background": "map"}}
+            {"id": "map", "type": "MapRenderer", "params": {"background": "map"}},
+            {"id": "ar", "type": "Writer", "params": {"path": "out/house", "format": "ar", "ar_address": "https://name.github.io/house/"}}
         ]}"#,
         )
         .unwrap();
@@ -201,6 +206,7 @@ mod tests {
         assert!(at("place").contains(&"copernicus-dem-30m.s3.amazonaws.com"));
         assert!(at("off").is_empty(), "a disabled node does not run");
         assert_eq!(at("map"), ["tile.openstreetmap.org"]);
+        assert!(at("ar").is_empty(), "the address of AR on the table goes into a QR code, and nothing is sent there");
         assert!(hosts(&d).len() >= 6);
     }
 

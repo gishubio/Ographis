@@ -431,6 +431,9 @@ pub struct CrsInfo {
     pub name: String,
     /// True if the coordinates are in degrees.
     pub geographic: bool,
+    /// Where it is made to be used, in degrees: west, south, east and north, with west larger
+    /// than east where it crosses 180°; and the name of the place, such as Sweden.
+    pub area: Option<([f64; 4], String)>,
 }
 
 /// A coordinate system from the database of PROJ, for choosing among all of them.
@@ -496,6 +499,12 @@ pub trait Backend: Sync {
     fn write_postgis(&self, table: &Table, conn: &str, opts: &DbWrite, notes: &mut Notes) -> Result<u64> {
         let _ = (table, conn, opts, notes);
         Err(crate::model::GbError("Writing to PostGIS needs the GDAL support.".into()))
+    }
+    /// What is wrong with an XML file against an XML Schema (.xsd), each as the line, the
+    /// column and what is wrong, by libxml2 through GDAL. Empty when the file is valid.
+    fn validate_xml(&self, xml: &Path, xsd: &Path) -> Result<Vec<(u64, u64, String)>> {
+        let _ = (xml, xsd);
+        Err(crate::model::GbError("Checking XML against a schema needs the GDAL support.".into()))
     }
     /// Each geometry made valid, as GDAL does it, or None where that fails.
     fn make_valid(&self, geoms: &[geo::Geometry<f64>]) -> Result<Vec<Option<geo::Geometry<f64>>>> {

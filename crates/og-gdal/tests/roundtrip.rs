@@ -4487,3 +4487,71 @@ fn a_folder_of_zip_files_of_heights_becomes_one_grid() {
     assert!((g.values[0] - 100.0).abs() < 0.01 && (g.values[39] - 109.5).abs() < 0.01, "{} {}", g.values[0], g.values[39]);
     assert!(log.iter().any(|m| m.contains("2 grids put together")), "{:?}", log);
 }
+
+#[test]
+fn reprojecting_far_beyond_the_area_of_a_coordinate_system_warns_and_goes_on() {
+    let dir = tmp("beyond");
+    std::fs::write(
+        dir.join("world.geojson"),
+        r#"{"type":"FeatureCollection","features":[
+        {"type":"Feature","properties":{"name":"australia"},"geometry":{"type":"Point","coordinates":[134,-25]}},
+        {"type":"Feature","properties":{"name":"stockholm"},"geometry":{"type":"Point","coordinates":[18.07,59.33]}},
+        {"type":"Feature","properties":{"name":"oslo"},"geometry":{"type":"Point","coordinates":[10.75,59.91]}}]}"#,
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [
+        {"id": "in", "type": "Reader", "params": {"path": "world.geojson"}},
+        {"id": "rp", "type": "Reprojector", "params": {"crs": "EPSG:3006"}}],
+      "edges": [{"from": ["in", "Output"], "to": ["rp", "Input"]}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, Some(&GdalBackend::new()), &dir);
+    assert_eq!(r.errors, 0);
+    // Australia is far beyond Sweden; Oslo is just beyond its border and passes.
+    let w = &r.nodes["rp"].warnings;
+    assert!(w.len() == 1 && w[0].starts_with("1 of 3 features reach far beyond where SWEREF99 TM is made to be used (Sweden"), "{:?}", w);
+    // All the same, all three are reprojected: the user decides.
+    assert_eq!(r.output("rp", "Reprojected").unwrap().len(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn xml_is_checked_against_its_schema_with_each_fault_on_its_line() {
+    let dir = tmp("xsd");
+    std::fs::write(
+        dir.join("plan.xsd"),
+        r#"<?xml version="1.0"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="plan">
+    <xs:complexType><xs:sequence>
+      <xs:element name="name" type="xs:string"/>
+      <xs:element name="area" type="xs:decimal"/>
+    </xs:sequence></xs:complexType>
+  </xs:element>
+</xs:schema>"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("good.xml"), "<plan>\n  <name>Kvarnen</name>\n  <area>1200.5</area>\n</plan>\n").unwrap();
+    std::fs::write(
+        dir.join("bad.xml"),
+        "<plan xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"plan.xsd\">\n  <name>Ängen</name>\n  <area>large</area>\n</plan>\n",
+    )
+    .unwrap();
+    let ws = Workspace::from_json(r#"{"nodes": [{"id": "x", "type": "XsdChecker", "params": {"path": "*.xml", "xsd": "plan.xsd"}}], "edges": []}"#).unwrap();
+    let r = run(&ws, Some(&GdalBackend::new()), &dir);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    let files = r.output("x", "Files").unwrap();
+    assert_eq!(col(files, "file"), [text("bad.xml"), text("good.xml")]);
+    assert_eq!(col(files, "valid"), [Value::Int(0), Value::Int(1)]);
+    let remarks = r.output("x", "Remarks").unwrap();
+    assert_eq!(remarks.len(), 1, "{:?}", remarks.features);
+    assert_eq!(col(remarks, "line"), [Value::Int(3)], "{:?}", col(remarks, "message"));
+    assert!(col(remarks, "message")[0].to_text().contains("'large' is not a valid value of the atomic type 'xs:decimal'"), "{:?}", col(remarks, "message"));
+    // Without a schema given, the one a file names beside it; a file that names none is said.
+    let ws = Workspace::from_json(r#"{"nodes": [{"id": "x", "type": "XsdChecker", "params": {"path": "*.xml"}}], "edges": []}"#).unwrap();
+    let r = run(&ws, Some(&GdalBackend::new()), &dir);
+    assert_eq!(col(r.output("x", "Files").unwrap(), "valid"), [Value::Int(0), Value::Null]);
+    assert!(r.nodes["x"].warnings.iter().any(|w| w.starts_with("good.xml names no schema")), "{:?}", r.nodes["x"].warnings);
+    let _ = std::fs::remove_dir_all(&dir);
+}

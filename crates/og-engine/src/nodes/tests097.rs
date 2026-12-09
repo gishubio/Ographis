@@ -313,3 +313,36 @@ fn contour_lines_can_be_smoothed() {
     let p = node_type("ContourGenerator").map(|t| t.params.iter().any(|p| p.key == "smooth"));
     assert_eq!(p, Some(true));
 }
+
+#[test]
+fn lines_are_split_every_so_many_metres_or_in_equal_parts() {
+    use geo::{Euclidean, Length};
+    // An L of 250 m: 150 east, then 100 north.
+    let l = geo::Geometry::LineString(line_string![(x: 0.0, y: 0.0), (x: 150.0, y: 0.0), (x: 150.0, y: 100.0)]);
+    let lengths = |params: &[(&str, &str)]| -> Vec<f64> {
+        let (out, _) = run_for_test("LineSplitter", params, vec![("Lines", one(l.clone()))]).unwrap();
+        port(&out, "Lines")
+            .features
+            .iter()
+            .map(|f| match f.geom.as_ref().unwrap() {
+                geo::Geometry::LineString(p) => (Euclidean.length(p) * 1000.0).round() / 1000.0,
+                _ => panic!(),
+            })
+            .collect()
+    };
+    // Pieces of 100 m from the start, across the corner; the last is what is left.
+    assert_eq!(lengths(&[("at", "length"), ("length", "100")]), [100.0, 100.0, 50.0]);
+    // A length that goes up in the line a whole number of times leaves no piece of nothing.
+    assert_eq!(lengths(&[("at", "length"), ("length", "125")]), [125.0, 125.0]);
+    assert_eq!(lengths(&[("at", "parts"), ("pieces", "4")]), [62.5, 62.5, 62.5, 62.5]);
+    let (out, _) = run_for_test("LineSplitter", &[("at", "parts"), ("pieces", "2"), ("part", "part")], vec![("Lines", one(l.clone()))]).unwrap();
+    let lines = port(&out, "Lines");
+    let at = lines.field_index("part").unwrap();
+    assert_eq!(lines.features.iter().map(|f| f.attrs[at].clone()).collect::<Vec<_>>(), [Value::Int(1), Value::Int(2)]);
+    // The second half begins halfway, 125 m along the first leg.
+    match lines.features[1].geom.as_ref().unwrap() {
+        geo::Geometry::LineString(p) => assert_eq!((p.0[0].x, p.0[0].y), (125.0, 0.0)),
+        _ => panic!(),
+    }
+    assert!(run_for_test("LineSplitter", &[("at", "length"), ("length", "0")], vec![("Lines", one(l))]).is_err());
+}

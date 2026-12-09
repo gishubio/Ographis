@@ -4,6 +4,7 @@
 //! The engine knows nothing about GDAL: file formats and coordinate systems are reached
 //! through [`io::Backend`]. CSV and txt are read and written by the engine itself.
 
+pub mod ar_write;
 pub mod arrow_io;
 pub mod basemap;
 pub mod bcf;

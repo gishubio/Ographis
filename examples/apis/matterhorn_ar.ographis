@@ -1,0 +1,90 @@
+{
+  "format": "ographis/1",
+  "name": "Matterhorn on the table in AR",
+  "description": "The Matterhorn and the land around it, fetched with Fetch a place: heights from the Copernicus DEM and a cloud-free Sentinel-2 picture of late summer, made into a block of terrain with the picture draped over it, and put on a table through the camera of a phone or a tablet with AR on the table. Put the folder out/matterhorn on GitHub Pages or another web server with https, at the address in the Output, and open it on the phone, or scan the QR code on the page from a computer. Change the place to Kīlauea, Kebnekaise or anywhere. Needs the internet.",
+  "variables": [
+    {
+      "name": "place",
+      "value": "Matterhorn"
+    },
+    {
+      "name": "size",
+      "value": "8"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "place",
+      "type": "PlaceFetcher",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "place": "$(place)",
+        "size": "$(size)",
+        "time": "2025-07-15/2025-09-15",
+        "brightness": "0.85"
+      },
+      "comment": "Fetch the place. Heights from the Copernicus DEM and a cloud-free Sentinel-2 picture of late summer, when the least snow lies, read over the web"
+    },
+    {
+      "id": "model",
+      "type": "TerrainModel",
+      "x": 280,
+      "y": 20,
+      "params": {
+        "most": "300",
+        "exaggerate": "1",
+        "base": "block",
+        "texture_most": "4096"
+      },
+      "comment": "Terrain with the picture, as a block to stand on the table. The mountain is steep enough as it is"
+    },
+    {
+      "id": "ar",
+      "type": "Writer",
+      "x": 540,
+      "y": 20,
+      "params": {
+        "path": "out/matterhorn",
+        "format": "ar",
+        "ar_size": "40",
+        "ar_most": "200000",
+        "ar_title": "Matterhorn",
+        "ar_address": "https://gishubio.github.io/ar/matterhorn/"
+      },
+      "comment": "AR on the table, 40 cm across. Change the address to where the folder will be on the web, for the QR code"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "place",
+        "Heights"
+      ],
+      "to": [
+        "model",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "place",
+        "Image"
+      ],
+      "to": [
+        "model",
+        "Picture"
+      ]
+    },
+    {
+      "from": [
+        "model",
+        "Model"
+      ],
+      "to": [
+        "ar",
+        "Input"
+      ]
+    }
+  ]
+}

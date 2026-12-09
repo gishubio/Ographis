@@ -568,6 +568,7 @@ fn a_node_is_disabled_from_its_menu() {
     };
 
     // Right-click the node and choose Disable.
+    let width = h.state().node_rect("clip_routes").unwrap().width();
     let node = place_of(&h, "Clip routes", 0, true);
     right_click_at(&mut h, node);
     h.get_by_label("Disable").click();
@@ -575,6 +576,9 @@ fn a_node_is_disabled_from_its_menu() {
     assert_eq!(disabled(&h), ["clip_routes"]);
     assert!(h.state().dirty);
     assert!(h.query_by_label("disabled").is_some(), "the node says that it is disabled");
+    // It is said under the node, so that the node keeps its width.
+    let rect = h.state().node_rect("clip_routes").unwrap();
+    assert!((rect.width() - width).abs() < 0.5, "a disabled node keeps its width: {} became {}", width, rect.width());
 
     // It does not run, and what it alone feeds rests. The rest of the workspace runs.
     h.state_mut().run_blocking();

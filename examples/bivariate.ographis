@@ -1,0 +1,155 @@
+{
+  "format": "ographis/1",
+  "name": "Two things at once: a bivariate map",
+  "description": "The made-up districts coloured by two attributes at once, how many people live there and the share over 65, each in thirds: a square of nine colours, from grey where both are low to dark where both are high, with the square as the legend. The same map in two of the other colour squares.",
+  "nodes": [
+    {
+      "id": "districts",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
+      "params": {
+        "path": "made_up_districts.geojson"
+      },
+      "comment": "Made-up districts with people and the share over 65"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 300.0,
+      "y": 20.0,
+      "params": {
+        "layers": [
+          {
+            "from": "districts:Output",
+            "name": "Districts",
+            "stroke": "#ffffff",
+            "width": 1.5,
+            "color_by": "people",
+            "color_by2": "over_65",
+            "label": "name",
+            "label_size": 12
+          }
+        ],
+        "legend": "bottom-right",
+        "subtitle": "The districts by how many live there and the share over 65, each in thirds",
+        "title": "People and the old",
+        "title_place": "top-left",
+        "width": "1400"
+      },
+      "comment": "People to the right, the share over 65 up, in teal and pink",
+      "comment_box": [
+        -36.0,
+        -72.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "map_red_blue",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 300.0,
+      "y": 200.0,
+      "params": {
+        "layers": [
+          {
+            "from": "districts:Output",
+            "name": "Districts",
+            "stroke": "#ffffff",
+            "width": 1.5,
+            "color_by": "people",
+            "color_by2": "over_65",
+            "bivariate": "red_blue"
+          }
+        ],
+        "legend": "bottom-right",
+        "subtitle": "Red and blue",
+        "title": "People and the old",
+        "title_place": "top-left",
+        "width": "1400"
+      },
+      "comment": "The same in red and blue"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 560.0,
+      "y": 20.0,
+      "params": {
+        "path": "out/bivariate.png"
+      },
+      "comment": "Teal and pink",
+      "comment_box": [
+        2.0,
+        -42.0,
+        89.0,
+        26.0
+      ],
+      "disabled": true
+    },
+    {
+      "id": "png_red_blue",
+      "type": "Writer",
+      "name": "Output",
+      "x": 560.0,
+      "y": 200.0,
+      "params": {
+        "path": "out/bivariate_red_blue.png"
+      },
+      "comment": "Red and blue",
+      "comment_box": [
+        36.0,
+        -40.0,
+        88.0,
+        26.0
+      ],
+      "disabled": true
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "map_red_blue",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_red_blue",
+        "Map"
+      ],
+      "to": [
+        "png_red_blue",
+        "Input"
+      ]
+    }
+  ]
+}
