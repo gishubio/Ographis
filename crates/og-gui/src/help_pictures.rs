@@ -1,24 +1,10 @@
 //! The pictures of before and after on the help pages of tools, made by running each tool
-//! on the data of the examples (crates/og-gdal/tests/help_pictures.rs), and kept in the
-//! program.
+//! on the data of the examples (crates/og-gdal/tests/help_pictures.rs and the cases in
+//! help_pictures.json beside it), and kept in the program.
 
-/// A tool, by its name in files, and its pictures before and after, as PNG.
-pub const PICTURES: &[(&str, &[u8], &[u8])] = &[
-    ("Bufferer", include_bytes!("../assets/help/Bufferer-before.png"), include_bytes!("../assets/help/Bufferer-after.png")),
-    ("BuildingGeneralizer", include_bytes!("../assets/help/BuildingGeneralizer-before.png"), include_bytes!("../assets/help/BuildingGeneralizer-after.png")),
-    ("Clipper", include_bytes!("../assets/help/Clipper-before.png"), include_bytes!("../assets/help/Clipper-after.png")),
-    ("ConcaveHuller", include_bytes!("../assets/help/ConcaveHuller-before.png"), include_bytes!("../assets/help/ConcaveHuller-after.png")),
-    ("ContourGenerator", include_bytes!("../assets/help/ContourGenerator-before.png"), include_bytes!("../assets/help/ContourGenerator-after.png")),
-    ("ConvexHuller", include_bytes!("../assets/help/ConvexHuller-before.png"), include_bytes!("../assets/help/ConvexHuller-after.png")),
-    ("Dissolver", include_bytes!("../assets/help/Dissolver-before.png"), include_bytes!("../assets/help/Dissolver-after.png")),
-    ("Generalizer", include_bytes!("../assets/help/Generalizer-before.png"), include_bytes!("../assets/help/Generalizer-after.png")),
-    ("H3Indexer", include_bytes!("../assets/help/H3Indexer-before.png"), include_bytes!("../assets/help/H3Indexer-after.png")),
-    ("LineOffsetter", include_bytes!("../assets/help/LineOffsetter-before.png"), include_bytes!("../assets/help/LineOffsetter-after.png")),
-    ("PointsAlongLines", include_bytes!("../assets/help/PointsAlongLines-before.png"), include_bytes!("../assets/help/PointsAlongLines-after.png")),
-    ("ShapeRounder", include_bytes!("../assets/help/ShapeRounder-before.png"), include_bytes!("../assets/help/ShapeRounder-after.png")),
-    ("TerrainAnalyzer", include_bytes!("../assets/help/TerrainAnalyzer-before.png"), include_bytes!("../assets/help/TerrainAnalyzer-after.png")),
-    ("VoronoiDiagrammer", include_bytes!("../assets/help/VoronoiDiagrammer-before.png"), include_bytes!("../assets/help/VoronoiDiagrammer-after.png")),
-];
+/// A tool, by its name in files, and its pictures before and after, as PNG: all that are in
+/// assets/help, as build.rs finds them.
+pub const PICTURES: &[(&str, &[u8], &[u8])] = include!(concat!(env!("OUT_DIR"), "/help_pictures.rs"));
 
 /// The pictures of a tool, if it has them.
 pub fn of(tool: &str) -> Option<(&'static [u8], &'static [u8])> {
@@ -43,5 +29,17 @@ mod tests {
             let tool = name.rsplit_once('-').map(|x| x.0).unwrap_or("");
             assert!(PICTURES.iter().any(|p| p.0 == tool), "{} is not listed", name);
         }
+    }
+
+    #[test]
+    fn every_case_has_its_pictures() {
+        // The cases the pictures are made from, so that a new one is not forgotten.
+        let cases = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../og-gdal/tests/help_pictures.json")).unwrap();
+        let cases: Vec<serde_json::Value> = serde_json::from_str(&cases).unwrap();
+        for c in &cases {
+            let tool = c["tool"].as_str().unwrap();
+            assert!(of(tool).is_some(), "{} has no pictures: run the help_pictures test of og-gdal", tool);
+        }
+        assert_eq!(cases.len(), PICTURES.len(), "a picture without a case");
     }
 }

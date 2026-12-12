@@ -2,39 +2,31 @@
   "format": "ographis/1",
   "name": "Matterhorn on the table in AR",
   "description": "The Matterhorn and the land around it, fetched with Fetch a place: heights from the Copernicus DEM and a cloud-free Sentinel-2 picture of late summer, made into a block of terrain with the picture draped over it, and put on a table through the camera of a phone or a tablet with AR on the table. Put the folder out/matterhorn on GitHub Pages or another web server with https, at the address in the Output, and open it on the phone, or scan the QR code on the page from a computer. Change the place to Kīlauea, Kebnekaise or anywhere. Needs the internet.",
-  "variables": [
-    {
-      "name": "place",
-      "value": "Matterhorn"
-    },
-    {
-      "name": "size",
-      "value": "8"
-    }
-  ],
   "nodes": [
     {
       "id": "place",
       "type": "PlaceFetcher",
-      "x": 20,
-      "y": 20,
+      "name": "Fetch a place",
+      "x": -18.0,
+      "y": 18.0,
       "params": {
+        "brightness": "0.85",
         "place": "$(place)",
         "size": "$(size)",
-        "time": "2025-07-15/2025-09-15",
-        "brightness": "0.85"
+        "time": "2025-07-15/2025-09-15"
       },
       "comment": "Fetch the place. Heights from the Copernicus DEM and a cloud-free Sentinel-2 picture of late summer, when the least snow lies, read over the web"
     },
     {
       "id": "model",
       "type": "TerrainModel",
-      "x": 280,
-      "y": 20,
+      "name": "Terrain to 3D model",
+      "x": 284.0,
+      "y": 19.0,
       "params": {
-        "most": "300",
-        "exaggerate": "1",
         "base": "block",
+        "exaggerate": "1",
+        "most": "300",
         "texture_most": "4096"
       },
       "comment": "Terrain with the picture, as a block to stand on the table. The mountain is steep enough as it is"
@@ -42,20 +34,37 @@
     {
       "id": "ar",
       "type": "Writer",
-      "x": 540,
-      "y": 20,
+      "name": "Output",
+      "x": 620.0,
+      "y": 27.0,
       "params": {
-        "path": "out/matterhorn",
-        "format": "ar",
-        "ar_size": "40",
+        "ar_address": "https://gishubio.github.io/ar/matterhorn/",
         "ar_most": "200000",
+        "ar_size": "40",
         "ar_title": "Matterhorn",
-        "ar_address": "https://gishubio.github.io/ar/matterhorn/"
+        "format": "ar",
+        "path": "out/matterhorn"
       },
-      "comment": "AR on the table, 40 cm across. Change the address to where the folder will be on the web, for the QR code"
+      "comment": "AR on the table, 40 cm across. Change the address to where the folder will be on the web, for the QR code",
+      "comment_box": [
+        -39.0,
+        -89.0,
+        170.0,
+        74.0
+      ]
     }
   ],
   "edges": [
+    {
+      "from": [
+        "model",
+        "Model"
+      ],
+      "to": [
+        "ar",
+        "Input"
+      ]
+    },
     {
       "from": [
         "place",
@@ -75,16 +84,44 @@
         "model",
         "Picture"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 561.0,
+      "y": -105.0,
+      "w": 206.0,
+      "h": 227.0,
+      "color": "pink",
+      "locked": true
     },
     {
-      "from": [
-        "model",
-        "Model"
-      ],
-      "to": [
-        "ar",
-        "Input"
-      ]
+      "name": "Input",
+      "x": -39.0,
+      "y": -151.0,
+      "w": 206.0,
+      "h": 300.0,
+      "locked": true
+    },
+    {
+      "name": "Create 3D model for augmented reality export",
+      "x": 221.0,
+      "y": -117.0,
+      "w": 308.0,
+      "h": 262.0,
+      "color": "purple",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "place",
+      "value": "Matterhorn"
+    },
+    {
+      "name": "size",
+      "value": "8"
     }
   ]
 }

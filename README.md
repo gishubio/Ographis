@@ -70,7 +70,13 @@ On Windows 11, download `Ographis-<version>-windows.zip` from the
 folder of its own and double-click `ographis.exe`. GDAL and PROJ come with it: nothing else
 needs to be installed, neither Rust nor OSGeo4W, and no administrator rights. The program
 is not signed, so Windows may ask: click *More info* and *Run anyway*. `READ-ME-FIRST.txt`
-in the folder says the same.
+in the folder says the same. How releases are to be signed is in
+[CODE_SIGNING.md](CODE_SIGNING.md), and what Ographis sends over the network in
+[PRIVACY.md](PRIVACY.md).
+
+To remove Ographis, delete its folder. The settings are kept in `%APPDATA%\Ographis` and the
+map tiles it has shown in `%LOCALAPPDATA%\Ographis`; delete those too to leave nothing
+behind. Passwords and keys are under *Ographis* in the Windows Credential Manager.
 
 ### Building it yourself
 

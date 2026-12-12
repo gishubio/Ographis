@@ -3,6 +3,84 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.3
+
+- **Show over time**, a new tool: features that come and go at their times, such as houses by
+  the year they were built and pulled down, or events by their dates, as frames for Draw map
+  and Render 3D scene. On a map each fades in and out over a few frames, in 3D it rises from
+  the ground and sinks back. A new example, `examples/village_over_time.ographis`, lets the
+  made-up village grow from 1890 to 2020, as a GIF, an MP4 and a film in 3D.
+- **Films in 3D**: *Quality* has Draft of a film, half the size with 2 rays, to see how a
+  film moves before the fine one is made; and each pixel has random numbers of its own, so
+  that its grain stays still from frame to frame where nothing in it moves, rather than
+  shimmering along the row of something that moved.
+- **Minecraft world**, a new tool: a real place as a world for Minecraft Java Edition, to walk
+  and build in. A terrain model becomes the ground block by block, areas what covers it by
+  words in English or Swedish (forest with trees, water, fields, sand, rock, marsh, built
+  land) or blocks of one's own, roads paths, buildings walls with windows and roofs as high
+  as an expression, and points trees, with the sea by the coast. Written as a world folder
+  for Minecraft 1.21.1 and later, with the world seen from above as a picture. A new example,
+  `examples/minecraft_world.ographis`, makes the made-up village into one.
+- **Light or dark.** Settings → General → *Theme*: Light, which is where the program starts,
+  Dark, or As the system, which follows Windows as before. It changes at once. In the dark
+  theme the pictures of before and after are a little dimmer and have an edge.
+- **An SBOM in CycloneDX 1.6.** `ographis.cdx.json` lists every crate Ographis is built from,
+  with version, licence, package URL, checksum and what uses what, and the fonts, web
+  libraries and grids of the geoid that are shipped. `tools/sbom.py` makes it, the *Security*
+  workflow checks that it is up to date and valid, and `build.cmd -Package` adds the DLLs of
+  GDAL, PROJ and their libraries by the packages of OSGeo4W they are from, and writes the
+  SBOM of the release beside the zip file. See SECURITY.md.
+- **Pictures of before and after for 52 tools.** The help pages of the tools for geometry
+  and rasters show what goes in and what comes out, drawn by Ographis from the data of the
+  examples: from Buffer, Clip and Dissolve to Split lines, Snap, Overlay areas, Check
+  topology, Heat map, Cost distance and Classify image. The cases are in
+  `crates/og-gdal/tests/help_pictures.json`, and the program lists the pictures it finds,
+  so a new case needs no code. Tools whose work does not show on a map, such as Set
+  coordinate system or Calculate area and length, have none.
+- **Pages in the body of a request.** HTTP request follows pages by an offset or a page
+  number also where they go in the body, as Trafikverket's open API wants them in the XML
+  that is sent: write the names, such as `skip="{{skip}}" limit="{{limit}}"`, where the values
+  go, and each page is asked for with them filled in. Without them in the body, they go in
+  the address as before.
+- **Overlay along lines**, a new tool for linear referencing: two kinds of stretches along
+  the same lines made into one, such as the speed limits and the road classes of NVDB. Each
+  stretch is cut where the other kind begins or ends on the same line, by the line key and
+  the measures, and each piece gets the attributes of what covers it. The pieces keep their
+  measures, so a third kind can be laid on after.
+- **Roads from NVDB into PostGIS**, a new example (`examples/apis/nvdb_roads_postgis.ographis`):
+  speed limits, functional road classes, forbidden directions, street names, road managers
+  and the type of network around Borås from Trafikverket's open API, a thousand at a time,
+  laid on each other with Overlay along lines, with the names of NVDB kept and the
+  forbidden directions forward and backward, into one PostGIS table that each run
+  updates by the piece, with the pieces no longer in NVDB deleted. The road barriers, points on the links, go into
+  a table of their own.
+- **Rows updated by the primary key.** PostGIS output with *Update the rows by a key* and
+  the same attribute as the primary key of the new table made the table the first time, but
+  then said there was no such attribute to update by. The attribute is now kept when the
+  table is there.
+- **Primary key in every mode.** PostGIS output hid *Primary key* when rows are updated by a
+  key, though the first run makes the table with it when the table is not there yet. It now
+  shows in every mode.
+- **Statistics for the planner** in PostGIS output says *Updated when done*; the hint tells
+  that it is ANALYZE in PostgreSQL and UPDATE STATISTICS in SQL Server, rather than the
+  choice naming SQL Server also when the connection is to PostgreSQL.
+- **The time of the build** in Help → About follows changes in the engine and the GDAL part
+  too, not only in the program's own window, so that a new build no longer shows the time of
+  an older one.
+- **Events on the roads from Trafikverket** asks for Situation 1.6, as 1.5 is no longer
+  in the data model of the API.
+- **Releases are built on GitHub.** A tag with the version starts the new *Release*
+  workflow, which builds the Windows version with `build.ps1 -Package` on a Windows runner of
+  GitHub and makes a draft release with the zip file, the extension of Claude Desktop, the
+  SBOM, `server.json` and `SHA256SUMS`, with attestations of the build and the SBOM. The first
+  step towards signed releases through SignPath Foundation: see CODE_SIGNING.md.
+- **Version information in the programs**: `ographis.exe` and `og.exe` carry the product
+  Ographis and its version, as *Properties* → *Details* shows them.
+- **CODE_SIGNING.md and PRIVACY.md**: how releases are to be signed and checked, and what
+  Ographis sends over the network, and when. The README says how to remove Ographis.
+- `tools/sbom.py` reads the output of Cargo as UTF-8, so that it runs on Windows, and says
+  which package to install when the check of the schema cannot run.
+
 ## 0.97.2
 
 - **AR on the table**, a new format of Output: a folder to put on GitHub Pages or another

@@ -142,7 +142,7 @@ pub(super) const POSTGIS_WRITE_PARAMS: &[ParamSpec] = &[
         label: "Primary key",
         kind: ParamKind::Choice(super::KEYS),
         default: "new",
-        hint: "The column that tells the rows apart. Only for a new table",
+        hint: "The column that tells the rows apart. Only for a new table, also the first time rows are updated by a key and the table is not there yet",
     },
     ParamSpec { key: "key_name", label: "Key column", kind: ParamKind::Text, default: "ogc_fid", hint: "The name of the new column of numbers" },
     ParamSpec {
@@ -183,9 +183,9 @@ pub(super) const POSTGIS_WRITE_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "analyze",
         label: "Statistics for the planner",
-        kind: ParamKind::Choice(&[("true", "Updated when done: ANALYZE, or UPDATE STATISTICS in SQL Server"), ("false", "Left to the database")]),
+        kind: ParamKind::Choice(&[("true", "Updated when done"), ("false", "Left to the database")]),
         default: "true",
-        hint: "So that queries on the new rows find the quickest way at once",
+        hint: "So that queries on the new rows find the quickest way at once: ANALYZE in PostgreSQL, UPDATE STATISTICS in SQL Server",
     },
 ];
 

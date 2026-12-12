@@ -78,6 +78,14 @@ impl Rng {
     }
 }
 
+/// Where the random numbers of a pixel begin: spread well over the numbers, never 0.
+fn pixel_seed(x: usize, y: usize) -> u64 {
+    let mut z = ((x as u64) << 32 ^ y as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    (z ^ (z >> 31)) | 1
+}
+
 /// Where a triangle comes from: a model, or the terrain.
 #[derive(Clone, Copy)]
 struct Prim {
@@ -225,6 +233,39 @@ fn build(prims: Vec<Prim>, corners: Vec<[V3; 3]>) -> Bvh {
         })
         .collect();
     Bvh { nodes, prims: prims_sorted, tris }
+}
+
+/// Two structures as one, under a new top whose children are their tops: what stands still
+/// and what moves in a frame. The triangles of `b` come after those of `a`.
+fn join(a: &Bvh, b: Bvh) -> Bvh {
+    if b.tris.is_empty() {
+        return Bvh { nodes: a.nodes.clone(), prims: a.prims.clone(), tris: a.tris.clone() };
+    }
+    if a.tris.is_empty() {
+        return b;
+    }
+    // The top, then the two tops side by side, then the rest of each: a node of `a` at i
+    // moves to i + 2, one of `b` at j to j + the nodes of `a` + 1.
+    let na = a.nodes.len() as u32;
+    let pa = a.prims.len() as u32;
+    let to_a = |i: u32| if i == 0 { 1 } else { i + 2 };
+    let to_b = |j: u32| if j == 0 { 2 } else { j + na + 1 };
+    let (ra, rb) = (a.nodes[0], b.nodes[0]);
+    let mut nodes = Vec::with_capacity(a.nodes.len() + b.nodes.len() + 1);
+    let lo = [ra.lo[0].min(rb.lo[0]), ra.lo[1].min(rb.lo[1]), ra.lo[2].min(rb.lo[2])];
+    let hi = [ra.hi[0].max(rb.hi[0]), ra.hi[1].max(rb.hi[1]), ra.hi[2].max(rb.hi[2])];
+    nodes.push(Node { lo, hi, start: 1, count: 0 });
+    let fix_a = |n: Node| if n.count == 0 { Node { start: to_a(n.start), ..n } } else { n };
+    let fix_b = |n: Node| if n.count == 0 { Node { start: to_b(n.start), ..n } } else { Node { start: n.start + pa, ..n } };
+    nodes.push(fix_a(ra));
+    nodes.push(fix_b(rb));
+    nodes.extend(a.nodes[1..].iter().map(|n| fix_a(*n)));
+    nodes.extend(b.nodes[1..].iter().map(|n| fix_b(*n)));
+    let mut prims = a.prims.clone();
+    prims.extend(b.prims);
+    let mut tris = a.tris.clone();
+    tris.extend(b.tris);
+    Bvh { nodes, prims, tris }
 }
 
 /// Where a ray met a triangle: how far, which, and where on it.
@@ -848,10 +889,10 @@ fn sun_colour(altitude: f32, haze: f32) -> V3 {
 
 /// A scene: the models and the terrain as triangles around a middle, and what they are made of.
 struct World<'a> {
-    bvh: Bvh,
+    bvh: &'a Bvh,
     mesh: Option<&'a Mesh>,
     /// The terrain as triangles: corners in the scene, and the colour of each corner.
-    terrain_colour: Vec<[V3; 3]>,
+    terrain_colour: &'a [[V3; 3]],
     floor: Option<f32>,
     /// How far the light that darkens corners looks for what is near: further in a large
     /// scene, such as a diorama of a whole island, so that its corners darken too.
@@ -989,9 +1030,25 @@ impl WaterIn {
     }
 }
 
-/// Renders models and terrain. `rows` counts the rows that are done, and `stop` ends the
-/// rendering when it is set; then nothing is given.
-pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterImage>, s: &Settings, rows: &AtomicU64, stop: &AtomicBool) -> Option<RasterImage> {
+/// What stays the same in each frame of a film: the models that stand still and the
+/// terrain, as triangles in the structure that rays search, made once rather than for each
+/// frame. `render_with` adds what moves.
+pub struct Still {
+    /// The models merged, when there are more than one; with one, it is the first of the
+    /// meshes given to `render_with` as still.
+    mesh: Option<Mesh>,
+    one: bool,
+    lo: [f64; 3],
+    hi: [f64; 3],
+    origin: [f64; 3],
+    bvh: Bvh,
+    terrain_colour: Vec<[V3; 3]>,
+    icicles_from: u32,
+}
+
+/// Makes ready what stands still in every frame: `meshes` and the terrain. None when there
+/// is nothing to see and nothing to frame.
+pub fn prepare(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterImage>, s: &Settings) -> Option<Still> {
     let mesh_all = if meshes.len() == 1 { None } else { Some(Mesh::merge(meshes)) };
     let mesh: Option<&Mesh> = match (&mesh_all, meshes.first()) {
         (Some(m), _) => Some(m),
@@ -1112,10 +1169,71 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
             terrain_colour.push([more::ICE; 3]);
         }
     }
+    let one = mesh.is_some() && meshes.len() == 1;
+    let bvh = build(prims, corners);
+    Some(Still { mesh: mesh_all, one, lo, hi, origin, bvh, terrain_colour, icicles_from })
+}
+
+/// Renders models and terrain. `rows` counts the rows that are done, and `stop` ends the
+/// rendering when it is set; then nothing is given.
+pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterImage>, s: &Settings, rows: &AtomicU64, stop: &AtomicBool) -> Option<RasterImage> {
+    let still = prepare(meshes, terrain, drape, s)?;
+    render_with(&still, meshes, &[], terrain, drape, s, rows, stop)
+}
+
+/// A frame of a film: what stands still, made ready once by `prepare` from `still_meshes`,
+/// and the models that move in this frame, added to it. The settings, the terrain and the
+/// bounds must be those `prepare` had.
+#[allow(clippy::too_many_arguments)]
+pub fn render_with(
+    still: &Still,
+    still_meshes: &[&Mesh],
+    moving: &[&Mesh],
+    terrain: Option<&Grid>,
+    drape: Option<&RasterImage>,
+    s: &Settings,
+    rows: &AtomicU64,
+    stop: &AtomicBool,
+) -> Option<RasterImage> {
+    let (lo, hi, origin) = (still.lo, still.hi, still.origin);
+    let local = |p: [f64; 3]| -> V3 { [(p[0] - origin[0]) as f32, (p[1] - origin[1]) as f32, (p[2] - origin[2]) as f32] };
+    let still_mesh: Option<&Mesh> = match &still.mesh {
+        Some(m) => Some(m),
+        None if still.one => still_meshes.first().copied(),
+        None => None,
+    };
+    let moving: Vec<&Mesh> = moving.iter().copied().filter(|m| !m.tris.is_empty()).collect();
+    // What moves, in a small structure of its own, joined to that of what stands still.
+    let (joined_mesh, joined_bvh, joined_colour);
+    let (mesh, bvh, terrain_colour, icicles_from): (Option<&Mesh>, &Bvh, &[[V3; 3]], u32) = if moving.is_empty() {
+        (still_mesh.filter(|m| !m.tris.is_empty()), &still.bvh, &still.terrain_colour, still.icicles_from)
+    } else {
+        let mut parts: Vec<&Mesh> = still_mesh.into_iter().collect();
+        let base = parts.first().map_or(0, |m| m.tris.len());
+        parts.extend(moving.iter().copied());
+        joined_mesh = Mesh::merge(&parts);
+        let mut prims = Vec::new();
+        let mut corners = Vec::new();
+        for (i, t) in joined_mesh.tris.iter().enumerate().skip(base) {
+            prims.push(Prim { index: i as u32, terrain: false });
+            corners.push(t.v.map(|v| local(joined_mesh.positions[v as usize])));
+        }
+        let mut colour = still.terrain_colour.clone();
+        if s.icicles > 0.0 {
+            let only = Mesh::merge(&moving);
+            for tri in more::icicles(&only, &local, s.icicles.clamp(0.0, 1.0)) {
+                prims.push(Prim { index: colour.len() as u32, terrain: true });
+                corners.push(tri);
+                colour.push([more::ICE; 3]);
+            }
+        }
+        joined_bvh = join(&still.bvh, build(prims, corners));
+        joined_colour = colour;
+        (Some(&joined_mesh), &joined_bvh, &joined_colour[..], still.icicles_from)
+    };
     // Water that covers everything stands in for the floor.
     let sea = s.water.as_ref().is_some_and(|w| w.areas.is_empty());
     let floor = (terrain.is_none() && s.ground && mesh.is_some() && !sea).then_some(-0.002f32);
-    let bvh = build(prims, corners);
     let wood = [linear(0.80), linear(0.66), linear(0.47)];
     let materials: Vec<Mat> = mesh.map_or(Vec::new(), |m| {
         m.materials
@@ -1491,8 +1609,10 @@ pub fn render(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIma
                     normals.push(nrm);
                 }
             }
-            let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (y as u64 + 1).wrapping_mul(0x2545_F491_4F6C_DD1D));
             for x in 0..s.width {
+                // Random numbers of each pixel's own, so that the grain of a pixel stays the
+                // same from one frame of a film to the next where nothing in it moved.
+                let mut rng = Rng(pixel_seed(x, y));
                 let mut acc = [0.0f32; 3];
                 let mut alpha = 0.0f32;
                 // How much the rays disagree, for the denoiser.
@@ -2822,5 +2942,102 @@ mod tests {
         assert!(edges(&near) < edges(&sharp) * 8 / 10, "{} {}", edges(&near), edges(&sharp));
         // In focus on the box, it stays nearly as sharp.
         assert!(edges(&on) > edges(&near), "{} {}", edges(&on), edges(&near));
+    }
+
+    /// A frame made from what stands still, made ready once, and what moves, is the picture
+    /// that rendering all of it at once gives.
+    #[test]
+    fn a_frame_of_a_film_is_the_whole_scene() {
+        let house = cube();
+        let mut car = cube();
+        for p in car.positions.iter_mut() {
+            *p = [p[0] * 0.5 + 6.0, p[1] * 0.4 + 1.0, p[2] * 0.4];
+        }
+        let s = Settings {
+            width: 120,
+            height: 80,
+            azimuth: 150.0,
+            elevation: 30.0,
+            sun_azimuth: 240.0,
+            sun_altitude: 35.0,
+            samples: 4,
+            bounds: Some(([-2.0, -2.0, 0.0], [12.0, 6.0, 3.0])),
+            ..Settings::default()
+        };
+        let (rows, stop) = (AtomicU64::new(0), AtomicBool::new(false));
+        let whole = render(&[&house, &car], None, None, &s, &rows, &stop).unwrap();
+        let still = prepare(&[&house], None, None, &s).unwrap();
+        let frame = render_with(&still, &[&house], &[&car], None, None, &s, &rows, &stop).unwrap();
+        let alone = render(&[&house], None, None, &s, &rows, &stop).unwrap();
+        let differ = |a: &RasterImage, b: &RasterImage| {
+            a.rgba.chunks(4).zip(b.rgba.chunks(4)).filter(|(x, y)| x.iter().zip(y.iter()).any(|(p, q)| p.abs_diff(*q) > 2)).count()
+        };
+        assert_eq!(differ(&whole, &frame), 0);
+        // The car is there: without it the picture is another.
+        assert!(differ(&whole, &alone) > 100, "{}", differ(&whole, &alone));
+    }
+
+    /// How long a frame of a film takes, and how much of it goes to building the scene
+    /// before a ray is sent: a town of boxes on a terrain of 600 by 600 cells. Run by hand,
+    /// in release: cargo test --release -p og-engine --lib a_frame_is_timed -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn a_frame_is_timed() {
+        let one = cube();
+        let mut parts = Vec::new();
+        for k in 0..3000 {
+            let mut m = one.clone();
+            let (dx, dy) = ((k % 60) as f64 * 12.0, (k / 60) as f64 * 12.0);
+            for p in m.positions.iter_mut() {
+                *p = [p[0] + dx, p[1] + dy, p[2] * (1.0 + (k % 7) as f64)];
+            }
+            parts.push(m);
+        }
+        let refs: Vec<&Mesh> = parts.iter().collect();
+        let town = Mesh::merge(&refs);
+        let n = 600;
+        let mut values = Vec::with_capacity(n * n);
+        for r in 0..n {
+            for c in 0..n {
+                values.push(((c as f32 / 37.0).sin() + (r as f32 / 23.0).cos()) * 3.0 - 6.0);
+            }
+        }
+        let ground =
+            Grid { width: n, height: n, values, geotransform: [-1200.0, 5.0, 0.0, 1800.0, 0.0, -5.0], crs: None, bands: Vec::new(), meta: Default::default() };
+        let time = |w: usize, h: usize, samples: usize| {
+            let s = Settings { width: w, height: h, azimuth: 200.0, elevation: 35.0, sun_azimuth: 230.0, sun_altitude: 30.0, samples, ..Settings::default() };
+            let t = std::time::Instant::now();
+            render(&[&town], Some(&ground), None, &s, &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
+            t.elapsed().as_secs_f64()
+        };
+        let setup = time(16, 10, 1);
+        let mut car = cube();
+        for p in car.positions.iter_mut() {
+            *p = [p[0] + 300.0, p[1] + 300.0, p[2]];
+        }
+        let settings = |samples: usize| Settings {
+            width: 1600,
+            height: 1000,
+            azimuth: 200.0,
+            elevation: 35.0,
+            sun_azimuth: 230.0,
+            sun_altitude: 30.0,
+            samples,
+            bounds: Some(([0.0, 0.0, 0.0], [720.0, 600.0, 24.0])),
+            ..Settings::default()
+        };
+        let t = std::time::Instant::now();
+        let still = prepare(&[&town], Some(&ground), None, &settings(2)).unwrap();
+        let ready = t.elapsed().as_secs_f64();
+        for samples in [16, 4, 2] {
+            let all = time(1600, 1000, samples);
+            let t = std::time::Instant::now();
+            render_with(&still, &[&town], &[&car], Some(&ground), None, &settings(samples), &AtomicU64::new(0), &AtomicBool::new(false)).unwrap();
+            let frame = t.elapsed().as_secs_f64();
+            println!(
+                "1600 x 1000, {} rays: {:.2} s, of which {:.2} s builds the scene; a frame of a film {:.2} s, after {:.2} s once",
+                samples, all, setup, frame, ready
+            );
+        }
     }
 }

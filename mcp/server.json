@@ -7,11 +7,11 @@
     "url": "https://github.com/gishubio/Ographis",
     "source": "github"
   },
-  "version": "0.97.2",
+  "version": "0.97.3",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/gishubio/Ographis/releases/download/0.97.2/Ographis-0.97.2-windows.mcpb",
+      "identifier": "https://github.com/gishubio/Ographis/releases/download/0.97.3/Ographis-0.97.3-windows.mcpb",
       "fileSha256": "FILLED-IN-BY-BUILD-PS1",
       "transport": {
         "type": "stdio"

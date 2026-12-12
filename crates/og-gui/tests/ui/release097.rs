@@ -76,3 +76,31 @@ fn what_leaves_the_computer_is_listed_and_offline_is_shown() {
     og_engine::web::set_offline(false);
     assert!(shown, "the bar says that runs are offline");
 }
+
+/// The theme is light from the start, and dark or as the system when the settings say so, at
+/// once (0.97.3).
+#[test]
+fn the_theme_follows_the_settings() {
+    let mut h = harness(egui::Theme::Light, NO_TILES);
+    h.run_steps(3);
+    assert!(!h.ctx.global_style().visuals.dark_mode, "light from the start");
+    h.state_mut().settings.other.insert("theme".into(), serde_json::json!("dark"));
+    h.run_steps(3);
+    assert!(h.ctx.global_style().visuals.dark_mode, "dark when chosen");
+    assert_eq!(h.ctx.options(|o| o.theme_preference), egui::ThemePreference::Dark);
+    shot(&mut h, "0973-dark-canvas");
+    h.state_mut().open_settings();
+    h.run_steps(3);
+    assert!(h.query_by_label("Theme").is_some(), "the choice is under General");
+    shot(&mut h, "0973-dark-settings");
+    h.state_mut().settings_window = None;
+    h.state_mut().open_help(Some("Bufferer"));
+    h.run_steps(5);
+    shot(&mut h, "0973-dark-help");
+    h.state_mut().settings.other.insert("theme".into(), serde_json::json!("system"));
+    h.run_steps(3);
+    assert_eq!(h.ctx.options(|o| o.theme_preference), egui::ThemePreference::System);
+    h.state_mut().settings.other.insert("theme".into(), serde_json::json!("light"));
+    h.run_steps(3);
+    assert!(!h.ctx.global_style().visuals.dark_mode, "light again");
+}

@@ -401,7 +401,7 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         label: "Frames by",
         kind: ParamKind::Text,
         default: "",
-        hint: "An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map",
+        hint: "An attribute, such as frame of Animate positions or Show over time: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Features of Show over time fade in and out as they come and go. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map",
     },
     ParamSpec {
         key: "focus",
@@ -2999,6 +2999,18 @@ pub(super) const TYPES: &[NodeType] = &[
 
 /// The map drawn once for each value of an attribute, in order, at the extent of all of it:
 /// the frames of a moving picture. Layers without the attribute are drawn in every frame.
+/// A layer of a frame: its place, the features fully there, and those coming or going, each
+/// with how far they have come.
+type FrameLayer = (usize, Table, Vec<(f32, Table)>);
+
+/// A copy of what a layer has, for a copy of the layer just above it.
+fn copy_above<T: Clone>(v: &mut Vec<T>, li: usize) {
+    if li < v.len() {
+        let c = v[li].clone();
+        v.insert(li + 1, c);
+    }
+}
+
 fn draw_frames(req: &crate::mapdraw::Request, attr: &str, ctx: &mut NodeCtx) -> Result<crate::model::RasterImage> {
     let with: Vec<(usize, usize)> = req.layers.iter().enumerate().filter_map(|(li, (t, _))| t.field_index(attr).map(|k| (li, k))).collect();
     if with.is_empty() {
@@ -3036,31 +3048,58 @@ fn draw_frames(req: &crate::mapdraw::Request, attr: &str, ctx: &mut NodeCtx) -> 
         }
         // Each layer with the attribute keeps the features of this frame; the others have no
         // place in it, though they keep their places in the layer, as the colours go by them.
-        let kept: Vec<(usize, Table)> = with
-            .iter()
-            .map(|(li, k)| {
-                let mut t = req.layers[*li].0.clone();
-                for f in t.features.iter_mut() {
-                    if f.attrs[*k].to_text() != *v {
+        // Those of Show over time that are coming or going are drawn on copies of the layer
+        // just above it, as see-through as far as they have come.
+        let mut kept: Vec<FrameLayer> = Vec::with_capacity(with.len());
+        for (li, k) in &with {
+            let t0 = req.layers[*li].0;
+            let mut level: Vec<Option<f32>> = vec![None; t0.features.len()];
+            for (r, w) in super::anim097::rows_in_frame(t0, *k, v) {
+                level[r] = Some(w);
+            }
+            let only = |keep: &dyn Fn(f32) -> bool| {
+                let mut t = t0.clone();
+                for (f, l) in t.features.iter_mut().zip(&level) {
+                    if !l.is_some_and(keep) {
                         f.geom = None;
                     }
                 }
-                (*li, t)
-            })
-            .collect();
-        let mut layers = req.layers.clone();
-        for (li, t) in &kept {
-            layers[*li].0 = t;
+                t
+            };
+            let mut steps: Vec<f32> = level.iter().flatten().copied().filter(|w| *w < 0.999).collect();
+            steps.sort_by(f32::total_cmp);
+            steps.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+            let fading = steps.iter().map(|s| (*s, only(&|w| (w - s).abs() < 1e-4))).collect();
+            kept.push((*li, only(&|w| w >= 0.999), fading));
+        }
+        let mut page = req.clone();
+        for (li, t, _) in &kept {
+            page.layers[*li].0 = t;
+        }
+        // From the last layer up, so that the places of the layers below hold.
+        let mut order: Vec<&FrameLayer> = kept.iter().collect();
+        order.sort_by_key(|k| std::cmp::Reverse(k.0));
+        for (li, _, fading) in order {
+            for (w, t) in fading {
+                let mut style = page.layers[*li].1.clone();
+                style.opacity *= *w;
+                style.no_legend = true;
+                page.layers.insert(li + 1, (t, style));
+                copy_above(&mut page.themes, *li);
+                copy_above(&mut page.labels, *li);
+                copy_above(&mut page.icons, *li);
+                copy_above(&mut page.charts, *li);
+                copy_above(&mut page.rasters, *li);
+                copy_above(&mut page.names, *li);
+            }
         }
         let label = times.get(v).cloned().unwrap_or_else(|| v.clone());
-        let mut furniture = req.furniture.clone();
-        furniture.extent = Some(ext);
-        if furniture.title.is_empty() {
-            furniture.title = label.clone();
+        page.furniture.extent = Some(ext);
+        if page.furniture.title.is_empty() {
+            page.furniture.title = label.clone();
         } else {
-            furniture.subtitle = label.clone();
+            page.furniture.subtitle = label.clone();
         }
-        let page = crate::mapdraw::Request { layers, furniture, ..req.clone() };
         drawn.push((label, crate::mapdraw::draw(&page, &|| gate.going())?));
         (ctx.progress)("frames drawn", n as u64 + 1, Some(values.len() as u64));
     }

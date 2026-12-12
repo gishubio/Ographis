@@ -1,0 +1,219 @@
+{
+  "format": "ographis/1",
+  "name": "A made-up village as a Minecraft world",
+  "nodes": [
+    {
+      "id": "terrain",
+      "type": "Reader",
+      "name": "Terrain",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "path": "terrain.tif",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "min_x": "417700",
+        "min_y": "6473600",
+        "max_x": "418800",
+        "max_y": "6475400",
+        "within_crs": "EPSG:3006"
+      },
+      "comment": "The made-up terrain model, 20 m cells, read only around the village: 1.1 by 1.8 km"
+    },
+    {
+      "id": "districts",
+      "type": "Reader",
+      "name": "Districts",
+      "x": 0,
+      "y": 160,
+      "params": {
+        "path": "made_up_districts.geojson"
+      }
+    },
+    {
+      "id": "forest",
+      "type": "AttributeCreator",
+      "name": "Forest",
+      "x": 260,
+      "y": 160,
+      "params": {
+        "name": "kind",
+        "expression": "'forest'"
+      },
+      "comment": "The land is forest; houses, roads and water take its place where they are"
+    },
+    {
+      "id": "rivers",
+      "type": "Reader",
+      "name": "Rivers",
+      "x": 0,
+      "y": 320,
+      "params": {
+        "path": "made_up_rivers.geojson"
+      }
+    },
+    {
+      "id": "wide",
+      "type": "Bufferer",
+      "name": "Rivers 8 m wide",
+      "x": 260,
+      "y": 320,
+      "params": {
+        "distance": "4"
+      }
+    },
+    {
+      "id": "water",
+      "type": "AttributeCreator",
+      "name": "Water",
+      "x": 520,
+      "y": 320,
+      "params": {
+        "name": "kind",
+        "expression": "'water'"
+      }
+    },
+    {
+      "id": "roads",
+      "type": "Reader",
+      "name": "Roads",
+      "x": 0,
+      "y": 480,
+      "params": {
+        "path": "made_up_roads.geojson"
+      }
+    },
+    {
+      "id": "houses",
+      "type": "Reader",
+      "name": "Houses",
+      "x": 0,
+      "y": 620,
+      "params": {
+        "path": "made_up_houses.geojson"
+      }
+    },
+    {
+      "id": "world",
+      "type": "MinecraftWorld",
+      "name": "Minecraft world",
+      "x": 820,
+      "y": 200,
+      "params": {
+        "folder": "out/minecraft/Made-up village",
+        "name": "Made-up village",
+        "scale": "1",
+        "height_scale": "1",
+        "sea_level": "",
+        "kind_by": "kind",
+        "road_width": "if(kind = 'motorway', 14, if(kind = 'main', 9, 6))",
+        "building_height": "coalesce(floors, 1) * 3",
+        "mode": "creative"
+      },
+      "comment": "A block for every metre, across and in height, with the lowest place at the level of the sea of Minecraft. Copy the folder out/minecraft/Made-up village to %APPDATA%\\.minecraft\\saves and open it under Singleplayer in Minecraft Java Edition 1.21.1 or later"
+    },
+    {
+      "id": "picture",
+      "type": "Writer",
+      "name": "Seen from above",
+      "x": 1100,
+      "y": 200,
+      "params": {
+        "path": "out/minecraft/made-up-village.png"
+      },
+      "comment": "The world from above, as a map of Minecraft draws it"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "terrain",
+        "Output"
+      ],
+      "to": [
+        "world",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "forest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "forest",
+        "Output"
+      ],
+      "to": [
+        "world",
+        "Areas"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Output"
+      ],
+      "to": [
+        "wide",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "wide",
+        "Buffered"
+      ],
+      "to": [
+        "water",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "water",
+        "Output"
+      ],
+      "to": [
+        "world",
+        "Areas"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "world",
+        "Roads"
+      ]
+    },
+    {
+      "from": [
+        "houses",
+        "Output"
+      ],
+      "to": [
+        "world",
+        "Buildings"
+      ]
+    },
+    {
+      "from": [
+        "world",
+        "Map"
+      ],
+      "to": [
+        "picture",
+        "Input"
+      ]
+    }
+  ]
+}

@@ -12,7 +12,7 @@
         "method": "POST",
         "content_type": "text/xml",
         "connection": "Trafikverket",
-        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY objecttype=\"Situation\" schemaversion=\"1.5\" limit=\"500\"><FILTER><EQ name=\"Deviation.CountyNo\" value=\"14\" /></FILTER><INCLUDE>Deviation.Header</INCLUDE><INCLUDE>Deviation.MessageType</INCLUDE><INCLUDE>Deviation.StartTime</INCLUDE><INCLUDE>Deviation.Geometry.Point.SWEREF99TM</INCLUDE></QUERY></REQUEST>'"
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY objecttype=\"Situation\" schemaversion=\"1.6\" limit=\"500\"><FILTER><EQ name=\"Deviation.CountyNo\" value=\"14\" /></FILTER><INCLUDE>Deviation.Header</INCLUDE><INCLUDE>Deviation.MessageType</INCLUDE><INCLUDE>Deviation.StartTime</INCLUDE><INCLUDE>Deviation.Geometry.Point.SWEREF99TM</INCLUDE></QUERY></REQUEST>'"
       },
       "comment": "Trafikverket: events. The key is under Settings → API connections as Trafikverket, of the kind 'A key only where {{key}} is written'. County 14 is Västra Götaland"
     },

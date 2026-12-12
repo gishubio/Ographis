@@ -330,7 +330,11 @@ fn tool_page(ui: &mut Ui, pal: &Palette, t: &'static NodeType, add: &mut Option<
                         ui.label(RichText::new(label).small().color(pal.muted));
                         let s = h.size_vec2();
                         let scale = (room / s.x).min(260.0 / s.y).min(1.0);
-                        ui.add(egui::Image::new(&h).fit_to_exact_size(s * scale).corner_radius(3));
+                        // The pictures are drawn on white: in the dark theme a little dimmer,
+                        // with an edge, so that they do not glare.
+                        let tint = if ui.visuals().dark_mode { egui::Color32::from_gray(215) } else { egui::Color32::WHITE };
+                        let shown = ui.add(egui::Image::new(&h).fit_to_exact_size(s * scale).corner_radius(3).tint(tint));
+                        ui.painter().rect_stroke(shown.rect, 3.0, egui::Stroke::new(1.0, pal.line), egui::StrokeKind::Outside);
                     });
                     ui.add_space(8.0);
                 }

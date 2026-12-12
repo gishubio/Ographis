@@ -45,3 +45,24 @@ A hole that does not reach Ographis, because the part of the library it is in is
 is listed in `deny.toml` and `.cargo/audit.toml` with the reason, and taken out again as
 soon as a fixed version can be used. Today these are holes in zip and quick-xml in the
 libraries that write Excel and LibreOffice Calc files, which extract nothing to disk.
+
+## What Ographis is made of (SBOM)
+
+`ographis.cdx.json` in the top folder is the software bill of materials of Ographis, in
+[CycloneDX](https://cyclonedx.org) 1.6: every crate the programs are built from on Windows,
+with its version, licence, package URL and the checksum of crates.io, which crates use which,
+and what else is shipped (the fonts, the web libraries that *AR on the table* writes, and the
+grids of the geoid). Crates that only build the programs are listed as `excluded`, since they
+are not in them. Tools such as Dependency-Track or `grype` read it to tell which known holes
+reach a release.
+
+- `python tools/sbom.py` makes it again after the libraries change, beside
+  `tools/third_party.py`; the *Security* workflow fails if it is not up to date or not valid
+  CycloneDX.
+- `build.cmd -Package` adds GDAL, PROJ and the other libraries that come into the folder,
+  each under the package of OSGeo4W it is from and that package's version, and writes the
+  SBOM of the release into the folder and beside the zip file, as
+  `Ographis-<version>-windows.cdx.json`. The *Release* workflow puts that file with the
+  release on GitHub and attests it, so that `gh attestation verify` can tell that it belongs
+  to the zip file of the release.
+

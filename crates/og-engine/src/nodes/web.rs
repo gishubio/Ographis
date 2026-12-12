@@ -84,14 +84,14 @@ pub(super) const HTTP_PARAMS: &[ParamSpec] = &[
         label: "Parameter of the page",
         kind: ParamKind::Text,
         default: "",
-        hint: "Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty)",
+        hint: "Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty). Sent in the address, or in the body where {{skip}} is written there with its name",
     },
     ParamSpec {
         key: "size_param",
         label: "Parameter of the page size",
         kind: ParamKind::Text,
         default: "",
-        hint: "Such as limit, per_page or pageSize. Empty sends no size",
+        hint: "Such as limit, per_page or pageSize. Empty sends no size. Sent in the address, or in the body where {{limit}} is written there with its name",
     },
     ParamSpec { key: "page_size", label: "Page size", kind: ParamKind::Text, default: "100", hint: "How many items a page holds" },
     ParamSpec {

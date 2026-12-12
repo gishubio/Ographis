@@ -27,6 +27,18 @@ fn tell_finished(ctx: &egui::Context, text: &str) {
 }
 
 impl App {
+    /// Light, dark or as the system, as the settings say, at once when they change.
+    fn keep_theme(ctx: &egui::Context, settings: &og_engine::settings::Settings) {
+        let want = match crate::settings::theme_choice(settings) {
+            "dark" => egui::ThemePreference::Dark,
+            "system" => egui::ThemePreference::System,
+            _ => egui::ThemePreference::Light,
+        };
+        if ctx.options(|o| o.theme_preference) != want {
+            ctx.set_theme(want);
+        }
+    }
+
     /// The size of everything: as the settings say, and kept in them when Ctrl and + or −
     /// change it.
     fn keep_zoom(&mut self, ctx: &egui::Context) {
@@ -56,6 +68,7 @@ impl App {
         }
         let pal = Palette::from_ui(ui);
         self.keep_zoom(&ctx);
+        Self::keep_theme(&ctx, &self.settings);
         let calm = crate::settings::reduce_motion(&self.settings);
         if calm != (ctx.global_style().animation_time == 0.0) {
             ctx.all_styles_mut(|s| s.animation_time = if calm { 0.0 } else { 1.0 / 12.0 });

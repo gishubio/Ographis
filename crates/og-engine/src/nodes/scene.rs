@@ -13,7 +13,8 @@ pub(super) const SUN_MODES: &[(&str, &str)] = &[
 ];
 pub(super) const CLOCKS: &[(&str, &str)] = &[("swedish", "Swedish time"), ("utc", "UTC"), ("computer", "As this computer's clock")];
 pub(super) const SOFTNESS: &[(&str, &str)] = &[("0.5", "Sharp, as on a clear day"), ("3", "Soft"), ("8", "Very soft, as through thin cloud")];
-pub(super) const QUALITY: &[(&str, &str)] = &[("16", "Good"), ("4", "Draft, quick"), ("64", "Best, slow")];
+pub(super) const QUALITY: &[(&str, &str)] =
+    &[("16", "Good"), ("4", "Draft, quick"), ("64", "Best, slow"), ("draft", "Draft of a film: half the size and 2 rays, to see the movement")];
 pub(super) const TERRAIN_COLOURS: &[(&str, &str)] = &[
     ("grass", "Grass green"),
     ("land", "Land: green to light brown"),
@@ -150,7 +151,7 @@ pub(super) const SCENE_PARAMS: &[ParamSpec] = &[
         label: "Frames by",
         kind: ParamKind::Text,
         default: "",
-        hint: "An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture",
+        hint: "An attribute of a model, such as frame of Animate positions or Show over time: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models of Show over time rise from the ground as they come. Models without it are in every frame. Empty: one picture",
     },
     ParamSpec {
         key: "gif",
@@ -553,7 +554,7 @@ pub(super) const SCENE_PARAMS: &[ParamSpec] = &[
         label: "Quality",
         kind: ParamKind::Choice(QUALITY),
         default: "16",
-        hint: "Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes",
+        hint: "Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes. Draft of a film is half the size with 2 rays, a quick look at how a film moves before the fine one",
     },
 ];
 
@@ -656,9 +657,13 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         b if b == "studio" && own_colour => "colour".to_string(),
         b => b,
     };
+    // A draft of a film: half as large, with few rays, to see how it moves before the
+    // fine one is made.
+    let draft = p.get("quality").as_deref() == Some("draft");
+    let shrink = |v: usize| if draft { (v / 2).max(16) } else { v };
     let mut s = Settings {
-        width: size("width", "The width", 1600.0)?,
-        height: size("height", "The height", 1000.0)?,
+        width: shrink(size("width", "The width", 1600.0)?),
+        height: shrink(size("height", "The height", 1000.0)?),
         azimuth: num("view_azimuth", "Looking from", 215.0)?,
         elevation: num("elevation", "The camera height", 25.0)?,
         fov: num("fov", "The lens angle", 35.0)?,
@@ -679,7 +684,7 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         sun_size: p.get("softness").and_then(|v| v.parse().ok()).unwrap_or(3.0),
         sun_strength: (num("sun_strength", "The sunlight", 100.0)? / 100.0) as f32,
         sky_strength: (num("sky_strength", "The skylight", 100.0)? / 100.0) as f32,
-        samples: p.get("quality").and_then(|v| v.parse().ok()).unwrap_or(16),
+        samples: if draft { 2 } else { p.get("quality").and_then(|v| v.parse().ok()).unwrap_or(16) },
         background: match background.as_str() {
             "sky" => Background::Sky,
             "clear" | "colour" => Background::Clear,
@@ -961,17 +966,27 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         }
         for v in &values {
             let mut label = v.clone();
-            let picks: Vec<crate::mesh::Mesh> = with
-                .iter()
-                .map(|(i, k)| {
-                    let t = models[*i];
-                    let rows: Vec<usize> = t.features.iter().enumerate().filter(|(_, f)| f.attrs[*k].to_text() == *v).map(|(r, _)| r).collect();
-                    if let (Some(&r), Some(ti)) = (rows.first(), t.field_index("frame_time")) {
+            let mut picks: Vec<crate::mesh::Mesh> = Vec::new();
+            for (i, k) in &with {
+                let t = models[*i];
+                let rows = super::anim097::rows_in_frame(t, *k, v);
+                // The time of the frame, from a row that begins in it.
+                if let Some(ti) = t.field_index("frame_time") {
+                    if let Some(r) = rows.iter().map(|r| r.0).find(|r| t.features[*r].attrs[*k].to_text() == *v).or(rows.first().map(|r| r.0)) {
                         label = t.features[r].attrs[ti].to_text();
                     }
-                    t.mesh.as_deref().map(|m| m.pick(&rows)).unwrap_or_default()
-                })
-                .collect();
+                }
+                let Some(m) = t.mesh.as_deref() else { continue };
+                let full: Vec<usize> = rows.iter().filter(|r| r.1 >= 0.999).map(|r| r.0).collect();
+                picks.push(m.pick(&full));
+                // Those of Show over time that are coming or going rise from the ground as
+                // far as they have come.
+                for (r, w) in rows.iter().filter(|r| r.1 < 0.999) {
+                    let mut one = m.pick(&[*r]);
+                    risen(&mut one, *w as f64);
+                    picks.push(one);
+                }
+            }
             moving.push((label, picks));
         }
         // The camera frames the whole of it, and stands still.
@@ -1010,6 +1025,9 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
     let count = if moving.is_empty() { frames.len().max(1) } else { moving.len() };
     let total = (s.height * count) as u64;
     let mut pictures: Vec<(String, crate::model::RasterImage)> = Vec::new();
+    // In a film, what stands still and the terrain are made ready once, and each frame adds
+    // only what moves in it.
+    let ready = if moving.is_empty() { None } else { crate::render3d::prepare(&still, terrain, map, &s) };
     for k in 0..count {
         let mut fs = s.clone();
         let mut label = String::new();
@@ -1031,15 +1049,19 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
                 }
             }
         }
-        let frame_meshes: Vec<&crate::mesh::Mesh> = match moving.get(k) {
+        let (frame_meshes, moved): (Vec<&crate::mesh::Mesh>, Vec<&crate::mesh::Mesh>) = match moving.get(k) {
             Some((name, picks)) => {
                 label = name.clone();
-                still.iter().copied().chain(picks.iter().filter(|m| !m.tris.is_empty())).collect()
+                let picked: Vec<&crate::mesh::Mesh> = picks.iter().filter(|m| !m.tris.is_empty()).collect();
+                (still.iter().copied().chain(picked.iter().copied()).collect(), picked)
             }
-            None => meshes.clone(),
+            None => (meshes.clone(), Vec::new()),
         };
         let image = std::thread::scope(|scope| {
-            let worker = scope.spawn(|| crate::render3d::render(&frame_meshes, terrain, map, &fs, &rows, &stop));
+            let worker = scope.spawn(|| match (&ready, moving.get(k)) {
+                (Some(r), Some(_)) => crate::render3d::render_with(r, &still, &moved, terrain, map, &fs, &rows, &stop),
+                _ => crate::render3d::render(&frame_meshes, terrain, map, &fs, &rows, &stop),
+            });
             while !worker.is_finished() {
                 std::thread::sleep(std::time::Duration::from_millis(100));
                 (ctx.progress)("rendered", rows.load(std::sync::atomic::Ordering::Relaxed), Some(total));
@@ -1486,3 +1508,15 @@ pub(super) const TYPES: &[NodeType] = &[
         },
     },
 ];
+
+/// A model as far up from its lowest point as it has come, from 0 to 1, as a house that
+/// rises from the ground.
+fn risen(m: &mut crate::mesh::Mesh, w: f64) {
+    let low = m.positions.iter().map(|p| p[2]).fold(f64::INFINITY, f64::min);
+    if !low.is_finite() {
+        return;
+    }
+    for p in m.positions.iter_mut() {
+        p[2] = low + (p[2] - low) * w.clamp(0.0, 1.0);
+    }
+}

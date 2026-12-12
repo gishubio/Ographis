@@ -1,0 +1,1041 @@
+{
+  "format": "ographis/1",
+  "name": "Roads from NVDB into PostGIS: speed limits, road classes, directions, street names, road managers, networks and road barriers",
+  "nodes": [
+    {
+      "id": "class_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -16.0,
+      "y": 279.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"FunktionellVägklass\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].FunktionellVägklass",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Functional road classes from NVDB, the same way: Klass from 0, the most important roads, to 9",
+      "comment_box": [
+        -210.0,
+        -3.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "street_name_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -15.0,
+      "y": 732.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Gatunamn\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].Gatunamn",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Street names from NVDB, the same way",
+      "comment_box": [
+        -208.0,
+        -12.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "direction_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -11.0,
+      "y": 502.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"FörbjudenFärdriktning\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].FörbjudenFärdriktning",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Forbidden directions from NVDB, the same way: where traffic may only go one way along a link",
+      "comment_box": [
+        -222.0,
+        -9.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "speed_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -10.0,
+      "y": 38.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Hastighetsgräns\" schemaversion=\"1.4\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].Hastighetsgräns",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Speed limits from NVDB through Trafikverket's open API, 1000 at a time: skip and limit go into the XML where {{skip}} and {{limit}} are written. The box is around Borås, in SWEREF 99 TM: west south, east north; all the requests ask for the same box. The key is under Settings → API connections as Trafikverket, of the kind 'A key only where {{key}} is written'",
+      "comment_box": [
+        -207.0,
+        -2.0,
+        170.0,
+        106.0
+      ]
+    },
+    {
+      "id": "road_manager_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -5.0,
+      "y": 955.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Väghållare\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].Väghållare",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Road managers from NVDB, the same way: the state, a municipality or a private road",
+      "comment_box": [
+        -221.0,
+        -4.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "barrier_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -4.0,
+      "y": 1490.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Väghinder\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].Väghinder",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "Road barriers from NVDB, the same way: points on the links, such as gates, bollards and barriers",
+      "comment_box": [
+        -225.0,
+        -11.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "network_request",
+      "type": "HttpCaller",
+      "name": "HTTP request",
+      "x": -2.0,
+      "y": 1183.0,
+      "params": {
+        "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Vägtrafiknät\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
+        "connection": "Trafikverket",
+        "content_type": "text/xml",
+        "items_path": "RESPONSE.RESULT[0].Vägtrafiknät",
+        "method": "POST",
+        "page_param": "skip",
+        "page_size": "1000",
+        "paging": "offset",
+        "size_param": "limit",
+        "url": "https://api.trafikinfo.trafikverket.se/v2/data.json"
+      },
+      "comment": "The road traffic network from NVDB, the same way: which kind of network each link belongs to",
+      "comment_box": [
+        -225.0,
+        -11.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "speed_limits",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 300.0,
+      "y": 40.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].Hastighetsgräns"
+      },
+      "comment": "One feature per stretch with a speed limit. An answer without the list, such as when the key is refused, goes to Other with the reason in _response, and the table is left as it is"
+    },
+    {
+      "id": "road_classes",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 308.0,
+      "y": 281.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].FunktionellVägklass"
+      },
+      "comment": "One feature per stretch with a road class; only its measures are needed, not its geometry",
+      "comment_box": [
+        -12.0,
+        -78.0,
+        188.0,
+        60.0
+      ]
+    },
+    {
+      "id": "forbidden_directions",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 309.0,
+      "y": 504.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].FörbjudenFärdriktning"
+      },
+      "comment": "One feature per stretch where one direction is forbidden",
+      "comment_box": [
+        -8.0,
+        -61.0,
+        182.0,
+        45.0
+      ]
+    },
+    {
+      "id": "street_names",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 313.0,
+      "y": 734.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].Gatunamn"
+      },
+      "comment": "One feature per stretch with a street name",
+      "comment_box": [
+        16.0,
+        -56.0,
+        146.0,
+        42.0
+      ]
+    },
+    {
+      "id": "road_managers",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 322.0,
+      "y": 957.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].Väghållare"
+      },
+      "comment": "One feature per stretch with its road manager",
+      "comment_box": [
+        0.0,
+        -60.0,
+        147.0,
+        42.0
+      ]
+    },
+    {
+      "id": "networks",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 325.0,
+      "y": 1185.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].Vägtrafiknät"
+      },
+      "comment": "One feature per stretch with its type of network",
+      "comment_box": [
+        0.0,
+        -60.0,
+        150.0,
+        42.0
+      ]
+    },
+    {
+      "id": "road_barriers",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 327.0,
+      "y": 1487.0,
+      "params": {
+        "attribute": "_response",
+        "path": "RESPONSE.RESULT[0].Väghinder"
+      },
+      "comment": "One feature per road barrier",
+      "comment_box": [
+        0.0,
+        -60.0,
+        150.0,
+        42.0
+      ]
+    },
+    {
+      "id": "geometry",
+      "type": "GeometryFromText",
+      "name": "Geometry from text",
+      "x": 580.0,
+      "y": 39.0,
+      "params": {
+        "attribute": "Geometry.WKT-SWEREF99TM-3D",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Create geometries from WKT",
+      "comment_box": [
+        10.0,
+        -43.0,
+        169.0,
+        26.0
+      ]
+    },
+    {
+      "id": "barrier_geometry",
+      "type": "GeometryFromText",
+      "name": "Geometry from text",
+      "x": 587.0,
+      "y": 1500.0,
+      "params": {
+        "attribute": "Geometry.WKT-SWEREF99TM-3D",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Create points from WKT",
+      "comment_box": [
+        10.0,
+        -43.0,
+        169.0,
+        26.0
+      ]
+    },
+    {
+      "id": "with_class",
+      "type": "EventOverlay",
+      "name": "Overlay along lines",
+      "x": 870.0,
+      "y": 266.0,
+      "params": {
+        "attributes": [
+          "Klass"
+        ],
+        "line_from": "Start_Measure",
+        "line_key": "Element_Id",
+        "line_to": "End_Measure",
+        "without": "keep"
+      },
+      "comment": "The speed limits cut where a road class begins or ends on the same link, by Element_Id and the measures along it, each piece with its class"
+    },
+    {
+      "id": "with_direction",
+      "type": "EventOverlay",
+      "name": "Overlay along lines",
+      "x": 1087.0,
+      "y": 510.0,
+      "params": {
+        "attributes": [
+          "Direction",
+          "Beteckning"
+        ],
+        "line_from": "Start_Measure",
+        "line_key": "Element_Id",
+        "line_to": "End_Measure",
+        "prefix": "ForbjudenFardriktning_",
+        "without": "keep"
+      },
+      "comment": "And cut again where a forbidden direction begins or ends; pieces without one get it empty. Its attributes get the name of the data set in front, as in the NVDB product"
+    },
+    {
+      "id": "with_street_name",
+      "type": "EventOverlay",
+      "name": "Overlay along lines",
+      "x": 1307.0,
+      "y": 737.0,
+      "params": {
+        "attributes": [
+          "Namn"
+        ],
+        "line_from": "Start_Measure",
+        "line_key": "Element_Id",
+        "line_to": "End_Measure",
+        "without": "keep"
+      },
+      "comment": "And cut where a street name begins or ends"
+    },
+    {
+      "id": "with_road_manager",
+      "type": "EventOverlay",
+      "name": "Overlay along lines",
+      "x": 1509.0,
+      "y": 934.0,
+      "params": {
+        "attributes": [
+          "Väghållartyp"
+        ],
+        "line_from": "Start_Measure",
+        "line_key": "Element_Id",
+        "line_to": "End_Measure",
+        "without": "keep"
+      },
+      "comment": "And where the road manager changes"
+    },
+    {
+      "id": "with_network",
+      "type": "EventOverlay",
+      "name": "Overlay along lines",
+      "x": 1728.0,
+      "y": 1179.0,
+      "params": {
+        "attributes": [
+          "Nättyp"
+        ],
+        "line_from": "Start_Measure",
+        "line_key": "Element_Id",
+        "line_to": "End_Measure",
+        "without": "keep"
+      },
+      "comment": "And where the type of network changes"
+    },
+    {
+      "id": "names",
+      "type": "AttributeManager",
+      "name": "Manage attributes",
+      "x": 2032.0,
+      "y": 1172.0,
+      "params": {
+        "attributes": [
+          {
+            "name": "GID",
+            "action": "keep",
+            "type": "integer"
+          },
+          {
+            "name": "Högsta_tillåtna_hastighet",
+            "action": "keep",
+            "type": "integer"
+          },
+          {
+            "name": "Avvikande_hastighet",
+            "action": "keep"
+          },
+          {
+            "name": "Direction",
+            "action": "keep",
+            "type": "integer"
+          },
+          {
+            "name": "Beteckning",
+            "action": "keep"
+          },
+          {
+            "name": "Element_Id",
+            "action": "keep"
+          },
+          {
+            "name": "Feature_Oid",
+            "action": "keep"
+          },
+          {
+            "name": "Start_Measure",
+            "action": "keep",
+            "type": "decimal"
+          },
+          {
+            "name": "End_Measure",
+            "action": "keep",
+            "type": "decimal"
+          },
+          {
+            "name": "Valid_From",
+            "action": "keep"
+          },
+          {
+            "name": "ModifiedTime",
+            "action": "keep"
+          },
+          {
+            "name": "Klass",
+            "action": "rename",
+            "to": "FunktionellVagklass_Klass",
+            "type": "integer"
+          },
+          {
+            "name": "ForbjudenFardriktning_Beteckning",
+            "action": "keep"
+          },
+          {
+            "name": "Namn",
+            "action": "rename",
+            "to": "Gatunamn_Namn"
+          },
+          {
+            "name": "Väghållartyp",
+            "action": "rename",
+            "to": "Vaghallare_Vaghallartyp"
+          },
+          {
+            "name": "Nättyp",
+            "action": "rename",
+            "to": "Vagtrafiknat_Vagtrafiknattyp"
+          }
+        ],
+        "create": [
+          {
+            "name": "piece_id",
+            "value": "concat(\"GID\", '-', round(\"Start_Measure\", 6))",
+            "type": "text"
+          },
+          {
+            "name": "ForbjudenFardriktning_F",
+            "value": "CASE WHEN \"ForbjudenFardriktning_Direction\" IN (1, 3) THEN 1 ELSE 0 END",
+            "type": "integer"
+          },
+          {
+            "name": "ForbjudenFardriktning_B",
+            "value": "CASE WHEN \"ForbjudenFardriktning_Direction\" IN (2, 3) THEN 1 ELSE 0 END",
+            "type": "integer"
+          }
+        ],
+        "others": "remove"
+      },
+      "comment": "The names of NVDB are kept: those of the speed limits as the API gives them, and the others as in the NVDB product for transport planning, such as Gatunamn_Namn; the rest of the answers is left out. piece_id is the speed limit and where the piece begins, the same from run to run. ForbjudenFardriktning_F and _B are 1 where travel with the link and against it is forbidden. The API leaves out a value no stretch has, so Avvikande_hastighet is only there when some stretch has one"
+    },
+    {
+      "id": "barrier_names",
+      "type": "AttributeManager",
+      "name": "Manage attributes",
+      "x": 2036.0,
+      "y": 1511.0,
+      "params": {
+        "attributes": [
+          {
+            "name": "GID",
+            "action": "keep",
+            "type": "integer"
+          },
+          {
+            "name": "Hindertyp",
+            "action": "keep"
+          },
+          {
+            "name": "Passerbar_bredd",
+            "action": "keep",
+            "type": "decimal"
+          },
+          {
+            "name": "Element_Id",
+            "action": "keep"
+          },
+          {
+            "name": "Feature_Oid",
+            "action": "keep"
+          },
+          {
+            "name": "Measure",
+            "action": "keep",
+            "type": "decimal"
+          },
+          {
+            "name": "Valid_From",
+            "action": "keep"
+          },
+          {
+            "name": "ModifiedTime",
+            "action": "keep"
+          }
+        ],
+        "others": "remove"
+      },
+      "comment": "The names of NVDB are kept; the rest of the answer is left out. The API leaves out a value no barrier has, so Passerbar_bredd is only there when some barrier has one",
+      "comment_box": [
+        -16.0,
+        -72.0,
+        190.0,
+        58.0
+      ]
+    },
+    {
+      "id": "geometryfilter_2",
+      "type": "GeometryFilter",
+      "name": "Filter by geometry type",
+      "x": 2306.0,
+      "y": 1171.0,
+      "params": {},
+      "comment": "Check lines",
+      "comment_box": [
+        49.0,
+        -44.0,
+        79.0,
+        26.0
+      ]
+    },
+    {
+      "id": "geometryfilter_points",
+      "type": "GeometryFilter",
+      "name": "Filter by geometry type",
+      "x": 2310.0,
+      "y": 1511.0,
+      "params": {},
+      "comment": "Check points",
+      "comment_box": [
+        49.0,
+        -44.0,
+        85.0,
+        26.0
+      ]
+    },
+    {
+      "id": "geometryvalidator_1",
+      "type": "GeometryValidator",
+      "name": "Check geometry",
+      "x": 2578.0,
+      "y": 1175.0,
+      "params": {},
+      "comment": "Validate geometries",
+      "comment_box": [
+        0.0,
+        -44.0,
+        123.0,
+        26.0
+      ]
+    },
+    {
+      "id": "geometryvalidator_points",
+      "type": "GeometryValidator",
+      "name": "Check geometry",
+      "x": 2582.0,
+      "y": 1511.0,
+      "params": {},
+      "comment": "Validate geometries",
+      "comment_box": [
+        0.0,
+        -44.0,
+        123.0,
+        26.0
+      ]
+    },
+    {
+      "id": "write",
+      "type": "PostgisWriter",
+      "name": "PostGIS output",
+      "x": 2849.0,
+      "y": 1177.0,
+      "params": {
+        "column_comments": {
+          "Högsta_tillåtna_hastighet": "Highest speed allowed, km/h",
+          "Direction": "Direction the speed limit holds in, along the link: 1 with it, 2 against it, 3 both",
+          "FunktionellVagklass_Klass": "Functional road class, from 0 for the most important roads to 9",
+          "ForbjudenFardriktning_F": "1 where travel with the link is forbidden",
+          "ForbjudenFardriktning_B": "1 where travel against the link is forbidden",
+          "piece_id": "GID of the speed limit and where the piece begins along the link"
+        },
+        "connection": "PostGIS",
+        "delete_missing": "delete",
+        "format": "postgis",
+        "key": "attribute",
+        "key_attribute": "piece_id",
+        "mode": "update",
+        "schema": "public",
+        "table": "nvdb_roads",
+        "table_comment": "Speed limits, functional road classes, forbidden directions, street names, road managers and the road traffic network from NVDB (Trafikverket, open API), around Borås",
+        "update_key": "piece_id"
+      },
+      "comment": "Into PostGIS: a database connection named PostGIS under Settings → Database connections. Rows are updated by piece_id, new ones added and those no longer in NVDB deleted, so the table follows NVDB at each run",
+      "disabled": true
+    },
+    {
+      "id": "write_barriers",
+      "type": "PostgisWriter",
+      "name": "PostGIS output",
+      "x": 2855.0,
+      "y": 1511.0,
+      "params": {
+        "column_comments": {
+          "Hindertyp": "Type of barrier",
+          "Passerbar_bredd": "Widest vehicle that can pass the barrier when it is closed, m",
+          "Measure": "Where along the link the barrier is, as a share of it from 0 to 1"
+        },
+        "connection": "PostGIS",
+        "delete_missing": "delete",
+        "format": "postgis",
+        "key": "attribute",
+        "key_attribute": "GID",
+        "mode": "update",
+        "schema": "public",
+        "table": "nvdb_road_barriers",
+        "table_comment": "Road barriers from NVDB (Trafikverket, open API), around Borås",
+        "update_key": "GID"
+      },
+      "comment": "Into PostGIS, a table of its own: rows are updated by GID, new ones added and those no longer in NVDB deleted",
+      "disabled": true
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "barrier_geometry",
+        "Output"
+      ],
+      "to": [
+        "barrier_names",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "barrier_names",
+        "Output"
+      ],
+      "to": [
+        "geometryfilter_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "barrier_request",
+        "Output"
+      ],
+      "to": [
+        "road_barriers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "class_request",
+        "Output"
+      ],
+      "to": [
+        "road_classes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "direction_request",
+        "Output"
+      ],
+      "to": [
+        "forbidden_directions",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "forbidden_directions",
+        "Exploded"
+      ],
+      "to": [
+        "with_direction",
+        "Events"
+      ]
+    },
+    {
+      "from": [
+        "geometry",
+        "Output"
+      ],
+      "to": [
+        "with_class",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "geometryfilter_2",
+        "Line"
+      ],
+      "to": [
+        "geometryvalidator_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "geometryfilter_points",
+        "Point"
+      ],
+      "to": [
+        "geometryvalidator_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "geometryvalidator_1",
+        "Valid"
+      ],
+      "to": [
+        "write",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "geometryvalidator_points",
+        "Valid"
+      ],
+      "to": [
+        "write_barriers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "names",
+        "Output"
+      ],
+      "to": [
+        "geometryfilter_2",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "network_request",
+        "Output"
+      ],
+      "to": [
+        "networks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "networks",
+        "Exploded"
+      ],
+      "to": [
+        "with_network",
+        "Events"
+      ]
+    },
+    {
+      "from": [
+        "road_barriers",
+        "Exploded"
+      ],
+      "to": [
+        "barrier_geometry",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "road_classes",
+        "Exploded"
+      ],
+      "to": [
+        "with_class",
+        "Events"
+      ]
+    },
+    {
+      "from": [
+        "road_manager_request",
+        "Output"
+      ],
+      "to": [
+        "road_managers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "road_managers",
+        "Exploded"
+      ],
+      "to": [
+        "with_road_manager",
+        "Events"
+      ]
+    },
+    {
+      "from": [
+        "speed_limits",
+        "Exploded"
+      ],
+      "to": [
+        "geometry",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "speed_request",
+        "Output"
+      ],
+      "to": [
+        "speed_limits",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "street_name_request",
+        "Output"
+      ],
+      "to": [
+        "street_names",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "street_names",
+        "Exploded"
+      ],
+      "to": [
+        "with_street_name",
+        "Events"
+      ]
+    },
+    {
+      "from": [
+        "with_class",
+        "Output"
+      ],
+      "to": [
+        "with_direction",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "with_direction",
+        "Output"
+      ],
+      "to": [
+        "with_street_name",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "with_network",
+        "Output"
+      ],
+      "to": [
+        "names",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "with_road_manager",
+        "Output"
+      ],
+      "to": [
+        "with_network",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "with_street_name",
+        "Output"
+      ],
+      "to": [
+        "with_road_manager",
+        "Lines"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -253.0,
+      "y": -15.0,
+      "w": 433.0,
+      "h": 1677.0,
+      "locked": true
+    },
+    {
+      "name": "Explode to features",
+      "x": 276.0,
+      "y": -128.0,
+      "w": 236.0,
+      "h": 1788.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Add attributes from HTTP requests",
+      "x": 830.0,
+      "y": 114.0,
+      "w": 1107.0,
+      "h": 1237.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Prepare for PostGIS",
+      "x": 1999.0,
+      "y": 1004.0,
+      "w": 739.0,
+      "h": 692.0,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 2820.0,
+      "y": 1009.0,
+      "w": 228.0,
+      "h": 619.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "WKT -> geometry",
+      "x": 560.0,
+      "y": -48.0,
+      "w": 226.0,
+      "h": 1687.0,
+      "color": "brown",
+      "locked": true
+    }
+  ],
+  "notes": [
+    {
+      "text": "Task\nDownload road network and road barriers from NVDB, Trafikverket",
+      "x": 910.0,
+      "y": -248.0,
+      "w": 416.0,
+      "h": 16.0
+    }
+  ],
+  "cache": true
+}

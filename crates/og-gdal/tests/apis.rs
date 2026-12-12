@@ -185,6 +185,17 @@ fn pages_are_followed_by_link_offset_and_number() {
                 Some("ab-12") => (200, vec![], format!("{{\"items\": [{}], \"nextCursorId\": null}}", items(5, 1))),
                 _ => (400, vec![], "{}".into()),
             },
+            // As Trafikverket: skip and limit in the XML that is sent, the items in a list
+            // deep in the answer.
+            "/trv" => {
+                let attr = |name: &str| -> usize {
+                    let at = r.body.find(&format!("{}=\"", name)).unwrap() + name.len() + 2;
+                    r.body[at..].split('"').next().unwrap().parse().unwrap()
+                };
+                let (skip, limit) = (attr("skip"), attr("limit"));
+                let n = if skip >= 4 { 1 } else { limit };
+                (200, vec![], format!("{{\"RESPONSE\": {{\"RESULT\": [{{\"Hastighetsgräns\": [{}]}}]}}}}", items(skip, n)))
+            }
             // The Link header, as GitHub and many others.
             "/linked" => {
                 let p: usize = r.query("page").and_then(|p| p.parse().ok()).unwrap_or(1);
@@ -201,7 +212,10 @@ fn pages_are_followed_by_link_offset_and_number() {
                {{"id": "numbered", "type": "HttpCaller", "params": {{"url": "{b}/numbered", "paging": "page", "page_param": "p"}}}},
                {{"id": "linked", "type": "HttpCaller", "params": {{"url": "{b}/linked", "paging": "next"}}}},
                {{"id": "cursor", "type": "HttpCaller", "params": {{"url": "{b}/cursor", "paging": "cursor", "cursor_path": "nextCursorId", "page_param": "cursorId"}}}},
-               {{"id": "most", "type": "HttpCaller", "params": {{"url": "{b}/kolada?page=1", "paging": "next", "next_path": "next_page", "max_pages": "2"}}}}"#,
+               {{"id": "most", "type": "HttpCaller", "params": {{"url": "{b}/kolada?page=1", "paging": "next", "next_path": "next_page", "max_pages": "2"}}}},
+               {{"id": "trv", "type": "HttpCaller", "params": {{"url": "{b}/trv", "method": "POST", "content_type": "text/xml",
+                 "body": "'<REQUEST><QUERY objecttype=\"Hastighetsgräns\" skip=\"{{{{skip}}}}\" limit=\"{{{{limit}}}}\"><FILTER /></QUERY></REQUEST>'",
+                 "paging": "offset", "page_param": "skip", "size_param": "limit", "page_size": "2", "items_path": "RESPONSE.RESULT[0].Hastighetsgräns"}}}}"#,
             b = base
         ),
         "",
@@ -217,6 +231,10 @@ fn pages_are_followed_by_link_offset_and_number() {
     assert_eq!(pages("linked").len(), 2);
     assert_eq!(pages("cursor").len(), 3, "until the cursor is null");
     assert_eq!(pages("most").len(), 2);
+    assert_eq!(pages("trv").len(), 3, "skip 0, 2 and 4 in the body; the third holds one");
+    let trv: Vec<Req> = log.lock().unwrap().iter().filter(|r| r.route() == "/trv").cloned().collect();
+    assert!(trv.iter().all(|r| r.path == "/trv" && r.body.contains("limit=\"2\"")), "{:?}", trv);
+    assert!(trv.iter().any(|r| r.body.contains("skip=\"4\"")), "{:?}", trv);
     let paths: Vec<String> = log.lock().unwrap().iter().map(|r| r.path.clone()).collect();
     assert!(paths.contains(&"/offset?offset=4&limit=2".to_string()), "{:?}", paths);
     assert!(paths.contains(&"/cursor?cursorId=4711".to_string()) && paths.contains(&"/cursor?cursorId=ab-12".to_string()), "{:?}", paths);

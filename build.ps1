@@ -447,6 +447,85 @@ if ($Package) {
         foreach ($v in $saved.Keys) { [Environment]::SetEnvironmentVariable($v, $saved[$v], "Process") }
     }
 
+    # The SBOM of the release: ographis.cdx.json from the repository (tools/sbom.py), with what
+    # came into the folder from GDAL's bin folder, each DLL under the package of OSGeo4W it is
+    # from and that package's version. What no package lists is named by its file, with the
+    # version Windows reads in it and its checksum.
+    $bomFile = Sub $root "ographis.cdx.json"
+    if (-not (Test-Path $bomFile)) { Fail "ographis.cdx.json is missing in the top folder. Make it with: python tools\sbom.py" }
+    $bom = ConvertFrom-Json (Get-Content $bomFile -Raw -Encoding UTF8)
+    if ($bom.metadata.component.version -ne $appVersion) {
+        Warn "ographis.cdx.json is for $($bom.metadata.component.version), not $appVersion. Make it again with: python tools\sbom.py"
+    }
+    $bom.metadata | Add-Member -NotePropertyName timestamp -NotePropertyValue ((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")) -Force
+    $setup = Sub $gdalHome "etc\setup"
+    $owner = @{}
+    $pkgVersion = @{}
+    if (Test-Path (Sub $setup "installed.db")) {
+        # Lines such as: gdal gdal-3.13.3-1.tar.bz2 0
+        foreach ($line in Get-Content (Sub $setup "installed.db")) {
+            $parts = $line -split " "
+            if ($parts.Count -ge 2 -and $parts[1] -match ("^" + [regex]::Escape($parts[0]) + "-(.+)\.tar\.bz2$")) { $pkgVersion[$parts[0]] = $Matches[1] }
+        }
+        # Setup keeps the files of each package in <package>.lst.gz, as bin/gdal313.dll.
+        foreach ($lst in Get-ChildItem $setup -Filter "*.lst.gz") {
+            $pkg = $lst.Name -replace "\.lst\.gz$", ""
+            $file = [IO.File]::OpenRead($lst.FullName)
+            try {
+                $reader = New-Object IO.StreamReader((New-Object IO.Compression.GZipStream($file, [IO.Compression.CompressionMode]::Decompress)))
+                while ($null -ne ($l = $reader.ReadLine())) {
+                    if ($l -like "*.dll") { $owner[$l.Replace("\", "/").ToLowerInvariant()] = $pkg }
+                }
+            }
+            finally { $file.Close() }
+        }
+    } else {
+        Warn "No etc\setup\installed.db in $gdalHome, so the SBOM names the DLLs by their files, not by packages of OSGeo4W."
+    }
+    $dlls = @(Get-ChildItem $dist -Filter "*.dll" | ForEach-Object { @{ File = $_; Path = "bin/" + $_.Name } })
+    if (Test-Path (Sub $dist "gdalplugins")) {
+        $dlls += @(Get-ChildItem (Sub $dist "gdalplugins") -Filter "*.dll" | ForEach-Object { @{ File = $_; Path = "bin/gdalplugins/" + $_.Name } })
+    }
+    $byPackage = [ordered]@{}
+    $added = @()
+    foreach ($d in $dlls) {
+        $pkg = $owner[$d.Path.ToLowerInvariant()]
+        if ($pkg) {
+            if (-not $byPackage.Contains($pkg)) { $byPackage[$pkg] = @() }
+            $byPackage[$pkg] += $d.Path
+        } else {
+            $fileVersion = $d.File.VersionInfo.FileVersion
+            if (-not $fileVersion) { $fileVersion = "unknown" }
+            $added += [ordered]@{
+                type = "file"; "bom-ref" = "file:" + $d.Path; name = $d.File.Name; version = ($fileVersion -replace "\s.*$", "")
+                description = "Copied into the folder beside the programs"
+                hashes = @(@{ alg = "SHA-256"; content = (Get-FileHash $d.File.FullName -Algorithm SHA256).Hash.ToLower() })
+            }
+        }
+    }
+    $knownLicence = @{ gdal = "MIT"; proj = "MIT"; sqlite3 = "blessing"; zlib = "Zlib"; curl = "curl"; geos = "LGPL-2.1-or-later"; expat = "MIT"; libtiff = "libtiff"; libpng = "Libpng" }
+    foreach ($pkg in $byPackage.Keys) {
+        $v = $pkgVersion[$pkg]
+        if (-not $v) { $v = "unknown" }
+        $c = [ordered]@{
+            type = "library"; "bom-ref" = "osgeo4w:$pkg@$v"; name = $pkg; version = $v
+            description = "From OSGeo4W, the DLLs of the package copied into the folder"
+            purl = "pkg:generic/osgeo4w/$pkg@$v"
+        }
+        if ($knownLicence.ContainsKey($pkg)) { $c.licenses = @(@{ expression = $knownLicence[$pkg] }) }
+        $c.externalReferences = @(@{ type = "distribution"; url = "https://download.osgeo.org/osgeo4w/v2/" })
+        $c.properties = @($byPackage[$pkg] | ForEach-Object { @{ name = "ographis:file"; value = $_ } })
+        $added += $c
+    }
+    $bom.components = @($bom.components) + @($added | ForEach-Object { [pscustomobject]$_ })
+    $rootDeps = $bom.dependencies | Where-Object { $_.ref -eq "ographis" } | Select-Object -First 1
+    $rootDeps.dependsOn = @($rootDeps.dependsOn) + @($added | ForEach-Object { $_["bom-ref"] })
+    $bom.metadata.properties = @($bom.metadata.properties) + @([pscustomobject]@{ name = "ographis:gdal"; value = $installed })
+    $bomText = ConvertTo-Json -InputObject $bom -Depth 30
+    [IO.File]::WriteAllText((Sub $dist "ographis.cdx.json"), $bomText + "`n", $utf8)
+    [IO.File]::WriteAllText((Sub $distRoot "$name.cdx.json"), $bomText + "`n", $utf8)
+    Note "SBOM: $($byPackage.Count) packages of OSGeo4W and $($added.Count - $byPackage.Count) other DLLs added to ographis.cdx.json"
+
     $zip = Sub $distRoot "$name.zip"
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path $dist -DestinationPath $zip

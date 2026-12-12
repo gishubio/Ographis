@@ -82,6 +82,8 @@ pub(crate) fn harness_for(mut app: App, theme: egui::Theme) -> Harness<'static, 
     own_settings();
     // The windows of the tests do not open what an assistant asks for, unless a test says.
     app.shared.alone = true;
+    // The theme the test asks for, as the settings would choose it.
+    app.settings.other.insert("theme".into(), serde_json::json!(if theme == egui::Theme::Dark { "dark" } else { "light" }));
     let _turn = graphics();
     Harness::builder().with_size(egui::vec2(1600.0, 960.0)).with_theme(theme).wgpu().build_ui_state(|ui, app: &mut App| app.ui(ui), app)
 }

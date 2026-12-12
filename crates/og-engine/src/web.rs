@@ -773,25 +773,46 @@ impl<'a> Client<'a> {
         most: usize,
         each: &mut dyn FnMut(usize, &str, &HttpAnswer) -> bool,
     ) -> Result<usize> {
-        let mut address = match paging {
+        // A parameter of the page goes where it is written as {{name}} in the body, such as
+        // skip="{{skip}}" in the XML that Trafikverket takes; otherwise in the address.
+        let in_body = |name: &str| !name.is_empty() && body.is_some_and(|b| b.contains(&format!("{{{{{}}}}}", name)));
+        let put = |address: &str, sent: &Option<String>, name: &str, value: &str| -> (String, Option<String>) {
+            if in_body(name) {
+                (address.to_string(), sent.as_ref().map(|b| b.replace(&format!("{{{{{}}}}}", name), value)))
+            } else {
+                (set_query(address, name, value), sent.clone())
+            }
+        };
+        let template = body.map(str::to_string);
+        let (mut address, mut sent) = match paging {
             Paging::Offset { offset_param, limit_param, size, start, .. } => {
-                let u = set_query(url, offset_param, &start.to_string());
+                let (u, b) = put(url, &template, offset_param, &start.to_string());
                 if limit_param.is_empty() {
-                    u
+                    (u, b)
                 } else {
-                    set_query(&u, limit_param, &size.to_string())
+                    put(&u, &b, limit_param, &size.to_string())
                 }
             }
             Paging::Page { page_param, size_param, size, start, .. } => {
-                let u = set_query(url, page_param, &start.to_string());
+                let (u, b) = put(url, &template, page_param, &start.to_string());
                 if size_param.is_empty() {
-                    u
+                    (u, b)
                 } else {
-                    set_query(&u, size_param, &size.to_string())
+                    put(&u, &b, size_param, &size.to_string())
                 }
             }
-            Paging::Cursor { size_param, size, .. } if !size_param.is_empty() => set_query(url, size_param, &size.to_string()),
-            _ => url.to_string(),
+            Paging::Cursor { size_param, size, .. } if !size_param.is_empty() => put(url, &template, size_param, &size.to_string()),
+            _ => (url.to_string(), template.clone()),
+        };
+        // The next page from the address and body of the first, with the parameter of the
+        // page set anew: the body is filled in again from the template each time.
+        let again = |name: &str, value: &str, size_name: &str, size: u64, address: &str| -> (String, Option<String>) {
+            let (u, b) = put(address, &template, name, value);
+            if size_name.is_empty() || !in_body(size_name) {
+                (u, b)
+            } else {
+                put(&u, &b, size_name, &size.to_string())
+            }
         };
         let mut seen = std::collections::HashSet::new();
         let mut n = 0usize;
@@ -800,8 +821,8 @@ impl<'a> Client<'a> {
                 return err(crate::model::STOPPED);
             }
             n += 1;
-            seen.insert(address.clone());
-            let a = self.send(method, &address, headers, body)?;
+            seen.insert((address.clone(), sent.clone()));
+            let a = self.send(method, &address, headers, sent.as_deref())?;
             let fine = a.status < 400;
             if !each(n, &address, &a) || !fine || matches!(paging, Paging::None) || n >= most {
                 return Ok(n);
@@ -822,10 +843,10 @@ impl<'a> Client<'a> {
                         (Some(p), Some(v)) => json::get(v, p).and_then(|x| x.as_str()).map(|s| s.to_string()),
                         _ => None,
                     };
-                    from_body.or_else(|| link_next(&a)).filter(|s| !s.trim().is_empty()).map(|s| resolve(&address, s.trim()))
+                    from_body.or_else(|| link_next(&a)).filter(|s| !s.trim().is_empty()).map(|s| (resolve(&address, s.trim()), sent.clone()))
                 }
-                Paging::Offset { offset_param, size, start, items, .. } => match count(items) {
-                    Some(k) if k > 0 && (k as u64) >= *size => Some(set_query(&address, offset_param, &(start + size * n as u64).to_string())),
+                Paging::Offset { offset_param, limit_param, size, start, items } => match count(items) {
+                    Some(k) if k > 0 && (k as u64) >= *size => Some(again(offset_param, &(start + size * n as u64).to_string(), limit_param, *size, &address)),
                     _ => None,
                 },
                 Paging::Cursor { path, param, .. } => {
@@ -834,17 +855,17 @@ impl<'a> Client<'a> {
                         serde_json::Value::Number(n) => Some(n.to_string()),
                         _ => None,
                     });
-                    value.filter(|s| !s.is_empty()).map(|s| set_query(&address, param, &s))
+                    value.filter(|s| !s.is_empty()).map(|s| (set_query(&address, param, &s), sent.clone()))
                 }
                 Paging::Page { page_param, size, size_param, start, items } => match count(items) {
                     Some(k) if k > 0 && (size_param.is_empty() || (k as u64) >= *size) => {
-                        Some(set_query(&address, page_param, &(start + n as u64).to_string()))
+                        Some(again(page_param, &(start + n as u64).to_string(), size_param, *size, &address))
                     }
                     _ => None,
                 },
             };
             match next {
-                Some(u) if !seen.contains(&u) => address = u,
+                Some(next) if !seen.contains(&next) => (address, sent) = next,
                 _ => return Ok(n),
             }
         }

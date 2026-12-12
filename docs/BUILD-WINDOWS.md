@@ -20,7 +20,10 @@ Download `rustup-init.exe` from <https://rustup.rs> and run it.
   that option. It installs Visual Studio Community with what is needed. That part needs
   administrator rights, and on a work computer you may need help from IT.
 - To do it yourself instead: install *Build Tools for Visual Studio* and choose the
-  workload *Desktop development with C++*.
+  workload *Desktop development with C++*. It brings the Windows SDK, whose resource
+  compiler (rc.exe) puts the version information into `ographis.exe` and `og.exe`: the
+  product Ographis and its version, as *Properties* → *Details* shows them. Without it the
+  programs are built without that information, with a warning.
 - Then choose the standard installation of Rust (option 1).
 
 Open a **new** PowerShell window afterwards and check:
@@ -186,7 +189,12 @@ curl-ca-bundle.crt        the certificates GDAL checks web addresses against, if
 examples\                 the examples, without what earlier runs wrote
 READ-ME-FIRST.txt         how to start, for the one who gets the folder
 licences-of-gdal-and-its-libraries\, THIRD-PARTY-LICENSES.md, LICENSE-*
+ographis.cdx.json         the SBOM: the crates, and the DLLs by the packages of OSGeo4W they are from
 ```
+
+The SBOM is also written beside the zip file, as `dist\Ographis-<version>-windows.cdx.json`,
+to attach to the release. It starts from `ographis.cdx.json` in the top folder, which
+`python tools\sbom.py` makes; the script warns if that is for another version.
 
 - **The DLLs** are found by reading the import table of each program and DLL, also the
   delay-loaded ones, and taking them from GDAL's bin folder. So only what is used comes

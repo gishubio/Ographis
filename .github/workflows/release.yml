@@ -1,0 +1,210 @@
+# Builds the Windows release on a Windows runner of GitHub, from a tag such as 0.97.3, with
+# build.ps1 -Package as on one's own computer, and puts it up as a draft release with its
+# checksums, attestations and SBOM, to look over and publish by hand. Run by hand
+# (Actions → Release → Run workflow), it builds the same and keeps the files with the run,
+# without a release: to try the build. See CODE_SIGNING.md.
+#
+# The actions are fixed to their commits, with the version beside each. Dependabot, or a
+# look at the releases of the action, tells when to move them.
+name: Release
+
+on:
+  push:
+    tags: ["[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One release build at a time for each tag or branch; a second waits rather than cancels.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Raise to fetch GDAL from OSGeo4W anew, such as for a newer version. Until then every
+  # build uses the same GDAL, kept between runs.
+  OSGEO4W_CACHE: "1"
+
+jobs:
+  build:
+    runs-on: windows-2025
+    # DuckDB is compiled from C++ in a release build, which takes most of the time.
+    timeout-minutes: 240
+    permissions:
+      contents: read
+      # To see that the check of the commit passed.
+      actions: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      name: ${{ steps.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne $v) {
+            throw "The tag $env:GITHUB_REF_NAME is not the version in Cargo.toml, $v."
+          }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "name=Ographis-$v-windows" >> $env:GITHUB_OUTPUT
+          Write-Host "Ographis $v"
+
+      # A release is made only from a commit on main whose check (check.yml) passed: the
+      # tests run there, on Linux, at every push.
+      - name: The commit is on main and its check passed
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $status = gh api "repos/$env:GITHUB_REPOSITORY/compare/$env:GITHUB_SHA...main" --jq .status
+          if ($status -notin @("ahead", "identical")) { throw "The tag is on a commit that is not on main ($status)." }
+          # The check may still be running when the tag is pushed with the commit.
+          for ($i = 0; $i -lt 90; $i++) {
+            $runs = gh run list --workflow check.yml --commit $env:GITHUB_SHA --json status,conclusion | ConvertFrom-Json
+            $done = @($runs | Where-Object { $_.status -eq "completed" })
+            if ($done | Where-Object { $_.conclusion -eq "success" }) { Write-Host "The check passed."; exit 0 }
+            if ($done -and -not @($runs | Where-Object { $_.status -ne "completed" })) {
+              throw "The check of $env:GITHUB_SHA did not pass: $(($done | ForEach-Object conclusion) -join ', ')."
+            }
+            if (-not $runs -and $i -ge 5) { throw "No check has run for $env:GITHUB_SHA. Push the commit to main first." }
+            Start-Sleep -Seconds 60
+          }
+          throw "The check of $env:GITHUB_SHA did not finish within 90 minutes."
+
+      - name: Room on the disks
+        shell: pwsh
+        run: Get-PSDrive -PSProvider FileSystem | Format-Table Name, @{n = "Free GB"; e = { [math]::Round($_.Free / 1GB, 1) } }, Root
+
+      - name: GDAL from OSGeo4W, kept between runs
+        id: osgeo4w
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: C:\OSGeo4W
+          key: osgeo4w-gdal-devel-${{ env.OSGEO4W_CACHE }}
+
+      # gdal-devel brings GDAL, PROJ and what they need, all open source. No plugins with
+      # closed SDKs, such as ECW, MrSID, FileGDB or Oracle: see CODE_SIGNING.md.
+      - name: Install GDAL from OSGeo4W
+        if: steps.osgeo4w.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "osgeo4w-setup.exe"
+          Invoke-WebRequest https://download.osgeo.org/osgeo4w/v2/osgeo4w-setup.exe -OutFile $setup
+          $packages = Join-Path $env:RUNNER_TEMP "osgeo4w-packages"
+          $arguments = @("--quiet-mode", "--autoaccept", "--advanced", "--arch", "x86_64",
+            "--site", "https://download.osgeo.org/osgeo4w/v2/", "--only-site",
+            "--root", "C:\OSGeo4W", "--local-package-dir", $packages, "--packages", "gdal-devel")
+          $p = Start-Process -FilePath $setup -ArgumentList $arguments -Wait -PassThru
+          if (-not (Test-Path "C:\OSGeo4W\lib\gdal_i.lib")) {
+            throw "OSGeo4W did not install gdal-devel (exit code $($p.ExitCode))."
+          }
+          Get-Content "C:\OSGeo4W\etc\setup\installed.db" | Select-String "^(gdal|proj|geos) "
+
+      - name: The version of Rust
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path rust-toolchain.toml -Pattern '^channel\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          rustup toolchain install $v --profile minimal
+
+      # Only for runs by hand, to try the build faster. A release from a tag is built from
+      # nothing, so that nothing from an earlier run can come into it.
+      - name: Cargo between trial runs
+        if: github.event_name == 'workflow_dispatch'
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: release
+
+      - name: Build and package
+        shell: pwsh
+        run: .\build.ps1 -Package -Gdal C:\OSGeo4W
+
+      - name: Checksums and notes
+        shell: pwsh
+        env:
+          NAME: ${{ steps.version.outputs.name }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          Set-Location dist
+          $files = @("$env:NAME.zip", "$env:NAME.mcpb", "$env:NAME.cdx.json", "server.json")
+          foreach ($f in $files) { if (-not (Test-Path $f)) { throw "build.ps1 did not make $f." } }
+          $lines = foreach ($f in $files) { "{0}  {1}" -f (Get-FileHash $f -Algorithm SHA256).Hash.ToLower(), $f }
+          [IO.File]::WriteAllText("$PWD\SHA256SUMS", (($lines -join "`n") + "`n"))
+          Get-Content SHA256SUMS
+          # The notes of the release: the part of CHANGELOG.md for this version.
+          $changes = Get-Content ..\CHANGELOG.md -Raw -Encoding UTF8
+          $at = [regex]::Escape($env:VERSION)
+          if ($changes -notmatch "(?ms)^## $at[ \t]*\r?\n(.*?)(?=^## |\z)") { throw "CHANGELOG.md has no part for $env:VERSION." }
+          $notes = @(
+            $Matches[1].Trim(),
+            "",
+            "## Download",
+            "",
+            "Unpack ``$env:NAME.zip`` into a folder of its own and start ``ographis.exe``. ``SHA256SUMS`` holds the checksums,",
+            "and ``gh attestation verify $env:NAME.zip --repo $env:GITHUB_REPOSITORY`` shows that the file was built here, from this tag.",
+            "The SBOM is ``$env:NAME.cdx.json``. How releases are signed: [CODE_SIGNING.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md).",
+            "What Ographis sends over the network: [PRIVACY.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md)."
+          )
+          [IO.File]::WriteAllText("$PWD\release-notes.md", (($notes -join "`n") + "`n"))
+
+      - name: Keep the files with the run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.version.outputs.name }}
+          path: |
+            dist/${{ steps.version.outputs.name }}.zip
+            dist/${{ steps.version.outputs.name }}.mcpb
+            dist/${{ steps.version.outputs.name }}.cdx.json
+            dist/server.json
+            dist/SHA256SUMS
+            dist/release-notes.md
+          if-no-files-found: error
+          retention-days: 30
+
+  # Only from a tag: the attestations and a draft release. This job runs none of the code of
+  # the build, and is the only one that may write.
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      NAME: ${{ needs.build.outputs.name }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.name }}
+          path: dist
+
+      - name: Attest the build
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/${{ needs.build.outputs.name }}.zip
+            dist/${{ needs.build.outputs.name }}.mcpb
+
+      - name: Attest the SBOM
+        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        with:
+          subject-path: dist/${{ needs.build.outputs.name }}.zip
+          sbom-path: dist/${{ needs.build.outputs.name }}.cdx.json
+
+      # A draft: it is published by hand on GitHub, after a look at it.
+      - name: Draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Ographis $VERSION" --notes-file release-notes.md \
+            "$NAME.zip" "$NAME.mcpb" "$NAME.cdx.json" server.json SHA256SUMS

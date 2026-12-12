@@ -295,12 +295,14 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("MapRenderer", "background_fade") => matches!(param("background").as_deref(), Some("map" | "picture")),
             ("SceneRenderer", "water_level" | "waves") => param("water").is_some_and(|w| w != "none"),
             ("DioramaMaker", k) if k.starts_with("colour_") => param("theme").as_deref() == Some("own"),
-            ("PostgisWriter", "key_name") => param("mode").as_deref() != Some("update") && param("key").as_deref() != Some("attribute"),
-            ("PostgisWriter", "key_attribute") => param("mode").as_deref() != Some("update") && param("key").as_deref() == Some("attribute"),
+            // The primary key is for a new table, and rows updated by a key make the table the
+            // first time too, when it is not there: so it shows in every mode.
+            ("PostgisWriter", "key_name") => param("key").as_deref() != Some("attribute"),
+            ("PostgisWriter", "key_attribute") => param("key").as_deref() == Some("attribute"),
             ("PostgisWriter", "commit_rows") => param("mode").as_deref() != Some("update") && param("commit").as_deref() == Some("every"),
             ("PostgisWriter", "update_key" | "delete_missing") => param("mode").as_deref() == Some("update"),
-            // An update is one transaction, and does not make a new table's key.
-            ("PostgisWriter", "commit" | "key") => param("mode").as_deref() != Some("update"),
+            // An update is one transaction.
+            ("PostgisWriter", "commit") => param("mode").as_deref() != Some("update"),
             ("LayeredPdfWriter", "pdf_width" | "pdf_height") => param("pdf_size").as_deref() == Some("custom"),
             ("QgisProjectWriter" | "WebMapWriter", "basemap_own") => param("basemap").as_deref() == Some("own"),
             ("SceneRenderer", "focus") => param("blur").is_some_and(|b| b.trim().parse::<f64>().is_ok_and(|v| v > 0.0)),

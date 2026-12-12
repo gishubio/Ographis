@@ -59,6 +59,20 @@ check on GitHub runs it too, and the tests hold the files to a few of the rules 
 A pull request should leave every test passing, `cargo fmt` without changes and clippy
 without warnings. A new tool or a fixed bug comes with a test.
 
+Before a release, after the version is raised, make the SBOM again with `python tools/sbom.py`
+(see SECURITY.md).
+
+A release is made on GitHub, not on one's own computer. Push the commit to main, and when its
+check has passed, push a tag with the version and no "v", such as `git tag 0.97.3` and
+`git push origin 0.97.3`. The *Release* workflow (`.github/workflows/release.yml`) builds the
+Windows version from that tag with `build.ps1 -Package` on a Windows runner of GitHub, and
+makes a draft release with the zip file, the extension of Claude Desktop, the SBOM,
+`server.json` and `SHA256SUMS`, with attestations of the build and the SBOM. The notes are the
+part of CHANGELOG.md for the version. Look the draft over and publish it. The tag must be the
+version in Cargo.toml, on a commit of main whose check passed, or the workflow stops. To try
+the build without a release, run the workflow by hand under *Actions*: the files are kept
+with the run for 30 days. See CODE_SIGNING.md.
+
 Before a release, run the performance tests in a release build and add a row to
 docs/PERFORMANCE.md:
 `cargo test --release -p og-gdal --test performance -- --ignored --nocapture`.

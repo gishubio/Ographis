@@ -221,7 +221,7 @@ takes a moment for millions, and the map says so. Zoom in to see them one by one
 system proxy and certificates are used. A tile server of your own is given with the
 environment variable `OGRAPHIS_TILE_URL`, in the form `https://…/{z}/{x}/{y}.png`.
 
-The program follows the light or dark theme of the system, and uses Segoe UI on Windows.
+The program is light from the start. Settings → *General* → *Theme* makes it dark, or makes it follow the light or dark mode of Windows, at once. It uses Segoe UI on Windows.
 
 The program closes at once also after a run with millions of features. The memory is
 handed back to the system as the program ends, rather than freed piece by piece, and the

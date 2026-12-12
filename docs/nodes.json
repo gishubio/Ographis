@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.97.2",
+  "version": "0.97.3",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -5181,7 +5181,7 @@
             }
           ],
           "default": "new",
-          "hint": "The column that tells the rows apart. Only for a new table"
+          "hint": "The column that tells the rows apart. Only for a new table, also the first time rows are updated by a key and the table is not there yet"
         },
         {
           "key": "key_name",
@@ -5243,7 +5243,7 @@
           "choices": [
             {
               "value": "true",
-              "label": "Updated when done: ANALYZE, or UPDATE STATISTICS in SQL Server"
+              "label": "Updated when done"
             },
             {
               "value": "false",
@@ -5251,7 +5251,7 @@
             }
           ],
           "default": "true",
-          "hint": "So that queries on the new rows find the quickest way at once"
+          "hint": "So that queries on the new rows find the quickest way at once: ANALYZE in PostgreSQL, UPDATE STATISTICS in SQL Server"
         }
       ]
     },
@@ -9077,7 +9077,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty)"
+          "hint": "Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty). Sent in the address, or in the body where {{skip}} is written there with its name"
         },
         {
           "key": "size_param",
@@ -9085,7 +9085,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "Such as limit, per_page or pageSize. Empty sends no size"
+          "hint": "Such as limit, per_page or pageSize. Empty sends no size. Sent in the address, or in the body where {{limit}} is written there with its name"
         },
         {
           "key": "page_size",
@@ -11033,7 +11033,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
+          "hint": "An attribute, such as frame of Animate positions or Show over time: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Features of Show over time fade in and out as they come and go. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
         },
         {
           "key": "focus",
@@ -12022,7 +12022,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture"
+          "hint": "An attribute of a model, such as frame of Animate positions or Show over time: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models of Show over time rise from the ground as they come. Models without it are in every frame. Empty: one picture"
         },
         {
           "key": "gif",
@@ -12873,10 +12873,14 @@
             {
               "value": "64",
               "label": "Best, slow"
+            },
+            {
+              "value": "draft",
+              "label": "Draft of a film: half the size and 2 rays, to see the movement"
             }
           ],
           "default": "16",
-          "hint": "Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes"
+          "hint": "Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes. Draft of a film is half the size with 2 rays, a quick look at how a film moves before the fine one"
         }
       ]
     },
@@ -17518,6 +17522,317 @@
           "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
           "default": "",
           "hint": "The XML Schema (.xsd) the files are to follow; the schemas it takes in are found beside it. Empty: the one each file names in xsi:schemaLocation or xsi:noNamespaceSchemaLocation, as a file beside it"
+        }
+      ]
+    },
+    {
+      "type": "EventOverlay",
+      "title": "Overlay along lines",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Linear referencing: two kinds of stretches along the same lines, such as the speed limits and the road classes of NVDB, made into one. Each stretch on Lines is cut where an event on Events begins or ends within it, by their measures along the line, and each piece gets the attributes of the event that covers it. The pieces keep their measures, so a third kind can be laid on in the same way.",
+      "inputs": [
+        "Lines",
+        "Events"
+      ],
+      "outputs": [
+        "Output",
+        "Other"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "line_key",
+          "label": "Line key of the stretches",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Lines",
+          "default": "",
+          "hint": "Which line, such as a road link, each stretch on Lines lies on: Element_Id in NVDB"
+        },
+        {
+          "key": "line_from",
+          "label": "From",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Lines",
+          "default": "",
+          "hint": "Where each stretch on Lines begins along its line: Start_Measure in NVDB. Its geometry runs from here"
+        },
+        {
+          "key": "line_to",
+          "label": "To",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Lines",
+          "default": "",
+          "hint": "Where it ends: End_Measure in NVDB"
+        },
+        {
+          "key": "event_key",
+          "label": "Line key of the events",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Events",
+          "default": "",
+          "hint": "The same for the events. Empty: the same name as on Lines"
+        },
+        {
+          "key": "event_from",
+          "label": "Events from",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Events",
+          "default": "",
+          "hint": "Where each event begins, in the same measures. Empty: the same name as on Lines"
+        },
+        {
+          "key": "event_to",
+          "label": "Events to",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Events",
+          "default": "",
+          "hint": "Where each event ends. Empty: the same name as on Lines"
+        },
+        {
+          "key": "attributes",
+          "label": "Attributes to fetch",
+          "kind": "attributes",
+          "shape": "names of attributes of the stream on the port: a list of strings, or one string separated by commas",
+          "port": "Events",
+          "default": "",
+          "hint": "From the event that covers each piece, such as Klass. Empty fetches all but the key and the measures"
+        },
+        {
+          "key": "prefix",
+          "label": "Prefix",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Put in front of the fetched names, such as class_. Without it, a name the stretches already have is not fetched"
+        },
+        {
+          "key": "without",
+          "label": "Pieces without an event",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "keep",
+              "label": "Are kept, with the attributes of the events empty"
+            },
+            {
+              "value": "other",
+              "label": "Go to Other"
+            }
+          ],
+          "default": "keep"
+        },
+        {
+          "key": "tolerance",
+          "label": "Tolerance",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.000001",
+          "hint": "Ends closer than this, in the units of the measures, are the same place, so that rounding makes no slivers. NVDB measures shares of a link from 0 to 1"
+        }
+      ]
+    },
+    {
+      "type": "MinecraftWorld",
+      "title": "Minecraft world",
+      "group": "tool",
+      "category": "3D models and views",
+      "description": "Makes a real place into a world for Minecraft Java Edition, to walk and build in. The terrain model on Heights becomes the ground, block by block, with the sea where it is low. The areas on Areas say what covers it, by a word such as forest, water, field, sand, rock, marsh or built, in English or Swedish, or a block of one's own; a forest gets trees. The roads on Roads become paths of a block, the buildings on Buildings walls with windows, a floor and a flat roof, as high as an expression says, and the points on Trees trees. Written as a world folder for Minecraft 1.21.1 and later, to copy to its folder saves; Map is the world seen from above.",
+      "inputs": [
+        "Heights",
+        "Areas",
+        "Roads",
+        "Buildings",
+        "Trees"
+      ],
+      "outputs": [
+        "Map"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "folder",
+          "label": "Folder",
+          "kind": "text",
+          "shape": "a string",
+          "default": "minecraft-world",
+          "hint": "The world, a folder beside the model or a whole path. Copy it to %APPDATA%\\.minecraft\\saves to play it"
+        },
+        {
+          "key": "name",
+          "label": "Name of the world",
+          "kind": "text",
+          "shape": "a string",
+          "default": "Ographis",
+          "hint": "As Minecraft lists it under Singleplayer"
+        },
+        {
+          "key": "scale",
+          "label": "Metres a block",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Across: 1 is real size, 2 a block for every 2 m"
+        },
+        {
+          "key": "height_scale",
+          "label": "Metres a block in height",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "Less than across makes hills higher. If the highest place would not fit under the top of the world, heights are pressed together, with a note"
+        },
+        {
+          "key": "sea_level",
+          "label": "Sea up to",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as 0 by the coast: heights at or below this, in metres, are sea, which is how a terrain model shows it, at the level of the sea in Minecraft. Empty: no sea but the water among the areas, and the lowest place at that level"
+        },
+        {
+          "key": "kind_by",
+          "label": "Kind of area",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Areas",
+          "default": "",
+          "hint": "Words such as water, forest, field, sand, rock, marsh, built or grass, in English or Swedish (vatten, skog, åker, sand, berg, myr, bebyggelse, äng), or a block such as minecraft:moss_block. Empty: all grass"
+        },
+        {
+          "key": "road_width",
+          "label": "Width of roads",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Roads",
+          "default": "6",
+          "hint": "In metres: a number, or an attribute such as the width in NVDB"
+        },
+        {
+          "key": "road_block",
+          "label": "Block of roads",
+          "kind": "text",
+          "shape": "a string",
+          "default": "minecraft:gray_concrete",
+          "hint": "Such as minecraft:dirt_path for paths"
+        },
+        {
+          "key": "building_height",
+          "label": "Height of buildings",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Buildings",
+          "default": "8",
+          "hint": "In metres: a number, or an attribute such as the height of each building"
+        },
+        {
+          "key": "wall_block",
+          "label": "Block of walls",
+          "kind": "text",
+          "shape": "a string",
+          "default": "minecraft:bricks",
+          "hint": "With windows of glass"
+        },
+        {
+          "key": "roof_block",
+          "label": "Block of roofs",
+          "kind": "text",
+          "shape": "a string",
+          "default": "minecraft:spruce_planks"
+        },
+        {
+          "key": "mode",
+          "label": "Game mode",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "creative",
+              "label": "Creative: fly and build freely"
+            },
+            {
+              "value": "survival",
+              "label": "Survival"
+            }
+          ],
+          "default": "creative",
+          "hint": "The world starts at noon, in peace, without weather"
+        }
+      ]
+    },
+    {
+      "type": "TimeShower",
+      "title": "Show over time",
+      "group": "tool",
+      "category": "Maps",
+      "description": "Features that come and go at their times, such as houses by the year they were built and pulled down, or events by their dates, as frames to play: evenly spread from the first moment to the last, one for each year when the times are years. Each feature is kept once, with the first frame it is in (frame), the last (frame_last), how many frames it takes to come and to go (fade_in, fade_out) and the time of its first frame (frame_time); a row without a shape for each frame tells its time. Draw map and Render 3D scene draw a picture a frame with Frames by frame: on a map each fades in and out, in 3D it rises from the ground and sinks back. Layers without frame are in every frame, and the frames of Animate positions can go along.",
+      "inputs": [
+        "Features"
+      ],
+      "outputs": [
+        "Frames"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "shown_from",
+          "label": "Shown from",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Features",
+          "default": "",
+          "hint": "When each comes: a year, such as byggår, or a date or time, such as 2026-05-01. Empty: from the start"
+        },
+        {
+          "key": "shown_until",
+          "label": "Shown until",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Features",
+          "default": "",
+          "hint": "When each goes: it is not shown from then on. Empty: to the end"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The first moment of the film, such as 1900 or 2026-05-01. Empty: the first that comes"
+        },
+        {
+          "key": "to",
+          "label": "To",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The last moment. Empty: the last that comes or goes"
+        },
+        {
+          "key": "frames",
+          "label": "Frames",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "How many moments to show, evenly spread from the first to the last. Empty: one for each year, or the whole number of what comes, up to 600; else 120"
+        },
+        {
+          "key": "fade",
+          "label": "Comes over",
+          "kind": "text",
+          "shape": "a string",
+          "default": "5",
+          "hint": "Frames for each to come and to go: on a map it fades in and out, in Render 3D scene it rises from the ground and sinks back. 0: at once"
         }
       ]
     },

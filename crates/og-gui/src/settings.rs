@@ -79,6 +79,18 @@ pub fn reduce_motion(s: &Settings) -> bool {
     s.other.get("reduce_motion").and_then(|v| v.as_bool()).unwrap_or(false)
 }
 
+/// The look of the program: light (from the start), dark, or as the system is set.
+pub const THEMES: &[(&str, &str)] = &[("light", "Light"), ("dark", "Dark"), ("system", "As the system")];
+
+/// The look chosen in the settings: light, dark or system.
+pub fn theme_choice(s: &Settings) -> &str {
+    match s.other.get("theme").and_then(|v| v.as_str()) {
+        Some("dark") => "dark",
+        Some("system") => "system",
+        _ => "light",
+    }
+}
+
 /// How large the whole program is drawn, 1 as it is made.
 pub fn ui_scale(s: &Settings) -> f32 {
     s.other.get("ui_scale").and_then(|v| v.as_f64()).map_or(1.0, |v| v as f32).clamp(0.5, 3.0)
@@ -398,6 +410,24 @@ impl SettingsWindow {
         ui.label(
             RichText::new("Maps of your own are added under Background maps. The map can be changed for the moment under the canvas.").small().color(pal.muted),
         );
+        ui.add_space(10.0);
+        ui.label(RichText::new("Look").font(theme::strong(13.0)).color(pal.ink));
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("Theme").color(pal.muted));
+            let now = theme_choice(settings).to_string();
+            let mut chosen = now.clone();
+            let name = |k: &str| THEMES.iter().find(|t| t.0 == k).map_or("Light", |t| t.1);
+            egui::ComboBox::from_id_salt("theme").selected_text(name(&now)).show_ui(ui, |ui| {
+                for (k, label) in THEMES {
+                    ui.selectable_value(&mut chosen, k.to_string(), *label);
+                }
+            });
+            if chosen != now {
+                settings.other.insert("theme".into(), serde_json::json!(chosen));
+                changed = true;
+            }
+        });
+        ui.label(RichText::new("Light from the start. As the system follows the light or dark mode of Windows.").small().color(pal.muted));
         ui.add_space(10.0);
         ui.label(RichText::new("Accessibility").font(theme::strong(13.0)).color(pal.ink));
         let mut calm = reduce_motion(settings);

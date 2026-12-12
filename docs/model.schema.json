@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.2. Written by og schema.",
+  "description": "A model of Ographis 0.97.3. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -229,6 +229,9 @@
             "OutlineFromAbove",
             "IdsChecker",
             "XsdChecker",
+            "EventOverlay",
+            "MinecraftWorld",
+            "TimeShower",
             "GameEngineExporter",
             "SplatMaker",
             "PlaceFetcher",
@@ -3093,7 +3096,7 @@
                   },
                   "key": {
                     "title": "Primary key",
-                    "description": "one of the values in choices, as a string. The column that tells the rows apart. Only for a new table",
+                    "description": "one of the values in choices, as a string. The column that tells the rows apart. Only for a new table, also the first time rows are updated by a key and the table is not there yet",
                     "anyOf": [
                       {
                         "enum": [
@@ -3135,7 +3138,7 @@
                   },
                   "analyze": {
                     "title": "Statistics for the planner",
-                    "description": "one of the values in choices, as a string. So that queries on the new rows find the quickest way at once",
+                    "description": "one of the values in choices, as a string. So that queries on the new rows find the quickest way at once: ANALYZE in PostgreSQL, UPDATE STATISTICS in SQL Server",
                     "anyOf": [
                       {
                         "enum": [
@@ -6146,11 +6149,11 @@
                   },
                   "page_param": {
                     "title": "Parameter of the page",
-                    "description": "a string. Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty)"
+                    "description": "a string. Such as offset, skip, start or page; for a cursor the parameter it is sent as, such as cursorId (cursor if empty). Sent in the address, or in the body where {{skip}} is written there with its name"
                   },
                   "size_param": {
                     "title": "Parameter of the page size",
-                    "description": "a string. Such as limit, per_page or pageSize. Empty sends no size"
+                    "description": "a string. Such as limit, per_page or pageSize. Empty sends no size. Sent in the address, or in the body where {{limit}} is written there with its name"
                   },
                   "page_size": {
                     "title": "Page size",
@@ -7546,7 +7549,7 @@
                   },
                   "frames_by": {
                     "title": "Frames by",
-                    "description": "a string. An attribute, such as frame of Animate positions: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
+                    "description": "a string. An attribute, such as frame of Animate positions or Show over time: the map is drawn once for each of its values, in order, at one extent, as the frames of a moving picture, to write as GIF or MP4. Features of Show over time fade in and out as they come and go. Layers without it are in every frame. The time of a frame is written on it from frame_time when the layer has it. Empty: one map"
                   },
                   "focus": {
                     "title": "The map is about",
@@ -8252,7 +8255,7 @@
                   },
                   "frames_by": {
                     "title": "Frames by",
-                    "description": "a string. An attribute of a model, such as frame of Animate positions: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models without it are in every frame. Empty: one picture"
+                    "description": "a string. An attribute of a model, such as frame of Animate positions or Show over time: the scene is rendered once for each of its values, in order, with the camera still, as the frames of a moving picture to write as GIF or MP4. Models of Show over time rise from the ground as they come. Models without it are in every frame. Empty: one picture"
                   },
                   "gif": {
                     "title": "Also as a moving picture",
@@ -8869,13 +8872,14 @@
                   },
                   "quality": {
                     "title": "Quality",
-                    "description": "one of the values in choices, as a string. Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes",
+                    "description": "one of the values in choices, as a string. Rays per pixel. More gives smoother shadows and edges, and takes longer: Best is four times Good. With reflections, more bounces, water and clouds, a picture can take some minutes. Draft of a film is half the size with 2 rays, a quick look at how a film moves before the fine one",
                     "anyOf": [
                       {
                         "enum": [
                           "16",
                           "4",
-                          "64"
+                          "64",
+                          "draft"
                         ]
                       },
                       {
@@ -12279,6 +12283,209 @@
                   "xsd": {
                     "title": "Schema",
                     "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The XML Schema (.xsd) the files are to follow; the schemas it takes in are found beside it. Empty: the one each file names in xsi:schemaLocation or xsi:noNamespaceSchemaLocation, as a file beside it"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "EventOverlay"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "line_key": {
+                    "title": "Line key of the stretches",
+                    "description": "the name of one attribute of the stream on the port. Which line, such as a road link, each stretch on Lines lies on: Element_Id in NVDB"
+                  },
+                  "line_from": {
+                    "title": "From",
+                    "description": "the name of one attribute of the stream on the port. Where each stretch on Lines begins along its line: Start_Measure in NVDB. Its geometry runs from here"
+                  },
+                  "line_to": {
+                    "title": "To",
+                    "description": "the name of one attribute of the stream on the port. Where it ends: End_Measure in NVDB"
+                  },
+                  "event_key": {
+                    "title": "Line key of the events",
+                    "description": "the name of one attribute of the stream on the port. The same for the events. Empty: the same name as on Lines"
+                  },
+                  "event_from": {
+                    "title": "Events from",
+                    "description": "the name of one attribute of the stream on the port. Where each event begins, in the same measures. Empty: the same name as on Lines"
+                  },
+                  "event_to": {
+                    "title": "Events to",
+                    "description": "the name of one attribute of the stream on the port. Where each event ends. Empty: the same name as on Lines"
+                  },
+                  "attributes": {
+                    "title": "Attributes to fetch",
+                    "description": "names of attributes of the stream on the port: a list of strings, or one string separated by commas. From the event that covers each piece, such as Klass. Empty fetches all but the key and the measures"
+                  },
+                  "prefix": {
+                    "title": "Prefix",
+                    "description": "a string. Put in front of the fetched names, such as class_. Without it, a name the stretches already have is not fetched"
+                  },
+                  "without": {
+                    "title": "Pieces without an event",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "keep",
+                          "other"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "keep"
+                  },
+                  "tolerance": {
+                    "title": "Tolerance",
+                    "description": "a string. Ends closer than this, in the units of the measures, are the same place, so that rounding makes no slivers. NVDB measures shares of a link from 0 to 1",
+                    "default": "0.000001"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "MinecraftWorld"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "folder": {
+                    "title": "Folder",
+                    "description": "a string. The world, a folder beside the model or a whole path. Copy it to %APPDATA%\\.minecraft\\saves to play it",
+                    "default": "minecraft-world"
+                  },
+                  "name": {
+                    "title": "Name of the world",
+                    "description": "a string. As Minecraft lists it under Singleplayer",
+                    "default": "Ographis"
+                  },
+                  "scale": {
+                    "title": "Metres a block",
+                    "description": "a string. Across: 1 is real size, 2 a block for every 2 m",
+                    "default": "1"
+                  },
+                  "height_scale": {
+                    "title": "Metres a block in height",
+                    "description": "a string. Less than across makes hills higher. If the highest place would not fit under the top of the world, heights are pressed together, with a note",
+                    "default": "1"
+                  },
+                  "sea_level": {
+                    "title": "Sea up to",
+                    "description": "a string. Such as 0 by the coast: heights at or below this, in metres, are sea, which is how a terrain model shows it, at the level of the sea in Minecraft. Empty: no sea but the water among the areas, and the lowest place at that level"
+                  },
+                  "kind_by": {
+                    "title": "Kind of area",
+                    "description": "the name of one attribute of the stream on the port. Words such as water, forest, field, sand, rock, marsh, built or grass, in English or Swedish (vatten, skog, åker, sand, berg, myr, bebyggelse, äng), or a block such as minecraft:moss_block. Empty: all grass"
+                  },
+                  "road_width": {
+                    "title": "Width of roads",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". In metres: a number, or an attribute such as the width in NVDB",
+                    "default": "6"
+                  },
+                  "road_block": {
+                    "title": "Block of roads",
+                    "description": "a string. Such as minecraft:dirt_path for paths",
+                    "default": "minecraft:gray_concrete"
+                  },
+                  "building_height": {
+                    "title": "Height of buildings",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". In metres: a number, or an attribute such as the height of each building",
+                    "default": "8"
+                  },
+                  "wall_block": {
+                    "title": "Block of walls",
+                    "description": "a string. With windows of glass",
+                    "default": "minecraft:bricks"
+                  },
+                  "roof_block": {
+                    "title": "Block of roofs",
+                    "description": "a string.",
+                    "default": "minecraft:spruce_planks"
+                  },
+                  "mode": {
+                    "title": "Game mode",
+                    "description": "one of the values in choices, as a string. The world starts at noon, in peace, without weather",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "creative",
+                          "survival"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "creative"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "TimeShower"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "shown_from": {
+                    "title": "Shown from",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". When each comes: a year, such as byggår, or a date or time, such as 2026-05-01. Empty: from the start"
+                  },
+                  "shown_until": {
+                    "title": "Shown until",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". When each goes: it is not shown from then on. Empty: to the end"
+                  },
+                  "from": {
+                    "title": "From",
+                    "description": "a string. The first moment of the film, such as 1900 or 2026-05-01. Empty: the first that comes"
+                  },
+                  "to": {
+                    "title": "To",
+                    "description": "a string. The last moment. Empty: the last that comes or goes"
+                  },
+                  "frames": {
+                    "title": "Frames",
+                    "description": "a string. How many moments to show, evenly spread from the first to the last. Empty: one for each year, or the whole number of what comes, up to 600; else 120"
+                  },
+                  "fade": {
+                    "title": "Comes over",
+                    "description": "a string. Frames for each to come and to go: on a map it fades in and out, in Render 3D scene it rises from the ground and sinks back. 0: at once",
+                    "default": "5"
                   }
                 }
               }

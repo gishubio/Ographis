@@ -2814,6 +2814,38 @@ fn postgis_rows_are_updated_by_a_key_and_new_ones_added() {
     let e = write(&twice, Some(false), &mut Notes::default()).unwrap_err();
     assert!(e.0.contains("in two features"), "{}", e.0);
     assert_eq!(sql("SELECT count(*) FROM og_upsert").as_deref(), Some("2"));
+    // The key the rows are updated by is also the primary key of the new table, as gid in
+    // the speed limits of NVDB: the first run makes the table by it, the next updates by it.
+    // Whole numbers, as gid, make it the FID column of the table; text gets an index.
+    let _ = sql("DROP TABLE IF EXISTS og_upsert");
+    let numbered = |t: &Table| {
+        let mut t = t.clone();
+        let at = t.field_index("muni_code").unwrap();
+        t.fields[at].ty = FieldType::Int;
+        for f in t.features.iter_mut() {
+            f.attrs[at] = Value::Int(f.attrs[at].to_text().parse().unwrap());
+        }
+        t
+    };
+    let (base, next) = (numbered(&base), numbered(&next));
+    let by_primary = |t: &Table, notes: &mut Notes| {
+        let opts = DbWrite {
+            schema: "public".into(),
+            table: "og_upsert".into(),
+            geometry: "auto".into(),
+            geom_column: "geom".into(),
+            update_key: Some("muni_code".into()),
+            delete_missing: true,
+            key: Some(og_engine::io::PrimaryKey::Attribute("muni_code".into())),
+            ..Default::default()
+        };
+        b.write_postgis(t, &conn, &opts, notes)
+    };
+    by_primary(&base, &mut Notes::default()).unwrap();
+    let mut notes = Notes::default();
+    by_primary(&next, &mut notes).unwrap();
+    assert!(notes.info.iter().any(|n| n.contains("updated 1 rows and added 1")), "{:?}", notes.info);
+    assert_eq!(sql("SELECT string_agg(name, ', ' ORDER BY name) FROM og_upsert").as_deref(), Some("Changed, New"));
     let _ = sql("DROP TABLE IF EXISTS og_upsert");
 }
 

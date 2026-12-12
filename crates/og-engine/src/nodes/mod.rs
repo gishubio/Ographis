@@ -843,6 +843,7 @@ mod output;
 mod overture_dl;
 mod pointcloud089;
 pub use pointcloud089::class_port;
+mod anim097;
 mod audit;
 mod cartogram;
 mod changes;
@@ -856,7 +857,9 @@ mod geodata;
 mod h3_097;
 mod ifc096;
 mod lengths096;
+mod lineref097;
 mod locate096;
+mod minecraft097;
 mod movement096;
 mod place096;
 mod pointcloud090;
@@ -950,6 +953,9 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         tools095::TYPES,
         ifc096::TYPES,
         xsd097::TYPES,
+        lineref097::TYPES,
+        minecraft097::TYPES,
+        anim097::TYPES,
         engines096::TYPES,
         splats096::TYPES,
         place096::TYPES,

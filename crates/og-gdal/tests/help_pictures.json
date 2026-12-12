@@ -1,0 +1,1859 @@
+[
+ {
+  "tool": "Bufferer",
+  "read": {
+   "roads": "made_up_roads.geojson"
+  },
+  "into": {
+   "Input": "roads:Output"
+  },
+  "before": [
+   [
+    "roads:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "roads:Output",
+    "line",
+    35
+   ],
+   [
+    "tool:Buffered",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "distance": "400"
+  }
+ },
+ {
+  "tool": "Dissolver",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Input": "districts:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "districts:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Dissolved",
+    "result_area"
+   ]
+  ]
+ },
+ {
+  "tool": "Generalizer",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Input": "districts:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "districts:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Generalized",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "tolerance": "400",
+   "topology": "true"
+  }
+ },
+ {
+  "tool": "ShapeRounder",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Input": "districts:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "districts:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Rounded",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "radius": "400"
+  }
+ },
+ {
+  "tool": "ConvexHuller",
+  "read": {
+   "houses": "made_up_houses.geojson"
+  },
+  "into": {
+   "Input": "houses:Output"
+  },
+  "before": [
+   [
+    "houses:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "houses:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Output",
+    "result_area"
+   ]
+  ]
+ },
+ {
+  "tool": "ConcaveHuller",
+  "read": {
+   "houses": "made_up_houses.geojson"
+  },
+  "into": {
+   "Input": "houses:Output"
+  },
+  "before": [
+   [
+    "houses:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "houses:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Output",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "concavity": "1"
+  }
+ },
+ {
+  "tool": "BuildingGeneralizer",
+  "read": {
+   "houses": "made_up_houses.geojson"
+  },
+  "into": {
+   "Buildings": "houses:Output"
+  },
+  "before": [
+   [
+    "houses:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "houses:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Generalized",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "join": "12"
+  }
+ },
+ {
+  "tool": "VoronoiDiagrammer",
+  "read": {
+   "places": "places.geojson"
+  },
+  "into": {
+   "Points": "places:Output"
+  },
+  "before": [
+   [
+    "places:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "places:Output",
+    "point",
+    35
+   ],
+   [
+    "tool:Polygons",
+    "result_area"
+   ]
+  ]
+ },
+ {
+  "tool": "H3Indexer",
+  "read": {
+   "houses": "made_up_houses.geojson"
+  },
+  "into": {
+   "Input": "houses:Output"
+  },
+  "before": [
+   [
+    "houses:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "houses:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Output",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "resolution": "10",
+   "as": "count"
+  }
+ },
+ {
+  "tool": "PointsAlongLines",
+  "read": {
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Lines": "rivers:Output"
+  },
+  "before": [
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "rivers:Output",
+    "line",
+    35
+   ],
+   [
+    "tool:Points",
+    "result_point"
+   ]
+  ],
+  "params": {
+   "distance": "600"
+  }
+ },
+ {
+  "tool": "LineOffsetter",
+  "read": {
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Lines": "rivers:Output"
+  },
+  "before": [
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "rivers:Output",
+    "line",
+    35
+   ],
+   [
+    "tool:Lines",
+    "result_line"
+   ]
+  ],
+  "params": {
+   "distance": "250"
+  }
+ },
+ {
+  "tool": "Clipper",
+  "read": {
+   "roads": "made_up_roads.geojson",
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Clippee": "roads:Output",
+   "Clipper": "some:Passed"
+  },
+  "before": [
+   [
+    "some:Passed",
+    "frame"
+   ],
+   [
+    "roads:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "some:Passed",
+    "frame",
+    50
+   ],
+   [
+    "roads:Output",
+    "line",
+    35
+   ],
+   [
+    "tool:Inside",
+    "result_line"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "some",
+    "type": "Tester",
+    "in": {
+     "Input": "districts:Output"
+    },
+    "params": {
+     "test": "name < 'M'"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "ContourGenerator",
+  "read": {
+   "heights": "islands_heights.tif"
+  },
+  "into": {
+   "Heights": "heights:Output"
+  },
+  "before": [
+   [
+    "heights:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "heights:Output",
+    "heights",
+    35
+   ],
+   [
+    "tool:Contours",
+    "result_line"
+   ]
+  ],
+  "params": {
+   "interval": "20"
+  }
+ },
+ {
+  "tool": "TerrainAnalyzer",
+  "read": {
+   "heights": "islands_heights.tif"
+  },
+  "into": {
+   "Heights": "heights:Output"
+  },
+  "before": [
+   [
+    "heights:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "measure": "slope"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "LineSplitter",
+  "read": {
+   "road": "village_road.geojson"
+  },
+  "into": {
+   "Lines": "road:Output"
+  },
+  "before": [
+   [
+    "road:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Lines",
+    "parts_line:part"
+   ]
+  ],
+  "params": {
+   "at": "length",
+   "length": "60",
+   "part": "part"
+  }
+ },
+ {
+  "tool": "AreaOnAreaOverlayer",
+  "read": {
+   "districts": "made_up_districts.geojson",
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Areas": "some:Passed",
+   "Overlay": "wide:Buffered"
+  },
+  "before": [
+   [
+    "some:Passed",
+    "area"
+   ],
+   [
+    "wide:Buffered",
+    "frame"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Areas only",
+    "area"
+   ],
+   [
+    "tool:Overlay only",
+    "second_area"
+   ],
+   [
+    "tool:Both",
+    "result_area"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "some",
+    "type": "Tester",
+    "in": {
+     "Input": "districts:Output"
+    },
+    "params": {
+     "test": "name < 'K'"
+    }
+   },
+   {
+    "id": "wide",
+    "type": "Bufferer",
+    "in": {
+     "Input": "rivers:Output"
+    },
+    "params": {
+     "distance": "300"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "SpatialJoiner",
+  "read": {
+   "trees": "village_trees.geojson",
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Features": "trees:Output",
+   "Join": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ],
+   [
+    "trees:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "blocks:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Joined",
+    "result_point"
+   ],
+   [
+    "tool:Unjoined",
+    "second_point"
+   ]
+  ],
+  "params": {
+   "relation": "near",
+   "distance": "10"
+  }
+ },
+ {
+  "tool": "LineExtender",
+  "read": {
+   "road": "village_road.geojson"
+  },
+  "into": {
+   "Input": "road:Output"
+  },
+  "before": [
+   [
+    "road:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_line"
+   ],
+   [
+    "road:Output",
+    "line"
+   ]
+  ],
+  "params": {
+   "distance": "80"
+  }
+ },
+ {
+  "tool": "Snapper",
+  "read": {
+   "lamps": "lamps.geojson",
+   "road": "village_road.geojson"
+  },
+  "into": {
+   "Input": "lamps:Output",
+   "Fixed": "road:Output"
+  },
+  "before": [
+   [
+    "road:Output",
+    "line"
+   ],
+   [
+    "lamps:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "road:Output",
+    "line",
+    35
+   ],
+   [
+    "lamps:Output",
+    "point",
+    35
+   ],
+   [
+    "tool:Snapped",
+    "result_point"
+   ]
+  ],
+  "params": {
+   "tolerance": "20",
+   "to": "edges"
+  }
+ },
+ {
+  "tool": "CenterPointReplacer",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "blocks:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Point",
+    "result_point"
+   ]
+  ]
+ },
+ {
+  "tool": "PairMaker",
+  "read": {
+   "lamps": "lamps.geojson",
+   "trees": "village_trees.geojson"
+  },
+  "into": {
+   "From": "lamps:Output",
+   "To": "trees:Output"
+  },
+  "before": [
+   [
+    "trees:Output",
+    "other_point"
+   ],
+   [
+    "lamps:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Pairs",
+    "result_line"
+   ],
+   [
+    "trees:Output",
+    "other_point",
+    35
+   ],
+   [
+    "lamps:Output",
+    "point",
+    35
+   ]
+  ],
+  "params": {
+   "max_distance": "15"
+  }
+ },
+ {
+  "tool": "Deaggregator",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "all:Aggregated"
+  },
+  "before": [
+   [
+    "all:Aggregated",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Parts",
+    "parts_area:part"
+   ]
+  ],
+  "params": {
+   "part": "part"
+  },
+  "helpers": [
+   {
+    "id": "all",
+    "type": "Aggregator",
+    "in": {
+     "Input": "blocks:Output"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "PointsToLines",
+  "read": {
+   "trail": "made_up_trail.geojson"
+  },
+  "into": {
+   "Input": "points:Points"
+  },
+  "before": [
+   [
+    "points:Points",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_line"
+   ],
+   [
+    "points:Points",
+    "point",
+    35
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "points",
+    "type": "PointsAlongLines",
+    "in": {
+     "Lines": "trail:Output"
+    },
+    "params": {
+     "distance": "250"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "BoundingBoxReplacer",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_area"
+   ],
+   [
+    "blocks:Output",
+    "area",
+    35
+   ]
+  ]
+ },
+ {
+  "tool": "PolygonToLine",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "blocks:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Lines",
+    "result_line"
+   ]
+  ]
+ },
+ {
+  "tool": "LineToPolygon",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "edges:Lines"
+  },
+  "before": [
+   [
+    "edges:Lines",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Polygons",
+    "result_area"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "edges",
+    "type": "PolygonToLine",
+    "in": {
+     "Input": "blocks:Output"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "GridCreator",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Extent": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Grid",
+    "frame"
+   ],
+   [
+    "blocks:Output",
+    "area",
+    35
+   ]
+  ],
+  "params": {
+   "shape": "hexagon",
+   "size": "20"
+  }
+ },
+ {
+  "tool": "Scaler",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_area"
+   ],
+   [
+    "blocks:Output",
+    "area",
+    35
+   ]
+  ],
+  "params": {
+   "factor": "0.6",
+   "around": "each"
+  }
+ },
+ {
+  "tool": "Offsetter",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_area"
+   ],
+   [
+    "blocks:Output",
+    "area",
+    35
+   ]
+  ],
+  "params": {
+   "dx": "25",
+   "dy": "-15"
+  }
+ },
+ {
+  "tool": "Rotator",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Input": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_area"
+   ],
+   [
+    "blocks:Output",
+    "area",
+    35
+   ]
+  ],
+  "params": {
+   "angle": "30",
+   "around": "each"
+  }
+ },
+ {
+  "tool": "LineReverser",
+  "read": {
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Input": "rivers:Output"
+  },
+  "before": [
+   [
+    "rivers:Output",
+    "{\"stroke\": \"#4a6fa5\", \"width\": 2, \"arrows\": \"end\", \"arrow_size\": 4}"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "{\"stroke\": \"#c0392b\", \"width\": 2, \"arrows\": \"end\", \"arrow_size\": 4}"
+   ]
+  ]
+ },
+ {
+  "tool": "LineEndsExtractor",
+  "read": {
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Input": "rivers:Output"
+  },
+  "before": [
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "rivers:Output",
+    "line",
+    35
+   ],
+   [
+    "tool:First",
+    "result_point"
+   ],
+   [
+    "tool:Last",
+    "second_point"
+   ]
+  ]
+ },
+ {
+  "tool": "TopologyChecker",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Areas": [
+    "rounded:Rounded",
+    "moved:Output"
+   ]
+  },
+  "before": [
+   [
+    "rounded:Rounded",
+    "area"
+   ],
+   [
+    "moved:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Areas",
+    "area",
+    35
+   ],
+   [
+    "tool:Gaps",
+    "second_area"
+   ],
+   [
+    "tool:Overlaps",
+    "result_area"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "rounded",
+    "type": "ShapeRounder",
+    "in": {
+     "Input": "districts:Output"
+    },
+    "params": {
+     "radius": "300"
+    }
+   },
+   {
+    "id": "one",
+    "type": "Tester",
+    "in": {
+     "Input": "districts:Output"
+    },
+    "params": {
+     "test": "name = 'Ivydene'"
+    }
+   },
+   {
+    "id": "moved",
+    "type": "Offsetter",
+    "in": {
+     "Input": "one:Passed"
+    },
+    "params": {
+     "dx": "300",
+     "dy": "200"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "LineMerger",
+  "read": {
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Lines": "pieces:Lines"
+  },
+  "before": [
+   [
+    "pieces:Lines",
+    "parts_line:part"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Merged",
+    "result_line"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "pieces",
+    "type": "LineSplitter",
+    "in": {
+     "Lines": "rivers:Output"
+    },
+    "params": {
+     "at": "parts",
+     "pieces": "3",
+     "part": "part"
+    }
+   }
+  ]
+ },
+ {
+  "tool": "LocationFilter",
+  "read": {
+   "trees": "village_trees.geojson",
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Features": "trees:Output",
+   "Filter": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ],
+   [
+    "trees:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "blocks:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Passed",
+    "result_point"
+   ],
+   [
+    "tool:Failed",
+    "second_point"
+   ]
+  ],
+  "params": {
+   "relation": "near",
+   "distance": "10"
+  }
+ },
+ {
+  "tool": "AreaSplitter",
+  "read": {
+   "districts": "made_up_districts.geojson",
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Areas": "districts:Output",
+   "Lines": "rivers:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ],
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Areas",
+    "result_area"
+   ],
+   [
+    "rivers:Output",
+    "line",
+    35
+   ]
+  ]
+ },
+ {
+  "tool": "LineIntersector",
+  "read": {
+   "roads": "made_up_roads.geojson",
+   "rivers": "made_up_rivers.geojson"
+  },
+  "into": {
+   "Lines": "roads:Output",
+   "Other": "rivers:Output"
+  },
+  "before": [
+   [
+    "roads:Output",
+    "line"
+   ],
+   [
+    "rivers:Output",
+    "other_line"
+   ]
+  ],
+  "after": [
+   [
+    "roads:Output",
+    "line",
+    35
+   ],
+   [
+    "rivers:Output",
+    "other_line",
+    35
+   ],
+   [
+    "tool:Points",
+    "result_point"
+   ]
+  ]
+ },
+ {
+  "tool": "RandomPointsInArea",
+  "read": {
+   "blocks": "blocks.geojson"
+  },
+  "into": {
+   "Areas": "blocks:Output"
+  },
+  "before": [
+   [
+    "blocks:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "blocks:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Points",
+    "result_point"
+   ]
+  ],
+  "params": {
+   "count": "4"
+  }
+ },
+ {
+  "tool": "CartogramMaker",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Areas": "districts:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "districts:Output",
+    "area",
+    35
+   ],
+   [
+    "tool:Cartogram",
+    "result_area"
+   ]
+  ],
+  "params": {
+   "value": "people"
+  }
+ },
+ {
+  "tool": "FeatureDisplacer",
+  "read": {
+   "lamps": "lamps.geojson",
+   "road": "village_road.geojson"
+  },
+  "into": {
+   "Features": "lamps:Output",
+   "Lines": "road:Output"
+  },
+  "before": [
+   [
+    "road:Output",
+    "line"
+   ],
+   [
+    "lamps:Output",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "road:Output",
+    "line",
+    35
+   ],
+   [
+    "lamps:Output",
+    "point",
+    35
+   ],
+   [
+    "tool:Moved",
+    "result_point"
+   ]
+  ],
+  "params": {
+   "distance": "25"
+  }
+ },
+ {
+  "tool": "FocalStatistics",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Raster": "terrain:Output"
+  },
+  "before": [
+   [
+    "terrain:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "stat": "range",
+   "radius": "3"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "RasterResampler",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Raster": "terrain:Output"
+  },
+  "before": [
+   [
+    "terrain:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "cell": "400"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "RasterReclassifier",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Raster": "terrain:Output"
+  },
+  "before": [
+   [
+    "terrain:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "ranges": [
+    [
+     "",
+     "60",
+     "1"
+    ],
+    [
+     "60",
+     "100",
+     "2"
+    ],
+    [
+     "100",
+     "",
+     "3"
+    ]
+   ],
+   "otherwise": "empty"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "RasterPolygonizer",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Raster": "classes:Raster"
+  },
+  "before": [
+   [
+    "classes:Raster",
+    "raster"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Areas",
+    "parts_area:value"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "classes",
+    "type": "RasterReclassifier",
+    "in": {
+     "Raster": "terrain:Output"
+    },
+    "params": {
+     "ranges": [
+      [
+       "",
+       "60",
+       "1"
+      ],
+      [
+       "60",
+       "100",
+       "2"
+      ],
+      [
+       "100",
+       "",
+       "3"
+      ]
+     ]
+    }
+   }
+  ],
+  "raster_out": [
+   "classes:Raster"
+  ]
+ },
+ {
+  "tool": "Rasterizer",
+  "read": {
+   "districts": "made_up_districts.geojson",
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Features": "districts:Output",
+   "Like": "terrain:Output"
+  },
+  "before": [
+   [
+    "districts:Output",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "value": "people"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "DistanceRaster",
+  "read": {
+   "rivers": "made_up_rivers.geojson",
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Features": "rivers:Output",
+   "Like": "terrain:Output"
+  },
+  "before": [
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ],
+   [
+    "rivers:Output",
+    "line"
+   ]
+  ],
+  "params": {
+   "reach": "3000"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "KernelDensity",
+  "read": {
+   "houses": "made_up_houses.geojson"
+  },
+  "into": {
+   "Points": "middles:Point"
+  },
+  "before": [
+   [
+    "middles:Point",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "heat"
+   ]
+  ],
+  "params": {
+   "radius": "60",
+   "cell": "5"
+  },
+  "helpers": [
+   {
+    "id": "middles",
+    "type": "CenterPointReplacer",
+    "in": {
+     "Input": "houses:Output"
+    }
+   }
+  ],
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "PointInterpolator",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "into": {
+   "Points": "middles:Point"
+  },
+  "before": [
+   [
+    "middles:Point",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ],
+   [
+    "middles:Point",
+    "point"
+   ]
+  ],
+  "params": {
+   "value": "people",
+   "cell": "50"
+  },
+  "helpers": [
+   {
+    "id": "middles",
+    "type": "CenterPointReplacer",
+    "in": {
+     "Input": "districts:Output"
+    }
+   }
+  ],
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "CostDistance",
+  "read": {
+   "terrain": "terrain.tif",
+   "places": "made_up_districts.geojson"
+  },
+  "into": {
+   "Cost": "terrain:Output",
+   "From": "start:Point"
+  },
+  "before": [
+   [
+    "terrain:Output",
+    "heights"
+   ],
+   [
+    "start:Point",
+    "result_point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ],
+   [
+    "start:Point",
+    "result_point"
+   ]
+  ],
+  "helpers": [
+   {
+    "id": "one",
+    "type": "Tester",
+    "in": {
+     "Input": "places:Output"
+    },
+    "params": {
+     "test": "name = 'Ivydene'"
+    }
+   },
+   {
+    "id": "start",
+    "type": "CenterPointReplacer",
+    "in": {
+     "Input": "one:Passed"
+    }
+   }
+  ],
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "RasterCalculator",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "into": {
+   "Rasters": "terrain:Output"
+  },
+  "before": [
+   [
+    "terrain:Output",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "heights"
+   ]
+  ],
+  "params": {
+   "expression": "if(A > 80, A, null)"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "ImageClassifier",
+  "read": {
+   "image": "made_up_archipelago.tif"
+  },
+  "into": {
+   "Raster": "image:Output"
+  },
+  "before": [
+   [
+    "image:Output",
+    "raster"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "raster"
+   ]
+  ],
+  "params": {
+   "classes": "5"
+  },
+  "raster_out": [
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "HoleRemover",
+  "read": {
+   "districts": "made_up_districts.geojson"
+  },
+  "helpers": [
+   {
+    "id": "some",
+    "type": "Tester",
+    "in": {
+     "Input": "districts:Output"
+    },
+    "params": {
+     "test": "name <> 'Ivydene' and name <> 'Greystone'"
+    }
+   },
+   {
+    "id": "whole",
+    "type": "Dissolver",
+    "in": {
+     "Input": "some:Passed"
+    }
+   }
+  ],
+  "into": {
+   "Input": "whole:Dissolved"
+  },
+  "before": [
+   [
+    "whole:Dissolved",
+    "area"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_area"
+   ]
+  ]
+ },
+ {
+  "tool": "RasterFiller",
+  "read": {
+   "terrain": "terrain.tif"
+  },
+  "helpers": [
+   {
+    "id": "gaps",
+    "type": "RasterCalculator",
+    "in": {
+     "Rasters": "terrain:Output"
+    },
+    "params": {
+     "expression": "if(A > 85 and A < 95, null, A)"
+    }
+   }
+  ],
+  "into": {
+   "Raster": "gaps:Raster"
+  },
+  "before": [
+   [
+    "gaps:Raster",
+    "heights"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Raster",
+    "heights"
+   ]
+  ],
+  "params": {
+   "reach": "40"
+  },
+  "raster_out": [
+   "gaps:Raster",
+   "tool:Raster"
+  ]
+ },
+ {
+  "tool": "Densifier",
+  "read": {
+   "trail": "made_up_trail.geojson"
+  },
+  "helpers": [
+   {
+    "id": "segments",
+    "type": "LineSplitter",
+    "in": {
+     "Lines": "trail:Output"
+    },
+    "params": {
+     "at": "corners"
+    }
+   },
+   {
+    "id": "corners",
+    "type": "LineEndsExtractor",
+    "in": {
+     "Input": "segments:Lines"
+    }
+   },
+   {
+    "id": "segments2",
+    "type": "LineSplitter",
+    "in": {
+     "Lines": "tool:Output"
+    },
+    "params": {
+     "at": "corners"
+    }
+   },
+   {
+    "id": "corners2",
+    "type": "LineEndsExtractor",
+    "in": {
+     "Input": "segments2:Lines"
+    }
+   }
+  ],
+  "into": {
+   "Input": "trail:Output"
+  },
+  "params": {
+   "distance": "150"
+  },
+  "before": [
+   [
+    "trail:Output",
+    "line"
+   ],
+   [
+    "corners:First",
+    "point"
+   ]
+  ],
+  "after": [
+   [
+    "tool:Output",
+    "result_line"
+   ],
+   [
+    "corners2:First",
+    "result_point"
+   ]
+  ]
+ }
+]

@@ -104,8 +104,26 @@ pub(crate) fn write(table: &Table, conn: &str, opts: &DbWrite, notes: &mut Notes
     if name.is_empty() {
         return Err(GbError("Say which table to write to.".into()));
     }
+    let mut ds = open(Path::new(conn), true, &[])?;
+    // The schema must be there: creating one is for the people who look after the database.
+    let ask = if mssql {
+        format!("SELECT 1 AS found FROM sys.schemas WHERE name = {}", literal(schema))
+    } else {
+        format!("SELECT 1 FROM pg_namespace WHERE nspname = {}", literal(schema))
+    };
+    let found = ds
+        .execute_sql(ask, None, gdal::vector::sql::Dialect::DEFAULT)
+        .map_err(|e| gerr("Cannot ask the database for its schemas", e))?
+        .is_some_and(|mut rs| rs.features().next().is_some());
+    if !found {
+        return Err(GbError(format!("The database has no schema {}. Choose another, or ask for it to be created.", schema)));
+    }
+    let full = if schema == "public" || schema == "dbo" { name.to_string() } else { format!("{}.{}", schema, name) };
+    let there = ds.layer_by_name(&full).is_ok() || ds.layer_by_name(&format!("{}.{}", schema, name)).is_ok();
     let column = if opts.geom_column.trim().is_empty() { "geom" } else { opts.geom_column.trim() };
-    let key = crate::plan_key(table, if opts.append { None } else { opts.key.as_ref() }, "ogc_fid")?;
+    // The primary key is for a new table. Rows updated in a table that is there keep the
+    // attribute they are found by, also when it became the primary key of the table.
+    let key = crate::plan_key(table, if opts.append || (there && opts.update_key.is_some()) { None } else { opts.key.as_ref() }, "ogc_fid")?;
     let fid_column = launder(&key.column);
     let table = &key.table;
     let features: Vec<&Feature> = table.features.iter().collect();
@@ -126,22 +144,6 @@ pub(crate) fn write(table: &Table, conn: &str, opts: &DbWrite, notes: &mut Notes
         f.name = l;
     }
     let features: Vec<&Feature> = shaped.features.iter().collect();
-    let mut ds = open(Path::new(conn), true, &[])?;
-    // The schema must be there: creating one is for the people who look after the database.
-    let ask = if mssql {
-        format!("SELECT 1 AS found FROM sys.schemas WHERE name = {}", literal(schema))
-    } else {
-        format!("SELECT 1 FROM pg_namespace WHERE nspname = {}", literal(schema))
-    };
-    let found = ds
-        .execute_sql(ask, None, gdal::vector::sql::Dialect::DEFAULT)
-        .map_err(|e| gerr("Cannot ask the database for its schemas", e))?
-        .is_some_and(|mut rs| rs.features().next().is_some());
-    if !found {
-        return Err(GbError(format!("The database has no schema {}. Choose another, or ask for it to be created.", schema)));
-    }
-    let full = if schema == "public" || schema == "dbo" { name.to_string() } else { format!("{}.{}", schema, name) };
-    let there = ds.layer_by_name(&full).is_ok() || ds.layer_by_name(&format!("{}.{}", schema, name)).is_ok();
     let names = shaped.field_names();
     if let Some(bad) = names.iter().find(|n| n.eq_ignore_ascii_case(column) || n.eq_ignore_ascii_case(&fid_column)) {
         return Err(GbError(format!("The attribute {} clashes with a column that the table gets. Rename it with Manage attributes.", bad)));
@@ -403,7 +405,21 @@ fn update_rows(
             .or_else(|_| ds.layer_by_name(&format!("{}.{}", target.schema, target.name)))
             .map_err(|e| gerr(format!("Cannot open the table {}", target.full), e))?;
         let defn = l.defn();
-        let cols: Vec<String> = defn.fields().map(|f| f.name().to_lowercase()).collect();
+        let mut cols: Vec<String> = defn.fields().map(|f| f.name().to_lowercase()).collect();
+        // A primary key of whole numbers is the FID column, which GDAL does not list among
+        // the fields: a key such as gid is found there.
+        // SAFETY: the layer is valid, and GDAL owns the name it hands back.
+        let fid = unsafe {
+            let p = gdal_sys::OGR_L_GetFIDColumn(l.c_layer());
+            if p.is_null() {
+                String::new()
+            } else {
+                std::ffi::CStr::from_ptr(p).to_string_lossy().to_lowercase()
+            }
+        };
+        if !fid.is_empty() && !cols.contains(&fid) {
+            cols.push(fid);
+        }
         let geom = defn.geom_fields().next().map(|g| g.name()).filter(|g| !g.is_empty());
         (cols, geom)
     };

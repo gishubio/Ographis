@@ -20,3 +20,7 @@ geo.workspace = true
 wkt = "0.15"
 base64 = "0.23"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[build-dependencies]
+# The version information of the Windows program, from crates/windows_version.rs.
+winresource = { version = "0.1", default-features = false }
