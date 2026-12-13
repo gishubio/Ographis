@@ -42,20 +42,20 @@
   "components": [
     {
       "type": "library",
-      "bom-ref": "ab_glyph@0.2.32",
+      "bom-ref": "ab_glyph@0.2.33",
       "name": "ab_glyph",
-      "version": "0.2.32",
+      "version": "0.2.33",
       "description": "API for loading, scaling, positioning and rasterizing OpenType font glyphs.",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/ab_glyph@0.2.32",
+      "purl": "pkg:cargo/ab_glyph@0.2.33",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "01c0457472c38ea5bd1c3b5ada5e368271cb550be7a4ca4a0b4634e9913f6cc2"
+          "content": "b197ad61b81eb8cd7e6feaab2e6c3bbca6c3a6f0ab37555c193658a7ff2bffe9"
         }
       ],
       "externalReferences": [
@@ -8161,20 +8161,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "owned_ttf_parser@0.25.1",
+      "bom-ref": "owned_ttf_parser@0.25.3",
       "name": "owned_ttf_parser",
-      "version": "0.25.1",
+      "version": "0.25.3",
       "description": "ttf-parser plus support for owned data",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/owned_ttf_parser@0.25.1",
+      "purl": "pkg:cargo/owned_ttf_parser@0.25.3",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "36820e9051aca1014ddc75770aab4d68bc1e9e632f0f5627c4086bc216fb583b"
+          "content": "9940e65afd456f5d960fb31337ddc19f3ab0d29683527145bde9b68d6a1cf17f"
         }
       ],
       "externalReferences": [
@@ -14846,10 +14846,10 @@
       ]
     },
     {
-      "ref": "ab_glyph@0.2.32",
+      "ref": "ab_glyph@0.2.33",
       "dependsOn": [
         "ab_glyph_rasterizer@0.1.10",
-        "owned_ttf_parser@0.25.1"
+        "owned_ttf_parser@0.25.3"
       ]
     },
     {
@@ -17070,7 +17070,7 @@
     {
       "ref": "og-engine@0.97.3",
       "dependsOn": [
-        "ab_glyph@0.2.32",
+        "ab_glyph@0.2.33",
         "acadrust@0.6.9",
         "arrow-array@60.2.0",
         "arrow-cast@60.2.0",
@@ -17189,7 +17189,7 @@
       ]
     },
     {
-      "ref": "owned_ttf_parser@0.25.1",
+      "ref": "owned_ttf_parser@0.25.3",
       "dependsOn": [
         "ttf-parser@0.25.1"
       ]
