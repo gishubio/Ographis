@@ -187,14 +187,15 @@ jobs:
           path: dist
 
       - name: Attest the build
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             dist/${{ needs.build.outputs.name }}.zip
             dist/${{ needs.build.outputs.name }}.mcpb
 
+      # The SBOM must have a serial number, which build.ps1 gives it.
       - name: Attest the SBOM
-        uses: actions/attest-sbom@c604332985a26aa8cf1bdc465b92731239ec6b9e # v4.1.0
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: dist/${{ needs.build.outputs.name }}.zip
           sbom-path: dist/${{ needs.build.outputs.name }}.cdx.json

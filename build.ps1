@@ -457,6 +457,10 @@ if ($Package) {
     if ($bom.metadata.component.version -ne $appVersion) {
         Warn "ographis.cdx.json is for $($bom.metadata.component.version), not $appVersion. Make it again with: python tools\sbom.py"
     }
+    # Each release gets an SBOM of its own, with a serial number of its own, as CycloneDX asks and
+    # the attestation of the SBOM on GitHub needs. The one in the repository has none, so that
+    # tools\sbom.py --check can compare it.
+    $bom | Add-Member -NotePropertyName serialNumber -NotePropertyValue ("urn:uuid:" + [guid]::NewGuid().ToString()) -Force
     $bom.metadata | Add-Member -NotePropertyName timestamp -NotePropertyValue ((Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")) -Force
     $setup = Sub $gdalHome "etc\setup"
     $owner = @{}
