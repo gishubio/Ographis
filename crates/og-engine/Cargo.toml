@@ -56,7 +56,7 @@ las = { version = "0.11", features = ["laz"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 # Revit projects (.rvt), read without Revit by rvt-rs (Apache-2.0) and written as IFC4 for
 # the reader of IFC. Pinned: it changes quickly, and each version is checked here first.
-rvt = "=0.27.0"
+rvt = "=0.29.0"
 # MP4 video of the frames of an animation: AV1, which is free of royalties, by rav1e of
 # Xiph (BSD), in Rust alone: without its assembly, which needs NASM to build.
 rav1e = { version = "0.8", default-features = false, features = ["threading"] }
