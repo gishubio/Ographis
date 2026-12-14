@@ -75,4 +75,4 @@ arrow-array = { version = "60", default-features = false }
 arrow-schema = { version = "60", default-features = false }
 arrow-cast = { version = "60", default-features = false }
 # Draws the map icons of Maki, which come as SVG.
-resvg = { version = "0.50", default-features = false }
+resvg = { version = "0.51", default-features = false }
