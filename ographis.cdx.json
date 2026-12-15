@@ -5332,20 +5332,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "h3o@0.11.1",
+      "bom-ref": "h3o@0.11.2",
       "name": "h3o",
-      "version": "0.11.1",
+      "version": "0.11.2",
       "description": "A Rust implementation of the H3 geospatial indexing system.",
       "licenses": [
         {
           "expression": "BSD-3-Clause"
         }
       ],
-      "purl": "pkg:cargo/h3o@0.11.1",
+      "purl": "pkg:cargo/h3o@0.11.2",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "e09e90732a210d62fb37ce0452cac2b999aeff4ebd1998b53cf45290175b39b5"
+          "content": "c886d80afb9ff9dd0cf89444a8121a536a8407c2f3125a4f29d54784d0acc376"
         }
       ],
       "externalReferences": [
@@ -10246,20 +10246,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "roxmltree@0.21.2",
+      "bom-ref": "roxmltree@0.21.3",
       "name": "roxmltree",
-      "version": "0.21.2",
+      "version": "0.21.3",
       "description": "Represent an XML as a read-only tree.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/roxmltree@0.21.2",
+      "purl": "pkg:cargo/roxmltree@0.21.3",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
+          "content": "4a9cd7b33b8883867a277a43930e18c9ba8a6e0c4950fddc95e4bab50609787a"
         }
       ],
       "externalReferences": [
@@ -10451,20 +10451,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "rustls@0.23.48",
+      "bom-ref": "rustls@0.23.49",
       "name": "rustls",
-      "version": "0.23.48",
+      "version": "0.23.49",
       "description": "Rustls is a modern TLS library written in Rust.",
       "licenses": [
         {
           "expression": "Apache-2.0 OR ISC OR MIT"
         }
       ],
-      "purl": "pkg:cargo/rustls@0.23.48",
+      "purl": "pkg:cargo/rustls@0.23.49",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
+          "content": "4f50569e424c72a5b49c9f321ca3ecde65f8eb362d4e4c97d651575eb6bec11f"
         }
       ],
       "externalReferences": [
@@ -15952,7 +15952,7 @@
     {
       "ref": "e57@0.11.15",
       "dependsOn": [
-        "roxmltree@0.21.2"
+        "roxmltree@0.21.3"
       ]
     },
     {
@@ -16495,14 +16495,13 @@
       "dependsOn": []
     },
     {
-      "ref": "h3o@0.11.1",
+      "ref": "h3o@0.11.2",
       "dependsOn": [
         "ahash@0.8.16",
         "either@1.19.0",
         "float_eq@1.0.1",
         "h3o-bit@0.1.2",
-        "libm@0.2.16",
-        "ordered-float@5.5.1"
+        "libm@0.2.16"
       ]
     },
     {
@@ -17239,7 +17238,7 @@
         "encoding_rs@0.8.44",
         "flate2@1.1.11",
         "geo@0.34.0",
-        "h3o@0.11.1",
+        "h3o@0.11.2",
         "i_overlay@9.3.0",
         "image@0.25.10",
         "kamadak-exif@0.6.2",
@@ -17255,7 +17254,7 @@
         "regex@1.13.2",
         "resvg@0.51.0",
         "ring@0.17.14",
-        "roxmltree@0.21.2",
+        "roxmltree@0.21.3",
         "rstar@0.14.0",
         "rvt@0.29.0",
         "serde@1.0.230",
@@ -17279,7 +17278,7 @@
         "p12-keystore@0.4.2",
         "rayon@1.12.0",
         "rustls-platform-verifier@0.7.1",
-        "rustls@0.23.48",
+        "rustls@0.23.49",
         "serde_json@1.0.157",
         "spreadsheet-ods@1.0.4",
         "umya-spreadsheet@3.1.1",
@@ -17883,7 +17882,7 @@
       "dependsOn": []
     },
     {
-      "ref": "roxmltree@0.21.2",
+      "ref": "roxmltree@0.21.3",
       "dependsOn": [
         "memchr@2.8.4"
       ]
@@ -17947,7 +17946,7 @@
       "ref": "rustls-platform-verifier@0.7.1",
       "dependsOn": [
         "log@0.4.35",
-        "rustls@0.23.48",
+        "rustls@0.23.49",
         "windows-sys@0.61.2"
       ]
     },
@@ -17961,7 +17960,7 @@
       ]
     },
     {
-      "ref": "rustls@0.23.48",
+      "ref": "rustls@0.23.49",
       "dependsOn": [
         "aws-lc-rs@1.19.0",
         "log@0.4.35",
@@ -18543,7 +18542,7 @@
         "percent-encoding@2.3.2",
         "rustls-pki-types@1.16.0",
         "rustls-platform-verifier@0.7.1",
-        "rustls@0.23.48",
+        "rustls@0.23.49",
         "ureq-proto@0.7.2",
         "utf8-zero@0.8.1",
         "webpki-roots@1.0.12",
@@ -18568,7 +18567,7 @@
         "kurbo@0.13.1",
         "log@0.4.35",
         "pico-args@0.5.0",
-        "roxmltree@0.21.2",
+        "roxmltree@0.21.3",
         "simplecss@0.2.2",
         "siphasher@1.0.4",
         "strict-num@0.1.1",

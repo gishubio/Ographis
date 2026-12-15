@@ -235,7 +235,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | glutin_wgl_sys | 0.6.1 | Apache-2.0 | https://github.com/rust-windowing/glutin |
 | gpu-allocator | 0.28.0 | MIT OR Apache-2.0 | https://github.com/Traverse-Research/gpu-allocator |
 | guillotiere | 0.7.0 | MIT/Apache-2.0 | https://github.com/nical/guillotiere |
-| h3o | 0.11.1 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o |
+| h3o | 0.11.2 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o |
 | h3o-bit | 0.1.2 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o-bit |
 | half | 2.7.1 | MIT OR Apache-2.0 | https://github.com/VoidStarKat/half-rs |
 | harfrust | 0.12.0 | MIT | https://github.com/harfbuzz/harfrust |
@@ -422,7 +422,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | rgb | 0.8.53 | MIT | https://github.com/kornelski/rust-rgb |
 | ring | 0.17.14 | Apache-2.0 AND ISC | https://github.com/briansmith/ring |
 | robust | 1.2.0 | MIT OR Apache-2.0 | https://github.com/georust/robust |
-| roxmltree | 0.21.2 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/roxmltree |
+| roxmltree | 0.21.3 | MIT OR Apache-2.0 | https://github.com/RazrFalcon/roxmltree |
 | rstar | 0.14.0 | MIT OR Apache-2.0 | https://github.com/georust/rstar |
 | rust_decimal | 1.43.0 | MIT | https://github.com/paupino/rust-decimal |
 | rust_decimal_macros | 1.40.0 | MIT | https://github.com/paupino/rust-decimal |
@@ -430,7 +430,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | rustc-hash | 2.1.4 | Apache-2.0 OR MIT | https://github.com/rust-lang/rustc-hash |
 | rustc_version | 0.4.1 | MIT OR Apache-2.0 | https://github.com/djc/rustc-version-rs |
 | rusticata-macros | 4.1.0 | MIT/Apache-2.0 | https://github.com/rusticata/rusticata-macros.git |
-| rustls | 0.23.48 | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/rustls |
+| rustls | 0.23.49 | Apache-2.0 OR ISC OR MIT | https://github.com/rustls/rustls |
 | rustls-pki-types | 1.16.0 | MIT OR Apache-2.0 | https://github.com/rustls/pki-types |
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | https://github.com/rustls/rustls-platform-verifier |
 | rustls-webpki | 0.103.17 | ISC | https://github.com/rustls/webpki |
@@ -34107,7 +34107,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### h3o 0.11.1
+### h3o 0.11.2
 
 `LICENSE`
 
@@ -66036,7 +66036,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### roxmltree 0.21.2
+### roxmltree 0.21.3
 
 `LICENSE-APACHE`
 
@@ -67253,7 +67253,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### rustls 0.23.48
+### rustls 0.23.49
 
 `LICENSE-APACHE`
 
