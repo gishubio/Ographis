@@ -1503,7 +1503,7 @@ fn tools_have_names_that_say_what_they_do() {
     hidden.sort();
     assert_eq!(
         hidden,
-        ["AttributeFileReader", "LayeredPdfWriter", "PointOnAreaOverlayer", "PostgisReader", "PostgisWriter", "QgisProjectWriter", "WebMapWriter"]
+        ["AttributeFileReader", "LayeredPdfWriter", "PointOnAreaOverlayer", "PostgisReader", "PostgisWriter", "QgisProjectWriter", "SldWriter", "WebMapWriter"]
     );
 
     // A workspace saved before the change has the old names on the nodes the user did not
@@ -4969,5 +4969,150 @@ fn interpolation_says_at_once_what_it_is_about_to_do() {
     assert_eq!(r.errors, 0);
     // A large raster takes a while, so the log says what it is about to do before it begins.
     assert!(r.log.iter().any(|l| l.msg.starts_with("Interpolate: 5 points to ") && l.msg.ends_with(" cells, by inverse distance")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---------- Version 0.97.4 ----------
+
+#[test]
+fn a_qgis_style_is_drawn_and_written_as_sld() {
+    let dir = tmp("qml_sld");
+    std::fs::write(
+        dir.join("areas.csv"),
+        "kind;name;wkt\nlake;Big lake;\"POLYGON ((0 0, 1000 0, 1000 1000, 0 1000, 0 0))\"\nfield;Rye;\"POLYGON ((1000 0, 2000 0, 2000 1000, 1000 1000, 1000 0))\"\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join("styles")).unwrap();
+    std::fs::write(
+        dir.join("styles/land.qml"),
+        r#"<!DOCTYPE qgis PUBLIC 'http://mrcc.com/qgis.dtd' 'SYSTEM'>
+<qgis version="3.40.0-Bratislava" hasScaleBasedVisibilityFlag="0" labelsEnabled="1">
+  <renderer-v2 type="categorizedSymbol" attr="kind">
+    <categories>
+      <category value="lake" symbol="0" label="Lakes" render="true" type="string"/>
+      <category value="field" symbol="1" label="Fields" render="true" type="string"/>
+    </categories>
+    <symbols>
+      <symbol type="fill" name="0" alpha="1"><layer class="SimpleFill" enabled="1"><Option type="Map">
+        <Option name="color" value="0,0,255,255"/><Option name="outline_style" value="no"/></Option></layer></symbol>
+      <symbol type="fill" name="1" alpha="1"><layer class="SimpleFill" enabled="1"><Option type="Map">
+        <Option name="color" value="255,255,0,255"/><Option name="outline_style" value="no"/></Option></layer></symbol>
+    </symbols>
+  </renderer-v2>
+  <labeling type="simple"><settings><text-style fieldName="name" fontSize="10" fontSizeUnit="Point"/></settings></labeling>
+</qgis>"#,
+    )
+    .unwrap();
+    let ws = Workspace::from_json(
+        r##"{
+      "nodes": [
+        {"id": "areas", "type": "Reader", "name": "Land", "params": {"path": "areas.csv", "crs": "EPSG:3006"}},
+        {"id": "map", "type": "MapRenderer", "params": {"width": "200", "margin": "0", "layers": [
+          {"from": "areas:Output", "fill": "#ff0000", "stroke": "none", "width": 0, "qml": "styles/land.qml"}
+        ]}},
+        {"id": "sld", "type": "SldWriter", "params": {"path": "out/styles", "format": "sld", "layers": [
+          {"from": "areas:Output", "name": "land use", "qml": "styles/land.qml"}
+        ]}},
+        {"id": "one", "type": "SldWriter", "params": {"path": "out/land.sld", "format": "sld", "layers": [
+          {"from": "areas:Output", "fill": "#00ff00", "label": "name"}
+        ]}},
+        {"id": "gone", "type": "SldWriter", "params": {"path": "out/gone", "format": "sld", "layers": [
+          {"from": "areas:Output", "qml": "styles/missing.qml"}
+        ]}}
+      ],
+      "edges": [
+        {"from": ["areas", "Output"], "to": ["map", "Layers"]},
+        {"from": ["areas", "Output"], "to": ["sld", "Layers"]},
+        {"from": ["areas", "Output"], "to": ["one", "Layers"]},
+        {"from": ["areas", "Output"], "to": ["gone", "Layers"]}
+      ]
+    }"##,
+    )
+    .unwrap();
+    let r = run(&ws, None, &dir);
+    // The map draws each area in the colour of its class in the style, not the red of the form.
+    let m = r.output("map", "Map").unwrap();
+    let img = m.image.as_ref().unwrap();
+    let px = |x: usize, y: usize| img.rgba[(y * img.width as usize + x) * 4..(y * img.width as usize + x) * 4 + 3].to_vec();
+    assert_eq!(px(8, 8), [0, 0, 255], "the lake is blue");
+    assert_eq!(px(192, 8), [255, 255, 0], "the field is yellow");
+    assert!(r.log.iter().any(|l| l.msg.contains("has the style land.qml")), "{:?}", r.log.iter().map(|l| &l.msg).collect::<Vec<_>>());
+    // A style in a folder, named after the layer, with a rule for each class and the labels.
+    let sld = std::fs::read_to_string(dir.join("out/styles/land_use.sld")).unwrap();
+    assert!(sld.contains("<Title>Lakes</Title>") && sld.contains("<CssParameter name=\"fill\">#0000ff</CssParameter>"), "{}", sld);
+    assert!(sld.contains("<ogc:Literal>field</ogc:Literal>") && sld.contains("<TextSymbolizer>") && sld.contains("<ogc:PropertyName>name</ogc:PropertyName>"));
+    // One layer to one file, as named.
+    let one = std::fs::read_to_string(dir.join("out/land.sld")).unwrap();
+    assert!(one.contains("#00ff00") && one.contains("<Name>Land</Name>"), "{}", one);
+    assert!(r.nodes["gone"].error.as_ref().unwrap().contains("missing.qml cannot be read"), "{:?}", r.nodes["gone"].error);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_large_file_goes_through_a_chunk_at_a_time() {
+    let dir = tmp("chunks");
+    let mut text = String::from("id;value;wkt\n");
+    for i in 0..230_001 {
+        text.push_str(&format!("{};{};POINT ({} {})\n", i, i % 1000, 300000 + i, 6400000));
+    }
+    std::fs::write(dir.join("rows.csv"), &text).unwrap();
+    let model = |parts: &str| {
+        Workspace::from_json(
+            &r##"{"nodes": [
+          {"id": "in", "type": "Reader", "params": {"path": "rows.csv", "crs": "EPSG:3006", "parts": "PARTS"}},
+          {"id": "t", "type": "Tester", "params": {"test": "value >= 100"}},
+          {"id": "c", "type": "AttributeCreator", "params": {"name": "number", "expression": "$id"}},
+          {"id": "out", "type": "Writer", "params": {"path": "PARTS/passed.csv", "geometry": "wkt"}},
+          {"id": "failed", "type": "Writer", "params": {"path": "PARTS/failed.csv"}},
+          {"id": "look", "type": "Viewer", "params": {}}
+        ], "edges": [
+          {"from": ["in", "Output"], "to": ["t", "Input"]},
+          {"from": ["t", "Passed"], "to": ["c", "Input"]},
+          {"from": ["c", "Output"], "to": ["out", "Input"]},
+          {"from": ["t", "Failed"], "to": ["failed", "Input"]},
+          {"from": ["c", "Output"], "to": ["look", "Input"]}
+        ]}"##
+                .replace("PARTS", parts),
+        )
+        .unwrap()
+    };
+    let r = run(&model("always"), None, &dir);
+    show(&r);
+    assert_eq!(r.errors, 0);
+    // The same files as all at once, the numbers of the features going on over the chunks.
+    let whole = run(&model("never"), None, &dir);
+    assert_eq!(whole.errors, 0);
+    for f in ["passed.csv", "failed.csv"] {
+        let (a, b) = (std::fs::read_to_string(dir.join("always").join(f)).unwrap(), std::fs::read_to_string(dir.join("never").join(f)).unwrap());
+        assert!(a == b, "{} differs", f);
+    }
+    let passed = std::fs::read_to_string(dir.join("always/passed.csv")).unwrap();
+    assert_eq!(passed.lines().count(), 1 + 207_000);
+    assert!(passed.lines().last().unwrap().starts_with("229999;999;207000;"), "{}", passed.lines().last().unwrap());
+    // What is kept to look at is the first chunk; the counts are those of all.
+    let input = &r.nodes["in"];
+    assert_eq!((input.outputs["Output"].len(), input.chunked["Output"]), (100_000, 230_001));
+    assert_eq!(r.nodes["t"].chunked["Failed"], 23_001);
+    assert_eq!(r.nodes["look"].inputs["Input"].len(), r.nodes["c"].outputs["Output"].len());
+    assert!(r.log.iter().any(|l| l.msg.starts_with("Input: 230 001 out") && l.msg.contains("read in 3 chunks")), "{:?}", r.log);
+    assert!(r.log.iter().any(|l| l.msg.starts_with("Test: 230 001 in → Passed 207 000, Failed 23 001 out")));
+
+    // A type that changes after the first chunk, and would be written wrong, stops the run.
+    let mut changing = model("always");
+    changing.nodes[2].params.insert("expression".into(), serde_json::json!("if(id < 150000, 1, 1.5)"));
+    let r = run(&changing, None, &dir);
+    let e = r.nodes["c"].error.as_ref().unwrap();
+    assert!(e.starts_with("number became decimal numbers after 100 000 features in Create attribute"), "{}", e);
+    assert_eq!(r.nodes["out"].status, Status::Skipped);
+    assert!(r.nodes["out"].error.as_ref().unwrap().contains("What it wrote is not whole"));
+
+    // A tool that needs all features at once keeps the file whole.
+    let mut sorted = model("always");
+    sorted.nodes[2].kind = "Sorter".into();
+    sorted.nodes[2].params = serde_json::from_str(r#"{"sort_keys": "value"}"#).unwrap();
+    let r = run(&sorted, None, &dir);
+    assert!(r.nodes["in"].chunked.is_empty() && r.nodes["in"].outputs["Output"].len() == 230_001);
+    // And says why in the log.
+    assert!(r.log.iter().any(|l| l.msg.contains("rows.csv is read whole, as Sort needs all features at once")), "{:?}", r.log);
     let _ = std::fs::remove_dir_all(&dir);
 }

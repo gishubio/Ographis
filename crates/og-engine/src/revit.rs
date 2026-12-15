@@ -36,7 +36,7 @@ pub fn to_ifc(path: &Path, notes: &mut Notes, say: &dyn Fn(crate::run::Level, &s
 
 /// The version of rvt-rs, as Cargo.toml pins it.
 fn version() -> &'static str {
-    "0.27.0"
+    "0.29.0"
 }
 
 /// What the log says of a reading, from the diagnostics of rvt-rs: the release of Revit and

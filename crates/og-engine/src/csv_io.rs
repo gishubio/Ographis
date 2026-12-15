@@ -336,6 +336,46 @@ pub fn parse_csv(text: &str, opts: &CsvReadOpts, notes: &mut Notes) -> Result<Ta
 }
 
 fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Result<Table> {
+    parse_csv_planned(text, opts, notes, progress, None)
+}
+
+/// What the first pass over a large file found, so that each block of it is read in the
+/// same way: the delimiter, the types and dates of the columns over the whole file, and
+/// the coordinate system once it is known.
+#[derive(Debug, Clone, Default)]
+struct Plan {
+    delimiter: char,
+    types: Vec<FieldType>,
+    dates: Vec<bool>,
+    crs: Option<u32>,
+}
+
+/// For each column: whether it has a value, whether all are whole numbers, and whether all
+/// are numbers.
+fn column_kinds(rows: &[&[std::borrow::Cow<str>]], ncol: usize, decimal_comma: bool) -> Vec<(bool, bool, bool)> {
+    (0..ncol)
+        .map(|c| {
+            let (mut any, mut all_int, mut numeric) = (false, true, true);
+            for r in rows {
+                let v = r.get(c).map(|s| s.trim()).unwrap_or("");
+                if v.is_empty() {
+                    continue;
+                }
+                any = true;
+                match number_shape(v, decimal_comma) {
+                    Some(is_int) => all_int &= is_int && v.parse::<i64>().is_ok(),
+                    None => {
+                        numeric = false;
+                        break;
+                    }
+                }
+            }
+            (any, all_int, numeric)
+        })
+        .collect()
+}
+
+fn parse_csv_planned(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &dyn Fn(u64, Option<u64>) -> bool, plan: Option<&Plan>) -> Result<Table> {
     // Lines before the names, such as a title, passed over.
     let mut text = text;
     for _ in 0..opts.skip_lines {
@@ -346,7 +386,7 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
     }
     let quote = opts.quote_char();
     let first = text.lines().find(|l| !l.trim().is_empty()).ok_or_else(|| GbError("The file is empty.".into()))?;
-    let d = opts.delimiter.unwrap_or_else(|| detect_delimiter(first, quote));
+    let d = plan.map(|p| p.delimiter).or(opts.delimiter).unwrap_or_else(|| detect_delimiter(first, quote));
     let all = Rows::parse(text, d, quote);
     if all.len() == 0 {
         return err("The file is empty.");
@@ -370,43 +410,36 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
         return err("A decimal comma does not go with a comma as the delimiter: the numbers would be split. Choose the delimiter or Point.");
     }
 
-    // Type per column: integer, decimal or text.
-    let mut types = Vec::with_capacity(ncol);
-    for c in 0..ncol {
-        let (mut any, mut all_int, mut numeric) = (false, true, true);
-        for r in &rows {
-            let v = r.get(c).map(|s| s.trim()).unwrap_or("");
-            if v.is_empty() {
-                continue;
-            }
-            any = true;
-            match number_shape(v, decimal_comma) {
-                Some(is_int) => all_int &= is_int && v.parse::<i64>().is_ok(),
-                None => {
-                    numeric = false;
-                    break;
+    // Type per column: integer, decimal or text; over the whole file, when it is read in parts.
+    let types: Vec<FieldType> = match plan {
+        Some(p) if p.types.len() == ncol => p.types.clone(),
+        _ => column_kinds(&rows, ncol, decimal_comma)
+            .into_iter()
+            .map(|(any, all_int, numeric)| {
+                if !any || !numeric {
+                    FieldType::Text
+                } else if all_int {
+                    FieldType::Int
+                } else {
+                    FieldType::Real
                 }
-            }
-        }
-        types.push(if !any || !numeric {
-            FieldType::Text
-        } else if all_int {
-            FieldType::Int
-        } else {
-            FieldType::Real
-        });
-    }
+            })
+            .collect(),
+    };
 
     // Text columns where every value is a date in the format given become dates.
     let pattern = opts.date_format.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(date_pattern);
-    let dates: Vec<bool> = (0..ncol)
-        .map(|c| {
-            let Some(p) = &pattern else { return false };
-            let mut values = rows.iter().map(|r| r.get(c).map(|s| s.trim()).unwrap_or("")).filter(|v| !v.is_empty()).peekable();
-            types[c] == FieldType::Text && values.peek().is_some() && values.all(|v| as_iso_date(v, p).is_some())
-        })
-        .collect();
-    if let Some(f) = &opts.date_format {
+    let dates: Vec<bool> = match plan {
+        Some(p) if p.dates.len() == ncol => p.dates.clone(),
+        _ => (0..ncol)
+            .map(|c| {
+                let Some(p) = &pattern else { return false };
+                let mut values = rows.iter().map(|r| r.get(c).map(|s| s.trim()).unwrap_or("")).filter(|v| !v.is_empty()).peekable();
+                types[c] == FieldType::Text && values.peek().is_some() && values.all(|v| as_iso_date(v, p).is_some())
+            })
+            .collect(),
+    };
+    if let (Some(f), None) = (&opts.date_format, plan) {
         let named: Vec<&str> = (0..ncol).filter(|c| dates[*c]).map(|c| names[c].as_str()).collect();
         if named.is_empty() {
             notes.warn(format!("No column holds only dates in the format {}.", f.trim()));
@@ -492,7 +525,7 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
     }
 
     let has_geom_cols = wkt_col.is_some() || xi.is_some();
-    let mut crs = if has_geom_cols { opts.crs } else { None };
+    let mut crs = if has_geom_cols { opts.crs.or(plan.and_then(|p| p.crs)) } else { None };
     if has_geom_cols && crs.is_none() {
         crs = Some(guess_crs(&mut features, xi.map(|i| lower[i].as_str()), notes)?);
     }
@@ -503,6 +536,237 @@ fn parse_csv_with(text: &str, opts: &CsvReadOpts, notes: &mut Notes, progress: &
     });
     let fields = names.into_iter().zip(types).enumerate().filter(|(i, _)| Some(*i) != wkt_col).map(|(_, (n, t))| Field::new(n, t)).collect();
     Ok(Table { mesh: None, points: None, series: None, fields, crs, features, raster: false, image: None, grid: None })
+}
+
+/// How many bytes of a large file are read at a time when it is read in parts.
+const BLOCK: usize = 32 << 20;
+
+/// Goes through a file a block of whole rows at a time, after the lines to pass over and
+/// the row of names: `each` gets the row of names and the block, and answers whether to go
+/// on. A row is not cut in two, also where a quoted value holds a line break.
+/// What is given each block of a file: the row of names and the block, answering whether to go on.
+type BlockSink<'a> = dyn FnMut(&[u8], &[u8]) -> Result<bool> + 'a;
+
+fn blocks(path: &Path, skip_lines: usize, quote: Option<char>, block: usize, each: &mut BlockSink) -> Result<()> {
+    use std::io::{BufRead, Read};
+    let named = |e: std::io::Error| GbError(format!("Cannot read {}: {}", path.display(), e));
+    let mut r = std::io::BufReader::with_capacity(1 << 20, std::fs::File::open(path).map_err(named)?);
+    let mut header = Vec::new();
+    for _ in 0..skip_lines {
+        header.clear();
+        r.read_until(b'\n', &mut header).map_err(named)?;
+    }
+    // The row of names: the first that is not empty.
+    loop {
+        header.clear();
+        if r.read_until(b'\n', &mut header).map_err(named)? == 0 {
+            return err("The file is empty.");
+        }
+        if !header.iter().all(|b| b.is_ascii_whitespace()) {
+            break;
+        }
+    }
+    let q = quote.and_then(|c| u8::try_from(c as u32).ok());
+    let mut buf: Vec<u8> = Vec::with_capacity(block + (1 << 20));
+    // Whether a block has been given: a file of names alone gives one, empty.
+    let mut gave = false;
+    loop {
+        let had = buf.len();
+        buf.resize(had + block, 0);
+        let mut got = 0;
+        while had + got < buf.len() {
+            let n = r.read(&mut buf[had + got..]).map_err(named)?;
+            if n == 0 {
+                break;
+            }
+            got += n;
+        }
+        buf.truncate(had + got);
+        let end = got < block;
+        if end {
+            if !gave || !buf.iter().all(|b| b.is_ascii_whitespace()) {
+                each(&header, &buf)?;
+            }
+            return Ok(());
+        }
+        // The last line break outside quotes.
+        let mut inside = false;
+        let mut cut = None;
+        for (i, b) in buf.iter().enumerate() {
+            if Some(*b) == q {
+                inside = !inside;
+            } else if *b == b'\n' && !inside {
+                cut = Some(i);
+            }
+        }
+        let Some(cut) = cut else { continue };
+        let rest = buf.split_off(cut + 1);
+        gave = true;
+        if !each(&header, &buf)? {
+            return Ok(());
+        }
+        buf = rest;
+    }
+}
+
+/// Reads a large CSV file in parts of at most `size` rows, each handed to `each`, which
+/// answers whether to go on: a first pass over the file finds the types of the columns, so
+/// that every part has those a whole read would give. Answers false, having read nothing,
+/// for a file in an encoding of two bytes, which is read whole.
+pub fn read_csv_parts(
+    path: &Path,
+    opts: &CsvReadOpts,
+    size: usize,
+    notes: &mut Notes,
+    progress: &dyn Fn(u64, Option<u64>) -> bool,
+    each: &mut dyn FnMut(Table) -> Result<bool>,
+) -> Result<bool> {
+    read_csv_blocks(path, opts, size, BLOCK, notes, progress, each)
+}
+
+/// As read_csv_parts, a block of `block` bytes at a time.
+fn read_csv_blocks(
+    path: &Path,
+    opts: &CsvReadOpts,
+    size: usize,
+    block: usize,
+    notes: &mut Notes,
+    progress: &dyn Fn(u64, Option<u64>) -> bool,
+    each: &mut dyn FnMut(Table) -> Result<bool>,
+) -> Result<bool> {
+    if opts.encoding.as_deref().is_some_and(|e| e.to_lowercase().contains("16")) {
+        return Ok(false);
+    }
+    let quote = opts.quote_char();
+    let text_of = |header: &[u8], block: &[u8], notes: &mut Notes| -> Result<String> {
+        let mut bytes = Vec::with_capacity(header.len() + block.len() + 1);
+        bytes.extend_from_slice(header);
+        if !header.ends_with(b"\n") {
+            bytes.push(b'\n');
+        }
+        bytes.extend_from_slice(block);
+        decode_owned(bytes, opts.encoding.as_deref(), notes)
+    };
+    // The first pass: the delimiter, and the types and dates over all rows.
+    let mut plan = Plan::default();
+    let mut kinds: Vec<(bool, bool, bool)> = Vec::new();
+    let mut dates: Vec<bool> = Vec::new();
+    let mut names = 0usize;
+    let pattern = opts.date_format.as_deref().map(str::trim).filter(|f| !f.is_empty()).map(date_pattern);
+    let mut quiet = Notes::default();
+    blocks(path, opts.skip_lines, quote, block, &mut |header, block| {
+        if !progress(0, None) {
+            return Err(GbError(crate::model::STOPPED.into()));
+        }
+        let text = text_of(header, block, &mut quiet)?;
+        let first = text.lines().next().unwrap_or("");
+        if kinds.is_empty() {
+            plan.delimiter = opts.delimiter.unwrap_or_else(|| detect_delimiter(first, quote));
+        }
+        let all = Rows::parse(&text, plan.delimiter, quote);
+        let ncol = all.row(0).len();
+        let decimal_comma = opts.decimal_comma.unwrap_or(plan.delimiter != ',');
+        let rows: Vec<&[std::borrow::Cow<str>]> = (1..all.len()).map(|r| all.row(r)).collect();
+        let these = column_kinds(&rows, ncol, decimal_comma);
+        if kinds.is_empty() {
+            names = ncol;
+            kinds = these;
+            dates = vec![pattern.is_some(); ncol];
+        } else {
+            for (k, t) in kinds.iter_mut().zip(these) {
+                *k = (k.0 || t.0, k.1 && (t.1 || !t.0), k.2 && (t.2 || !t.0));
+            }
+        }
+        if let Some(p) = &pattern {
+            for (c, d) in dates.iter_mut().enumerate() {
+                if *d {
+                    *d = rows.iter().map(|r| r.get(c).map(|s| s.trim()).unwrap_or("")).filter(|v| !v.is_empty()).all(|v| as_iso_date(v, p).is_some());
+                }
+            }
+        }
+        Ok(true)
+    })?;
+    plan.types = kinds
+        .iter()
+        .map(|&(any, all_int, numeric)| {
+            if !any || !numeric {
+                FieldType::Text
+            } else if all_int {
+                FieldType::Int
+            } else {
+                FieldType::Real
+            }
+        })
+        .collect();
+    plan.dates = dates.iter().zip(&plan.types).zip(&kinds).map(|((d, t), k)| *d && *t == FieldType::Text && k.0).collect();
+    if plan.types.len() != names {
+        return err("The columns of the file could not be told apart.");
+    }
+    if let Some(f) = &opts.date_format {
+        let named = plan.dates.iter().filter(|d| **d).count();
+        if named == 0 {
+            notes.warn(format!("No column holds only dates in the format {}.", f.trim()));
+        }
+    }
+    // The second pass: the rows, a part at a time.
+    let block_opts = CsvReadOpts { skip_lines: 0, delimiter: Some(plan.delimiter), ..opts.clone() };
+    let mut pending: Option<Table> = None;
+    let mut read = 0u64;
+    let mut going = true;
+    let mut seen_notes: Vec<String> = Vec::new();
+    blocks(path, opts.skip_lines, quote, block, &mut |header, block| {
+        let text = text_of(header, block, &mut quiet)?;
+        let mut block_notes = Notes::default();
+        let t = parse_csv_planned(&text, &block_opts, &mut block_notes, &|_, _| true, Some(&plan))?;
+        // The coordinate system guessed from the first block holds for the rest.
+        if plan.crs.is_none() {
+            plan.crs = t.crs;
+        }
+        for i in block_notes.info {
+            if !seen_notes.contains(&i) {
+                notes.info(i.clone());
+                seen_notes.push(i);
+            }
+        }
+        for w in block_notes.warnings {
+            if !seen_notes.contains(&w) {
+                notes.warn(w.clone());
+                seen_notes.push(w);
+            }
+        }
+        // Parts of `size` rows, as the blocks give them.
+        let mut t = t;
+        loop {
+            let room = size - pending.as_ref().map_or(0, |p| p.len());
+            let rest = if t.len() > room { Some(t.features.split_off(room)) } else { None };
+            read += t.len() as u64;
+            match pending.as_mut() {
+                Some(p) => p.features.append(&mut t.features),
+                None => {
+                    let mut first = t.like();
+                    first.features = std::mem::take(&mut t.features);
+                    pending = Some(first);
+                }
+            }
+            if pending.as_ref().is_some_and(|p| p.len() >= size) {
+                let full = pending.take().expect("full");
+                if !progress(read, None) || !each(full)? {
+                    going = false;
+                    return Ok(false);
+                }
+            }
+            match rest {
+                Some(r) => t.features = r,
+                None => break,
+            }
+        }
+        Ok(true)
+    })?;
+    // The rows that are left; a file of names alone gives one empty part with its attributes.
+    if let (true, Some(p)) = (going, pending) {
+        each(p)?;
+    }
+    Ok(true)
 }
 
 /// Guesses the coordinate system from the values when the reader was given none. The guess is always logged.
@@ -634,6 +898,10 @@ pub fn csv_text(table: &Table, opts: &CsvWriteOpts) -> Result<String> {
 
 /// The header and the rows of a table as CSV, handed to `sink` a part at a time.
 fn csv_rows(table: &Table, opts: &CsvWriteOpts, sink: &mut dyn FnMut(&str) -> Result<()>) -> Result<()> {
+    csv_rows_from(table, opts, true, sink)
+}
+
+fn csv_rows_from(table: &Table, opts: &CsvWriteOpts, header: bool, sink: &mut dyn FnMut(&str) -> Result<()>) -> Result<()> {
     let d = opts.delimiter;
     if opts.decimal_comma && d == ',' {
         return err("A decimal comma does not work with a comma as the delimiter. Choose semicolon.");
@@ -641,8 +909,11 @@ fn csv_rows(table: &Table, opts: &CsvWriteOpts, sink: &mut dyn FnMut(&str) -> Re
     let flat = Flat::new(table, opts.geometry, opts.geographic);
     let real = |r: f64| if opts.decimal_comma { fmt_real(r).replace('.', ",") } else { fmt_real(r) };
     let sep = d.to_string();
-    let mut out = flat.fields.iter().map(|f| quote(&f.name, d)).collect::<Vec<_>>().join(&sep);
-    out.push('\n');
+    let mut out = String::new();
+    if header {
+        out = flat.fields.iter().map(|f| quote(&f.name, d)).collect::<Vec<_>>().join(&sep);
+        out.push('\n');
+    }
     for f in &table.features {
         let row: Vec<String> = flat
             .row(f)
@@ -675,6 +946,28 @@ pub fn write_csv(table: &Table, path: &Path, opts: &CsvWriteOpts, notes: &mut No
     })?;
     file.flush().map_err(named)?;
     // The same warning from each part, once.
+    warned.warnings.dedup();
+    for w in warned.warnings {
+        notes.warn(w);
+    }
+    Ok(())
+}
+
+/// Adds the rows of the table to the end of a file that this run began with the same
+/// attributes in the same order, as when a large file goes through a model in parts: the
+/// rows are written as they are, without looking at what is there.
+pub fn append_rows(table: &Table, path: &Path, opts: &CsvWriteOpts, notes: &mut Notes) -> Result<()> {
+    use std::io::Write;
+    let named = |e: std::io::Error| GbError(format!("Cannot write {}: {}", path.display(), e));
+    let file = std::fs::OpenOptions::new().append(true).open(path).map_err(named)?;
+    let mut file = std::io::BufWriter::new(file);
+    let mut warned = Notes::default();
+    csv_rows_from(table, opts, false, &mut |text| {
+        // Not the start of the file: no byte order mark.
+        let bytes = encode(text.to_string(), &opts.encoding, false, &mut warned)?;
+        file.write_all(&bytes).map_err(named)
+    })?;
+    file.flush().map_err(named)?;
     warned.warnings.dedup();
     for w in warned.warnings {
         notes.warn(w);
@@ -853,5 +1146,52 @@ mod tests {
         assert_eq!(t.features[0].attrs[0], Value::Real(1.5));
         assert!(parse_csv("a,b\n1,5\n", &CsvReadOpts { decimal_comma: Some(true), delimiter: Some(','), ..Default::default() }, &mut Notes::default()).is_err());
         assert_eq!(date_pattern("DD.MM.YY hh:mm"), "%d.%m.%y %H:%M");
+    }
+
+    #[test]
+    fn a_large_file_read_in_parts_is_as_when_read_whole() {
+        let dir = std::env::temp_dir().join(format!("og-csv-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("rows.csv");
+        // A title to pass over, line breaks inside quotes, whole numbers that turn into
+        // decimals late in the file, and dates.
+        let mut text = String::from("A title\nid;value;note;when\n");
+        for i in 0..2_000 {
+            let value = if i < 1_500 { i.to_string() } else { format!("{},5", i) };
+            let note = if i % 9 == 0 { "\"two\nlines; and a semicolon\"".to_string() } else { format!("row {}", i) };
+            text.push_str(&format!("{};{};{};{:02}/12/2026\n", i, value, note, 1 + i % 28));
+        }
+        std::fs::write(&path, &text).unwrap();
+        let opts = CsvReadOpts { skip_lines: 1, date_format: Some("DD/MM/YYYY".into()), ..Default::default() };
+        let whole = read_csv_with(&path, &opts, &mut Notes::default(), &|_, _| true).unwrap();
+        let mut parts: Vec<Table> = Vec::new();
+        // Blocks of a few hundred bytes, so that rows and quotes lie across their ends.
+        let mut notes = Notes::default();
+        let done = read_csv_blocks(&path, &opts, 333, 700, &mut notes, &|_, _| true, &mut |t| {
+            parts.push(t);
+            Ok(true)
+        })
+        .unwrap();
+        assert!(done);
+        assert!(parts.iter().take(parts.len() - 1).all(|p| p.len() == 333), "{:?}", parts.iter().map(|p| p.len()).collect::<Vec<_>>());
+        assert_eq!(parts.iter().map(|p| p.fields.clone()).collect::<Vec<_>>(), vec![whole.fields.clone(); parts.len()]);
+        assert_eq!(whole.fields[1].ty, FieldType::Real, "decimals late in the file make the column decimal");
+        assert_eq!(whole.fields[3].ty, FieldType::Text);
+        let joined: Vec<Feature> = parts.into_iter().flat_map(|p| p.features).collect();
+        assert_eq!(joined.len(), 2_000);
+        let rows = |f: &[Feature]| f.iter().map(|x| (x.attrs.clone(), x.geom.clone())).collect::<Vec<_>>();
+        assert_eq!(rows(&joined), rows(&whole.features));
+        assert_eq!(joined[9].attrs[2], Value::Text("two\nlines; and a semicolon".into()));
+        assert_eq!(joined[1_999].attrs[3], Value::Text("2026-12-12".into()));
+        // A file of names alone gives one empty part with them.
+        std::fs::write(&path, "a;b\n").unwrap();
+        let mut got = Vec::new();
+        read_csv_blocks(&path, &CsvReadOpts::default(), 10, 700, &mut Notes::default(), &|_, _| true, &mut |t| {
+            got.push(t);
+            Ok(true)
+        })
+        .unwrap();
+        assert_eq!((got.len(), got[0].len(), got[0].field_names()), (1, 0, vec!["a".to_string(), "b".to_string()]));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

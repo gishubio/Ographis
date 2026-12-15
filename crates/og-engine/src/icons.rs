@@ -459,7 +459,7 @@ pub fn mask_turned(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
 
 fn render(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
     let svg = MAKI.iter().find(|(n, _)| *n == name)?.1;
-    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).ok()?;
     let mut pm = Pixmap::new(px, px)?;
     let k = px as f32 / tree.size().width().max(tree.size().height());
     let half = px as f32 / 2.0;

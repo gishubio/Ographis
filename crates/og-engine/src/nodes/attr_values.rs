@@ -17,11 +17,13 @@ pub(super) fn run_creator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
     let name = p.need("name", "Give the attribute to create a name.")?;
     let e = expr::compile(&p.need("expression", "Give an expression for the value of the attribute.")?, &table.field_names())?;
     let geographic = ctx.geographic(table.crs);
+    // In a chunk of a large file, the number of a feature goes on from the chunks before.
+    let before = ctx.rows_before;
     let values: Vec<Value> = table
         .features
         .iter()
         .enumerate()
-        .map(|(i, f)| e.eval(&Row { feature: f, index: i, geographic }).map(Value::stored).map_err(|e| at_row(e, i)))
+        .map(|(i, f)| e.eval(&Row { feature: f, index: before + i, geographic }).map(Value::stored).map_err(|e| at_row(e, before + i)))
         .collect::<Result<_>>()?;
     Ok(vec![("Output".into(), with_column(table, &name, values))])
 }

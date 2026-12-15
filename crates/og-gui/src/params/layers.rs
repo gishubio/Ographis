@@ -100,6 +100,7 @@ pub(super) fn to_color(c: [u8; 4]) -> egui::Color32 {
 /// The layers of Draw map: one for each stream connected to its port, top first, each with
 /// whether it is drawn, its colours and sizes, and arrows for the order. Once something is
 /// changed the whole list is stored.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn map_layer_rows(
     ui: &mut Ui,
     node: &mut GNode,
@@ -108,6 +109,7 @@ pub(super) fn map_layer_rows(
     pal: &Palette,
     stream_fields: &dyn Fn(&str) -> Vec<(String, bool)>,
     stream_raster: &dyn Fn(&str) -> Option<og_engine::rasterlook::RasterInfo>,
+    (base, relative): (&std::path::Path, bool),
 ) -> bool {
     use og_engine::nodes::{arrange_layers, map_layers, map_layers_json};
     if connected.is_empty() {
@@ -115,11 +117,13 @@ pub(super) fn map_layer_rows(
         return false;
     }
     let keys: Vec<String> = connected.iter().map(|c| c.0.clone()).collect();
-    let named = matches!(node.kind.as_str(), "LayeredPdfWriter" | "QgisProjectWriter" | "WebMapWriter");
-    // QGIS and the web map draw by values and labels, as Draw map does; the PDF does not.
-    let qgis = matches!(node.kind.as_str(), "QgisProjectWriter" | "WebMapWriter");
+    let named = matches!(node.kind.as_str(), "LayeredPdfWriter" | "QgisProjectWriter" | "WebMapWriter" | "SldWriter");
+    // QGIS, the web map and the styles draw by values and labels, as Draw map does; the PDF
+    // does not.
+    let qgis = matches!(node.kind.as_str(), "QgisProjectWriter" | "WebMapWriter" | "SldWriter");
     let place = match node.kind.as_str() {
         "QgisProjectWriter" => "QGIS",
+        "SldWriter" => "GeoServer",
         "WebMapWriter" => "the web map",
         _ => "the PDF",
     };
@@ -168,6 +172,25 @@ pub(super) fn map_layer_rows(
                     // Screen readers, and the tests, know the field by the layer it names.
                     .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, label));
             });
+            // A style made in QGIS, read each time the model runs: it takes the place of what
+            // is set below. Shown once one is chosen, with the button beside the point size.
+            if (!named || qgis) && !row.qml.trim().is_empty() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.label(RichText::new("QGIS style").small().color(pal.muted));
+                    if symbol(ui, "×", true, "No QGIS style: the settings below decide the look") {
+                        row.qml.clear();
+                    }
+                    if ui.small_button("…").on_hover_text("Choose another style saved in QGIS (.qml)").clicked() {
+                        if let Some(p) = pick_qml(base) {
+                            row.qml = if relative { super::relative_to(base, &p) } else { p.to_string_lossy().into_owned() };
+                        }
+                    }
+                    ui.add(TextEdit::singleline(&mut row.qml).id_salt(("layer-qml", i)).desired_width(ui.available_width()))
+                        .on_hover_text("A .qml saved in QGIS. It is read each time the model runs, and its colours, classes, labels and scales take the place of the settings below, which fill in the rest")
+                        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "QGIS style"));
+                });
+            }
             // A raster is drawn by its cells, with settings of its own.
             let raster = if named { None } else { stream_raster(&row.from) };
             if let Some(info) = &raster {
@@ -230,6 +253,18 @@ pub(super) fn map_layer_rows(
                 ui.label(RichText::new("point size").small().color(pal.muted));
                 ui.add(egui::DragValue::new(&mut row.style.size).range(0.0..=100.0).speed(0.2).max_decimals(1))
                     .on_hover_text("The diameter of a point, in pixels");
+                if (!named || qgis) && row.qml.trim().is_empty() {
+                    ui.add_space(6.0);
+                    if ui
+                        .small_button("QGIS style…")
+                        .on_hover_text("Use a style saved in QGIS (.qml) for this layer. It is read each time the model runs, so a change made in QGIS follows")
+                        .clicked()
+                    {
+                        if let Some(p) = pick_qml(base) {
+                            row.qml = if relative { super::relative_to(base, &p) } else { p.to_string_lossy().into_owned() };
+                        }
+                    }
+                }
             });
             // How the lines are drawn: dashes, and an edge under them as on a road map.
             ui.horizontal(|ui| {
@@ -448,6 +483,11 @@ pub(super) fn map_layer_rows(
     }
     node.params.insert(spec.key.to_string(), map_layers_json(&rows));
     true
+}
+
+/// A style saved in QGIS, chosen in a window.
+fn pick_qml(base: &std::path::Path) -> Option<std::path::PathBuf> {
+    rfd::FileDialog::new().set_directory(base).add_filter("QGIS style", &["qml"]).pick_file()
 }
 
 /// How a layer of Draw map draws a raster: a picture as it is; a grid by a colour ramp, a

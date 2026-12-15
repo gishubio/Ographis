@@ -205,6 +205,9 @@ impl App {
         let dynamic = self.view.node.as_deref().and_then(|id| self.snarl.nodes().find(|n| n.id == id)).and_then(|n| n.ty()).is_some_and(|t| t.ports.is_some());
         let status = self.view.node.as_deref().and_then(|id| self.result.as_ref().and_then(|r| r.nodes.get(id))).map(|r| (r.status, r.error.clone()));
         let was_let_go = self.view.node.as_deref().and_then(|id| self.result.as_ref().and_then(|r| r.nodes.get(id))).is_some_and(|r| !r.let_go.is_empty());
+        // A large file that went through in chunks: how many came on each port in all.
+        let chunked: HashMap<String, usize> =
+            self.view.node.as_deref().and_then(|id| self.result.as_ref().and_then(|r| r.nodes.get(id))).map(|r| r.chunked.clone()).unwrap_or_default();
         let table = viewed.as_ref().map(|(ports, chosen)| ports[*chosen].1.clone());
         // A View shows all its streams together in the map and in 3D; the table is the chosen one.
         let is_view = self.view.node.as_deref().and_then(|id| self.snarl.nodes().find(|n| n.id == id)).is_some_and(|n| n.kind == "Viewer");
@@ -284,6 +287,9 @@ impl App {
                             }
                         };
                         let mut meta = if kinds.is_empty() { system } else { format!("{} · {}", system, kinds) };
+                        if let Some(total) = chunked.get(&ports[*chosen].0).filter(|n| **n > t.len()) {
+                            meta.push_str(&format!(" · the first {} of {}, as the file went through in chunks", fmt_count(t.len() as u64), fmt_count(*total as u64)));
+                        }
                         if let Some((every, total)) = self.cloud_totals.borrow().get(&(Arc::as_ptr(t) as usize)) {
                             meta.push_str(&format!(" · every {}th of {} points shown", every, fmt_count(*total as u64)));
                         }

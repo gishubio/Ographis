@@ -797,6 +797,28 @@
           "hint": "Reads only the first ones, for example 1000, to try a model out on large data. Empty reads all"
         },
         {
+          "key": "parts",
+          "label": "Read in parts",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "When the file would not fit in memory"
+            },
+            {
+              "value": "always",
+              "label": "Always, where the model allows it"
+            },
+            {
+              "value": "never",
+              "label": "Never: all at once"
+            }
+          ],
+          "default": "auto",
+          "hint": "A file larger than the memory can go through the model in parts of 100 000 features, when every tool after the input takes one feature at a time and every output writes GeoPackage or CSV. The first part decides the types of the attributes. What is kept to look at is the first part"
+        },
+        {
           "key": "raster_as",
           "label": "Cells as",
           "kind": "choice",
@@ -1713,6 +1735,10 @@
             {
               "value": "qgis",
               "label": "QGIS project with its layers (.qgz)"
+            },
+            {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
             },
             {
               "value": "pptx",
@@ -3162,6 +3188,10 @@
               "label": "QGIS project with its layers (.qgz)"
             },
             {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
+            },
+            {
               "value": "pptx",
               "label": "PowerPoint slides (.pptx)"
             },
@@ -3467,6 +3497,10 @@
             {
               "value": "qgis",
               "label": "QGIS project with its layers (.qgz)"
+            },
+            {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
             },
             {
               "value": "pptx",
@@ -4014,6 +4048,10 @@
               "label": "QGIS project with its layers (.qgz)"
             },
             {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
+            },
+            {
               "value": "pptx",
               "label": "PowerPoint slides (.pptx)"
             },
@@ -4146,6 +4184,267 @@
           "shape": "a string",
           "default": "",
           "hint": "The name of one of your background maps of tiles under Settings, or an address with {z}, {x} and {y}"
+        }
+      ]
+    },
+    {
+      "type": "SldWriter",
+      "title": "SLD styles output",
+      "group": "output",
+      "category": "",
+      "description": "Writes the look of each stream connected to Layers as a Styled Layer Descriptor (SLD 1.0.0), for GeoServer and other map servers to draw the layer as the form does, as in Draw map: its colours and widths, the edges of roads, patterns, classes of colour, sizes after a number, labels and the scales it is drawn at. A file for each layer in a folder, named after the layer, or one .sld when there is one layer. What SLD cannot say, such as a heatmap or arrow heads, is said in the log.",
+      "inputs": [
+        "Layers"
+      ],
+      "outputs": [],
+      "outputs_follow_settings": false,
+      "offered": false,
+      "params": [
+        {
+          "key": "path",
+          "label": "Folder or file",
+          "kind": "path",
+          "shape": "a file to write; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "A folder with a .sld for each layer, named after it, or a .sld when there is one layer"
+        },
+        {
+          "key": "format",
+          "label": "Format",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "",
+              "label": "From the file name"
+            },
+            {
+              "value": "csv",
+              "label": "CSV (.csv)"
+            },
+            {
+              "value": "xlsx",
+              "label": "Excel (.xlsx)"
+            },
+            {
+              "value": "ods",
+              "label": "LibreOffice Calc (.ods)"
+            },
+            {
+              "value": "gsheet",
+              "label": "Google Sheets"
+            },
+            {
+              "value": "txt",
+              "label": "Text (.txt)"
+            },
+            {
+              "value": "json",
+              "label": "JSON: a list of objects (.json)"
+            },
+            {
+              "value": "xml",
+              "label": "XML (.xml)"
+            },
+            {
+              "value": "gpkg",
+              "label": "GeoPackage (.gpkg)"
+            },
+            {
+              "value": "shp",
+              "label": "Shapefile (.shp)"
+            },
+            {
+              "value": "geojson",
+              "label": "GeoJSON (.geojson)"
+            },
+            {
+              "value": "fgb",
+              "label": "FlatGeobuf (.fgb)"
+            },
+            {
+              "value": "parquet",
+              "label": "GeoParquet (.parquet)"
+            },
+            {
+              "value": "arrow",
+              "label": "GeoArrow (.arrow)"
+            },
+            {
+              "value": "duckdb",
+              "label": "DuckDB database (.duckdb)"
+            },
+            {
+              "value": "gml",
+              "label": "GML 3.2 (.gml)"
+            },
+            {
+              "value": "kml",
+              "label": "KML for Google Earth (.kml)"
+            },
+            {
+              "value": "kmz",
+              "label": "KMZ for Google Earth (.kmz)"
+            },
+            {
+              "value": "gpx",
+              "label": "GPX for GPS units (.gpx)"
+            },
+            {
+              "value": "postgis",
+              "label": "PostGIS table"
+            },
+            {
+              "value": "png",
+              "label": "PNG image (.png)"
+            },
+            {
+              "value": "jpg",
+              "label": "JPEG image (.jpg)"
+            },
+            {
+              "value": "webp",
+              "label": "WebP image (.webp)"
+            },
+            {
+              "value": "gif",
+              "label": "Moving picture, GIF (.gif)"
+            },
+            {
+              "value": "mp4",
+              "label": "Video, MP4 (.mp4)"
+            },
+            {
+              "value": "tif",
+              "label": "GeoTIFF image (.tif)"
+            },
+            {
+              "value": "cog",
+              "label": "Cloud Optimized GeoTIFF (.tif)"
+            },
+            {
+              "value": "pdf",
+              "label": "PDF (.pdf)"
+            },
+            {
+              "value": "geopdf",
+              "label": "GeoSpatial PDF with layers (.pdf)"
+            },
+            {
+              "value": "svg",
+              "label": "SVG drawing of a map (.svg)"
+            },
+            {
+              "value": "webmap",
+              "label": "Web map with Leaflet or MapLibre (a folder)"
+            },
+            {
+              "value": "pmtiles",
+              "label": "PMTiles vector tiles (.pmtiles)"
+            },
+            {
+              "value": "qgis",
+              "label": "QGIS project with its layers (.qgz)"
+            },
+            {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
+            },
+            {
+              "value": "pptx",
+              "label": "PowerPoint slides (.pptx)"
+            },
+            {
+              "value": "odp",
+              "label": "LibreOffice Impress slides (.odp)"
+            },
+            {
+              "value": "glb",
+              "label": "glTF 3D model (.glb)"
+            },
+            {
+              "value": "obj",
+              "label": "OBJ 3D model (.obj)"
+            },
+            {
+              "value": "citygml",
+              "label": "CityGML 2.0 buildings (.gml)"
+            },
+            {
+              "value": "3dtiles",
+              "label": "3D Tiles 1.1 (a folder with tileset.json)"
+            },
+            {
+              "value": "walk",
+              "label": "3D walk-through in the browser (a folder)"
+            },
+            {
+              "value": "ar",
+              "label": "AR on the table, for phones and tablets (a folder)"
+            },
+            {
+              "value": "usda",
+              "label": "OpenUSD (.usda)"
+            },
+            {
+              "value": "usdz",
+              "label": "OpenUSD package with textures (.usdz)"
+            },
+            {
+              "value": "landxml",
+              "label": "LandXML surface and points (.xml)"
+            },
+            {
+              "value": "las",
+              "label": "LAS point cloud (.las)"
+            },
+            {
+              "value": "laz",
+              "label": "LAZ point cloud (.laz)"
+            },
+            {
+              "value": "ply",
+              "label": "Gaussian splats or points, PLY (.ply)"
+            },
+            {
+              "value": "spz",
+              "label": "Gaussian splats, compressed SPZ (.spz)"
+            },
+            {
+              "value": "dxf",
+              "label": "AutoCAD DXF drawing (.dxf)"
+            },
+            {
+              "value": "dwg",
+              "label": "AutoCAD DWG drawing (.dwg)"
+            },
+            {
+              "value": "step",
+              "label": "STEP for CAD (.step)"
+            },
+            {
+              "value": "stl",
+              "label": "STL for 3D printing (.stl)"
+            },
+            {
+              "value": "3mf",
+              "label": "3MF for 3D printing (.3mf)"
+            },
+            {
+              "value": "bcf",
+              "label": "BCF issues for BIM viewers (.bcf)"
+            }
+          ],
+          "default": "sld"
+        },
+        {
+          "key": "layers",
+          "label": "Layers",
+          "kind": "list",
+          "shape": "a list of layers, one per stream connected to the port: {\"from\": \"node:port, the id of the node and its output port\", \"fill\": \"#rrggbb\", \"stroke\", \"width\", \"size\", \"label\": attribute, …}",
+          "port": "Layers",
+          "default": "",
+          "hint": "Each layer gets a style, named as the layer. A layer that is not ticked is left out"
         }
       ]
     },
@@ -4307,6 +4606,10 @@
             {
               "value": "qgis",
               "label": "QGIS project with its layers (.qgz)"
+            },
+            {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
             },
             {
               "value": "pptx",
@@ -4883,6 +5186,10 @@
             {
               "value": "qgis",
               "label": "QGIS project with its layers (.qgz)"
+            },
+            {
+              "value": "sld",
+              "label": "SLD styles for GeoServer (.sld)"
             },
             {
               "value": "pptx",

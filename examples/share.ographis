@@ -94,6 +94,24 @@
       "comment": "QGIS project"
     },
     {
+      "id": "sld",
+      "type": "SldWriter",
+      "x": 900,
+      "y": 160,
+      "params": {
+        "path": "out/styles",
+        "format": "sld",
+        "layers": [
+          {
+            "from": "places:Output",
+            "name": "places",
+            "qml": "styles/places.qml"
+          }
+        ]
+      },
+      "comment": "SLD for GeoServer, from a QGIS style"
+    },
+    {
       "id": "extrude",
       "type": "Extruder",
       "x": 300,
@@ -166,6 +184,16 @@
       ],
       "to": [
         "qgis",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "sld",
         "Layers"
       ]
     },

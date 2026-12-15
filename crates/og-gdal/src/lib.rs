@@ -683,6 +683,24 @@ pub(crate) fn open(path: &Path, update: bool, open_options: &[String]) -> Result
 
 /// Reads the features of a layer, or of the result of a query, into a table.
 pub(crate) fn read_layer<L: LayerAccess>(layer: &mut L, opts: &ReadOpts, notes: &mut Notes, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Result<Table> {
+    let mut whole = None;
+    read_layer_parts(layer, opts, notes, progress, usize::MAX, &mut |t| {
+        whole = Some(t);
+        Ok(true)
+    })?;
+    Ok(whole.expect("the last part is always handed on"))
+}
+
+/// Reads the features of a layer in parts of at most `size`, each handed to `each` as it
+/// is read; the last part, which may be empty, always is. `each` answers whether to go on.
+pub(crate) fn read_layer_parts<L: LayerAccess>(
+    layer: &mut L,
+    opts: &ReadOpts,
+    notes: &mut Notes,
+    progress: &dyn Fn(u64, Option<u64>) -> bool,
+    size: usize,
+    each: &mut dyn FnMut(Table) -> Result<bool>,
+) -> Result<()> {
     let has_geom_column = layer.defn().geom_fields().count() > 0;
     let mut crs = None;
     if has_geom_column {
@@ -792,12 +810,32 @@ pub(crate) fn read_layer<L: LayerAccess>(layer: &mut L, opts: &ReadOpts, notes: 
     let mut stats = GeomStats { z: 0, m: 0, curves: 0, failed: 0 };
     // The number of features, when the format knows it without reading them all.
     let total = layer.try_feature_count().map(|t| opts.limit.map_or(t, |l| t.min(l as u64)));
-    let mut features = Vec::with_capacity(total.unwrap_or(0).min(50_000_000) as usize);
+    let mut features = Vec::with_capacity(total.unwrap_or(0).min(50_000_000).min(size as u64) as usize);
+    // The features read so far, in all parts.
+    let mut count = 0usize;
+    let part = |features: Vec<Feature>, fields: &[Field]| Table {
+        mesh: None,
+        points: None,
+        series: None,
+        fields: fields.to_vec(),
+        crs,
+        features,
+        raster: false,
+        image: None,
+        grid: None,
+    };
     for f in layer.features() {
-        if opts.limit.is_some_and(|l| features.len() >= l) {
+        if opts.limit.is_some_and(|l| count >= l) {
             break;
         }
-        if features.len() % 1_000 == 0 && !progress(features.len() as u64, total) {
+        if features.len() >= size {
+            let full = std::mem::replace(&mut features, Vec::with_capacity(size.min(1 << 20)));
+            drain_messages(notes);
+            if !each(part(full, &fields))? {
+                return Ok(());
+            }
+        }
+        if count.is_multiple_of(1_000) && !progress(count as u64, total) {
             drain_messages(notes);
             return Err(GbError(og_engine::model::STOPPED.into()));
         }
@@ -852,6 +890,7 @@ pub(crate) fn read_layer<L: LayerAccess>(layer: &mut L, opts: &ReadOpts, notes: 
             None => (None, None),
         };
         features.push(Feature { z, attrs, geom });
+        count += 1;
     }
     if stats.z > 0 {
         notes.info(format!("{} features with heights (Z)", og_engine::model::fmt_count(stats.z as u64)));
@@ -865,9 +904,10 @@ pub(crate) fn read_layer<L: LayerAccess>(layer: &mut L, opts: &ReadOpts, notes: 
     if stats.failed > 0 {
         notes.warn(format!("{} features have a geometry type that is not supported and were read without geometry.", stats.failed));
     }
-    progress(features.len() as u64, total);
+    progress(count as u64, total);
     drain_messages(notes);
-    Ok(Table { mesh: None, points: None, series: None, fields, crs, features, raster: false, image: None, grid: None })
+    each(part(features, &fields))?;
+    Ok(())
 }
 
 /// Adds a folder to where PROJ looks for its grids, after those it has.
@@ -1103,6 +1143,56 @@ impl Backend for GdalBackend {
             }
         };
         read_layer(&mut layer, opts, notes, progress)
+    }
+
+    fn read_parts(
+        &self,
+        path: &Path,
+        opts: &ReadOpts,
+        size: usize,
+        notes: &mut Notes,
+        progress: &dyn Fn(u64, Option<u64>) -> bool,
+        each: &mut dyn FnMut(Table) -> Result<bool>,
+    ) -> Result<bool> {
+        // Only a layer of a file on this computer, read as it is: what is put together or
+        // looked through before it is read, such as a drawing, a chart, OpenStreetMap or a
+        // service, is read whole.
+        let ext = ext_of(path);
+        let simple = matches!(ext.as_str(), "gpkg" | "shp" | "fgb" | "sqlite" | "geojson" | "geojsonl" | "geojsons" | "json" | "gml" | "tab" | "mif" | "gdb")
+            && path.exists()
+            && opts.sql.as_deref().is_none_or(|q| q.trim().is_empty())
+            && opts.zip_member.is_none()
+            && services::service(path).is_none();
+        if !simple {
+            return Ok(false);
+        }
+        clear_messages();
+        let mut open_opts = opts.open_options.clone();
+        if let Some(enc) = opts.encoding.as_deref().filter(|e| !e.trim().is_empty()) {
+            if ext == "shp" {
+                open_opts.push(format!("ENCODING={}", gdal_encoding(enc)));
+            }
+        }
+        let ds = open(path, false, &open_opts)?;
+        let count = ds.layer_count();
+        if count == 0 {
+            return Err(GbError(format!("{} contains no vector layers.", path.display())));
+        }
+        let mut layer = match opts.layer.as_deref().filter(|l| !l.trim().is_empty()) {
+            Some(name) => ds.layer_by_name(name).map_err(|_| {
+                let names: Vec<String> = ds.layers().map(|l| l.name()).collect();
+                GbError(format!("There is no layer \"{}\" in the file. Available: {}.", name, names.join(", ")))
+            })?,
+            None => {
+                let l = ds.layer(0).map_err(|e| gerr("Cannot read the first layer", e))?;
+                if count > 1 {
+                    notes.info(format!("layer {}, one of {} in the file", l.name(), count));
+                }
+                l
+            }
+        };
+        read_layer_parts(&mut layer, opts, notes, progress, size.max(1), each)?;
+        Ok(true)
     }
 
     fn run_sql(

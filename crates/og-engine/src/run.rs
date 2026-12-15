@@ -687,6 +687,10 @@ pub struct NodeResult {
     pub cached: bool,
     /// Outputs let go to make room in memory, by port, with how many features each had.
     pub let_go: HashMap<String, usize>,
+    /// When a large file went through the node in chunks: how many features came in and
+    /// went out on each port in all. What is kept in `inputs` and `outputs` is the first
+    /// chunk.
+    pub chunked: HashMap<String, usize>,
 }
 
 impl NodeResult {
@@ -1137,6 +1141,9 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
     let (zips, rest): (Vec<usize>, Vec<usize>) = order.into_iter().partition(|i| ws.nodes[*i].kind == "ZipWriter");
     let mut order = rest;
     order.extend(zips);
+    // Inputs whose files can go through the model a chunk at a time, with the nodes after them.
+    let chains = crate::chunks::chains(ws, &live, &order);
+    let mut streamed: HashSet<String> = HashSet::new();
     let fail = |msg: String| NodeResult {
         status: Status::Error,
         error: Some(msg),
@@ -1213,6 +1220,10 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
         if !in_scope(&n.id) {
             continue;
         }
+        // Run already, a chunk at a time, with the input before it.
+        if streamed.contains(&n.id) {
+            continue;
+        }
         let push_error = |log: &mut Vec<LogEntry>, msg: String| {
             log.push(LogEntry { level: Level::Error, node: Some(n.id.clone()), msg: format!("{}: {}", n.label(), msg) });
         };
@@ -1283,6 +1294,25 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
             finish(&mut results, report, &n.id, r);
             continue;
         }
+        // A large file, through the chain after its input a chunk at a time.
+        if let Some(chain) = chains.get(&i) {
+            let all_run = chain.members.iter().all(|&m| {
+                let id = ws.nodes[m].id.as_str();
+                in_scope(id) && !bad_edges.contains_key(id) && !ws.nodes[m].disabled
+            });
+            if all_run {
+                flush(&log, &mut sent, report);
+                let mut tally = (0usize, 0usize);
+                let handled =
+                    run_in_chunks(ws, chain, &live, backend, base_dir, now, gate, report, &mut results, &mut log, &mut sent, &mut written, &mut tally);
+                if let Some(handled) = handled {
+                    errors += tally.0;
+                    warnings += tally.1;
+                    streamed.extend(handled);
+                    continue;
+                }
+            }
+        }
         flush(&log, &mut sent, report);
         (report.borrow_mut())(Progress::Started { id: &n.id });
         // How far a long step has come, written in the log as it goes.
@@ -1332,6 +1362,8 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
                 Vec::new()
             },
             variables: &ws.variables,
+            chunk: 0,
+            rows_before: 0,
         };
         let started = Instant::now();
         let mut inputs: Inputs = HashMap::new();
@@ -1446,7 +1478,17 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
             Some(msg) => Err(GbError(msg)),
             None => match with_data_values(n, ws, &results, &ws.variables).and_then(|vars| expand_params(&n.params, &vars)) {
                 Ok(params) if ty.rejects(&n.params) => nodes::run_rejecting(ty, &P::new(&params, ty.params), &inputs, &mut ctx),
-                Ok(params) => crate::crash::guarded(n.label(), || (ty.run)(&P::new(&params, ty.params), &inputs, &mut ctx)),
+                Ok(params) => {
+                    // An input that would read its file in chunks says why it reads it whole.
+                    if n.kind == "Reader" {
+                        match whole_why(ws, &live, &order, i, &P::new(&params, ty.params), base_dir) {
+                            Some((true, why)) => ctx.notes.warn(why),
+                            Some((false, why)) => ctx.notes.info(why),
+                            None => {}
+                        }
+                    }
+                    crate::crash::guarded(n.label(), || (ty.run)(&P::new(&params, ty.params), &inputs, &mut ctx))
+                }
                 Err(e) => Err(e),
             },
         };
@@ -1731,6 +1773,504 @@ pub(crate) fn carry_models(inputs: &crate::nodes::Inputs, outs: &mut crate::node
             }
         }
     }
+}
+
+/// A node of a chain, and what has come of it over the chunks so far.
+struct Link<'w> {
+    node: &'w Node,
+    ty: &'static nodes::NodeType,
+    params: Params,
+    /// What came in and went out with the first chunk, kept to look at.
+    first_in: HashMap<String, Arc<Table>>,
+    first_out: HashMap<String, Arc<Table>>,
+    /// How many features came in and went out on each port, over all chunks.
+    came: HashMap<String, usize>,
+    went: HashMap<String, usize>,
+    /// The attributes of each output port, as the first chunk made them.
+    schema: HashMap<String, Vec<crate::model::Field>>,
+    info: Vec<String>,
+    warnings: Vec<String>,
+    lines: Vec<LogEntry>,
+    files: Vec<PathBuf>,
+    ms: f64,
+    /// The features that came in before the chunk at hand.
+    rows: usize,
+}
+
+/// Makes a chunk fit the attributes the first chunk set: whole numbers among decimals
+/// become decimals, anything becomes text where the first made text. What would change a
+/// type that has been written, such as decimals where whole numbers were, is an error.
+fn fit_chunk(first: &[crate::model::Field], t: &mut Table, before: usize, tool: &str) -> std::result::Result<(), String> {
+    use crate::model::{coerce, FieldType};
+    let names = |f: &[crate::model::Field]| f.iter().map(|x| x.name.clone()).collect::<Vec<_>>();
+    if names(first) != names(&t.fields) {
+        return Err(format!(
+            "The attributes changed after {} features, when the file went through in chunks: the first chunk made {}, a later one {}. Set Read in parts to Never in the input, so that it is read whole.",
+            fmt_count(before as u64),
+            names(first).join(", "),
+            names(&t.fields).join(", ")
+        ));
+    }
+    for (k, f) in first.iter().enumerate() {
+        let now = t.fields[k].ty;
+        if now == f.ty {
+            continue;
+        }
+        let fits = matches!((f.ty, now), (FieldType::Real, FieldType::Int) | (FieldType::Text, _));
+        if !fits {
+            let word = |ty: FieldType| match ty {
+                FieldType::Int => "whole numbers",
+                FieldType::Real => "decimal numbers",
+                FieldType::Text => "text",
+            };
+            return Err(format!(
+                "{} became {} after {} features in {}, but the first chunk of the file made it {}, and so it was written. Set Read in parts to Never in the input, so that it is read whole, or make the values of one kind from the start.",
+                f.name,
+                word(now),
+                fmt_count(before as u64),
+                tool,
+                word(f.ty)
+            ));
+        }
+        t.fields[k].ty = f.ty;
+        for feat in t.features.iter_mut() {
+            let v = std::mem::replace(&mut feat.attrs[k], crate::model::Value::Null);
+            feat.attrs[k] = coerce(v, f.ty);
+        }
+    }
+    Ok(())
+}
+
+/// Runs an input and the chain after it a chunk of features at a time, when the input asks
+/// for it or its file would not fit in memory. None, having done nothing, when the chain is
+/// run as usual instead; otherwise the nodes it ran.
+#[allow(clippy::too_many_arguments)]
+fn run_in_chunks(
+    ws: &Workspace,
+    chain: &crate::chunks::Chain,
+    live: &[&Edge],
+    backend: Option<&dyn Backend>,
+    base_dir: &Path,
+    now: chrono::NaiveDateTime,
+    gate: nodes::Gate,
+    report: &RefCell<&mut dyn FnMut(Progress)>,
+    results: &mut HashMap<String, NodeResult>,
+    log: &mut Vec<LogEntry>,
+    sent: &mut usize,
+    written: &mut Vec<LogEntry>,
+    tally: &mut (usize, usize),
+) -> Option<Vec<String>> {
+    use crate::chunks::CHUNK;
+    let root = &ws.nodes[chain.root];
+    let rty = node_type(&root.kind)?;
+    let expanded =
+        |n: &Node, results: &HashMap<String, NodeResult>| with_data_values(n, ws, results, &ws.variables).and_then(|vars| expand_params(&n.params, &vars)).ok();
+    let root_params = expanded(root, results)?;
+    let rp = P::new(&root_params, rty.params);
+    let (file, size) = nodes::file_for_parts(&rp, base_dir)?;
+    if !chunks_wanted(rp.get("parts").as_deref(), size) {
+        return None;
+    }
+    let mut links: Vec<Link> = Vec::new();
+    for &m in &chain.members {
+        let node = &ws.nodes[m];
+        links.push(Link {
+            node,
+            ty: node_type(&node.kind)?,
+            params: expanded(node, results)?,
+            first_in: HashMap::new(),
+            first_out: HashMap::new(),
+            came: HashMap::new(),
+            went: HashMap::new(),
+            schema: HashMap::new(),
+            info: Vec::new(),
+            warnings: Vec::new(),
+            lines: Vec::new(),
+            files: Vec::new(),
+            ms: 0.0,
+            rows: 0,
+        });
+    }
+    // The members that write, checked again with the values of the variables in their paths.
+    if links.iter().any(|l| l.node.kind == "Writer" && !crate::chunks::writes_in_chunks(&nodes::ext_of(Path::new(&writer_file_of(&l.params))))) {
+        return None;
+    }
+    (report.borrow_mut())(Progress::Started { id: &root.id });
+    let began = Instant::now();
+    let steps: RefCell<Vec<LogEntry>> = RefCell::new(Vec::new());
+    let say = |level: Level, msg: &str| {
+        let entry = LogEntry { level, node: Some(root.id.clone()), msg: msg.to_string() };
+        (report.borrow_mut())(Progress::Log { entry: &entry });
+        steps.borrow_mut().push(entry);
+    };
+    let quiet = |_: &str, _: u64, _: Option<u64>| {};
+    let mut rctx = NodeCtx {
+        say: &say,
+        backend,
+        base_dir,
+        node_name: root.label(),
+        notes: Notes::default(),
+        files: Vec::new(),
+        sources: Vec::new(),
+        now,
+        progress: &quiet,
+        gate,
+        parts: Vec::new(),
+        open_ports: Vec::new(),
+        written: Vec::new(),
+        variables: &ws.variables,
+        chunk: 0,
+        rows_before: 0,
+    };
+    let shown = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut chunks = 0usize;
+    let mut read = 0usize;
+    let mut first_root: Option<Arc<Table>> = None;
+    // The member that failed, by its place in the chain, and why.
+    let mut failed: Option<(usize, String)> = None;
+    let mut last_said = Instant::now();
+    let outcome = nodes::read_in_parts(&rp, &mut rctx, &file, CHUNK, &mut |table: Table| -> Result<bool> {
+        if chunks > 0 && table.is_empty() {
+            return Ok(true);
+        }
+        let k = chunks;
+        chunks += 1;
+        if k == 0 {
+            say(
+                Level::Info,
+                &format!("{}: {} is read in chunks of {} features, which go through the model one at a time", root.label(), shown, fmt_count(CHUNK as u64)),
+            );
+        }
+        let before = read;
+        read += table.len();
+        let table = Arc::new(table);
+        if k == 0 {
+            first_root = Some(table.clone());
+        }
+        let mut outs: HashMap<String, HashMap<String, Arc<Table>>> = HashMap::new();
+        outs.insert(root.id.clone(), HashMap::from([("Output".to_string(), table)]));
+        for (mi, l) in links.iter_mut().enumerate() {
+            let mut inputs: Inputs = HashMap::new();
+            for port in l.ty.inputs_for(&l.params) {
+                let tables: Vec<Arc<Table>> = live
+                    .iter()
+                    .filter(|e| e.to.0 == l.node.id && e.to.1 == port)
+                    .filter_map(|e| outs.get(&e.from.0).and_then(|o| o.get(&e.from.1)).cloned())
+                    .collect();
+                if tables.is_empty() {
+                    continue;
+                }
+                let merged = if tables.len() == 1 {
+                    tables.into_iter().next().expect("one")
+                } else {
+                    match nodes::merge_tables(tables, backend, "incoming streams", &mut Notes::default()) {
+                        Ok(t) => t,
+                        Err(e) => {
+                            failed = Some((mi, e.0));
+                            return Ok(false);
+                        }
+                    }
+                };
+                *l.came.entry(port.to_string()).or_default() += merged.len();
+                inputs.insert(port, merged);
+            }
+            let rows_in: usize = inputs.values().map(|t| t.len()).sum();
+            if k == 0 {
+                l.first_in = inputs.iter().map(|(p, t)| (p.to_string(), t.clone())).collect();
+            }
+            // View keeps the first chunk to look at.
+            if l.node.kind == "Viewer" && k > 0 {
+                l.rows += rows_in;
+                continue;
+            }
+            let lines: RefCell<Vec<(Level, String)>> = RefCell::new(Vec::new());
+            let say_m = |level: Level, msg: &str| lines.borrow_mut().push((level, msg.to_string()));
+            let mut ctx = NodeCtx {
+                say: &say_m,
+                backend,
+                base_dir,
+                node_name: l.node.label(),
+                notes: Notes::default(),
+                files: Vec::new(),
+                sources: Vec::new(),
+                now,
+                progress: &quiet,
+                gate,
+                parts: Vec::new(),
+                open_ports: Vec::new(),
+                written: Vec::new(),
+                variables: &ws.variables,
+                chunk: k,
+                rows_before: l.rows,
+            };
+            let p = P::new(&l.params, l.ty.params);
+            let t0 = Instant::now();
+            let result = if l.ty.rejects(&l.params) {
+                nodes::run_rejecting(l.ty, &p, &inputs, &mut ctx)
+            } else {
+                crate::crash::guarded(l.node.label(), || (l.ty.run)(&p, &inputs, &mut ctx))
+            };
+            l.ms += t0.elapsed().as_secs_f64() * 1000.0;
+            l.rows += rows_in;
+            for (level, msg) in lines.take() {
+                if !l.lines.iter().any(|x| x.msg == msg) {
+                    l.lines.push(LogEntry { level, node: Some(l.node.id.clone()), msg });
+                }
+            }
+            for i in ctx.notes.info {
+                if !l.info.contains(&i) {
+                    l.info.push(i);
+                }
+            }
+            for w in ctx.notes.warnings {
+                if !l.warnings.contains(&w) {
+                    l.warnings.push(w);
+                }
+            }
+            for f in ctx.files {
+                if !l.files.contains(&f) {
+                    l.files.push(f);
+                }
+            }
+            match result {
+                Err(e) => {
+                    failed = Some((mi, e.0));
+                    return Ok(false);
+                }
+                Ok(o) => {
+                    let mut ports = HashMap::new();
+                    for (name, mut t) in o {
+                        let name = name.to_string();
+                        match l.schema.get(&name) {
+                            None => {
+                                l.schema.insert(name.clone(), t.fields.clone());
+                            }
+                            Some(first) => {
+                                if let Err(e) = fit_chunk(first, &mut t, before, l.node.label()) {
+                                    failed = Some((mi, e));
+                                    return Ok(false);
+                                }
+                            }
+                        }
+                        *l.went.entry(name.clone()).or_default() += t.len();
+                        let t = Arc::new(t);
+                        if k == 0 {
+                            l.first_out.insert(name.clone(), t.clone());
+                        }
+                        ports.insert(name, t);
+                    }
+                    outs.insert(l.node.id.clone(), ports);
+                }
+            }
+        }
+        if last_said.elapsed().as_secs() >= 5 {
+            last_said = Instant::now();
+            say(
+                Level::Info,
+                &format!(
+                    "{}: {} features through the model, in {} chunks ({})",
+                    root.label(),
+                    fmt_count(read as u64),
+                    chunks,
+                    fmt_duration(began.elapsed().as_secs_f64() * 1000.0)
+                ),
+            );
+        }
+        Ok(gate.going())
+    });
+    let reader_error = match outcome {
+        // The backend could not read the file in chunks, and nothing was read.
+        Ok(false) => return None,
+        Ok(true) => None,
+        Err(e) => Some(e.0),
+    };
+    let stopped = !gate.going() && reader_error.is_none() && failed.is_none();
+    // The lines said on the way were reported as they came.
+    let reported_all = *sent == log.len();
+    log.extend(steps.take());
+    if reported_all {
+        *sent = log.len();
+    }
+    let mut handled = vec![root.id.clone()];
+    let took = began.elapsed().as_secs_f64() * 1000.0;
+    // The input.
+    {
+        let mut warnings = rctx.notes.warnings.clone();
+        let (status, error) = match (&reader_error, stopped) {
+            (Some(e), _) => (Status::Error, Some(e.clone())),
+            (None, true) => (Status::Skipped, Some("Stopped while it ran.".to_string())),
+            _ => (if warnings.is_empty() { Status::Ok } else { Status::Warn }, None),
+        };
+        let mut info = rctx.notes.info.clone();
+        info.push(format!(
+            "read in {} {} of at most {}; the first is kept to look at",
+            chunks,
+            if chunks == 1 { "chunk" } else { "chunks" },
+            fmt_count(CHUNK as u64)
+        ));
+        match &error {
+            Some(e) if status == Status::Error => {
+                log.push(LogEntry { level: Level::Error, node: Some(root.id.clone()), msg: format!("{}: {}", root.label(), e) });
+                tally.0 += 1;
+            }
+            _ => log.push(LogEntry {
+                level: Level::Info,
+                node: Some(root.id.clone()),
+                msg: format!("{}: {} out · {} ({})", root.label(), fmt_count(read as u64), info.join(", "), fmt_duration(took)),
+            }),
+        }
+        for w in &warnings {
+            log.push(LogEntry { level: Level::Warn, node: Some(root.id.clone()), msg: format!("{}: {}", root.label(), w) });
+            tally.1 += 1;
+        }
+        let empty = first_root.clone().unwrap_or_default();
+        finish(
+            results,
+            report,
+            &root.id,
+            NodeResult {
+                status,
+                error,
+                warnings: std::mem::take(&mut warnings),
+                outputs: HashMap::from([("Output".to_string(), empty)]),
+                inputs: HashMap::new(),
+                files: Vec::new(),
+                sources: rctx.sources.clone(),
+                ms: took,
+                chunked: HashMap::from([("Output".to_string(), read)]),
+                ..Default::default()
+            },
+        );
+    }
+    // The nodes after it.
+    let broken = failed.as_ref().map(|f| f.0);
+    for (mi, l) in links.into_iter().enumerate() {
+        let n = l.node;
+        handled.push(n.id.clone());
+        log.extend(l.lines);
+        let ports = l.ty.outputs_for(&l.params);
+        let writer = l.ty.group == nodes::Group::Writer && n.kind != "Viewer";
+        let result = if broken == Some(mi) {
+            let why = failed.as_ref().map(|f| f.1.clone()).unwrap_or_default();
+            log.push(LogEntry { level: Level::Error, node: Some(n.id.clone()), msg: format!("{}: {}", n.label(), why) });
+            tally.0 += 1;
+            NodeResult { status: Status::Error, error: Some(why), warnings: l.warnings, inputs: l.first_in, ms: l.ms, ..Default::default() }
+        } else if reader_error.is_some() || broken.is_some() || stopped {
+            let why = if stopped {
+                "Stopped while it ran.".to_string()
+            } else {
+                "Stopped, because a node of the chain it is in failed while the file went through in chunks. What it wrote is not whole.".to_string()
+            };
+            log.push(LogEntry { level: Level::Warn, node: Some(n.id.clone()), msg: format!("{}: {}", n.label(), why.to_lowercase().trim_end_matches('.')) });
+            tally.1 += 1;
+            NodeResult { status: Status::Skipped, error: Some(why), inputs: l.first_in, files: l.files, ms: l.ms, ..Default::default() }
+        } else {
+            let mut msg = format!("{}: ", n.label());
+            let count = |map: &HashMap<String, usize>, port: &str| fmt_count(map.get(port).copied().unwrap_or(0) as u64);
+            let came: usize = l.came.values().sum();
+            let names: Vec<String> = l.files.iter().map(|f| f.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()).collect();
+            if writer {
+                let wrote = format!("{} {}", fmt_count(came as u64), if came == 1 { "feature" } else { "features" });
+                msg += &format!("{} written", wrote);
+                let to = if names.is_empty() { String::new() } else { format!(" to {}", names.join(", ")) };
+                written.push(LogEntry { level: Level::Info, node: Some(n.id.clone()), msg: format!("{} wrote {}{}", n.label(), wrote, to) });
+            } else if n.kind == "Viewer" {
+                msg = n.label().to_string();
+            } else {
+                msg += &format!("{} in", fmt_count(came as u64));
+                if !ports.is_empty() {
+                    let outs: Vec<String> =
+                        ports.iter().map(|p| if ports.len() > 1 { format!("{} {}", p, count(&l.went, p)) } else { count(&l.went, p) }).collect();
+                    msg += &format!(" → {} out", outs.join(", "));
+                }
+            }
+            for f in &names {
+                msg += &format!(" → {}", f);
+            }
+            let mut info = l.info.clone();
+            info.push(format!("in {} {}", chunks, if chunks == 1 { "chunk" } else { "chunks" }));
+            msg += &format!(" · {} ({})", info.join(", "), fmt_duration(l.ms));
+            log.push(LogEntry { level: Level::Info, node: Some(n.id.clone()), msg });
+            for w in &l.warnings {
+                log.push(LogEntry { level: Level::Warn, node: Some(n.id.clone()), msg: format!("{}: {}", n.label(), w) });
+                tally.1 += 1;
+            }
+            // Ports that nothing came out of in the first chunk are there, empty.
+            let mut outputs = l.first_out;
+            for p in &ports {
+                outputs.entry(p.clone()).or_insert_with(|| Arc::new(l.first_in.values().next().map(|t| t.like()).unwrap_or_default()));
+            }
+            let mut chunked = l.came.clone();
+            chunked.extend(l.went.clone());
+            NodeResult {
+                status: if l.warnings.is_empty() { Status::Ok } else { Status::Warn },
+                error: None,
+                warnings: l.warnings,
+                outputs,
+                inputs: l.first_in,
+                files: l.files,
+                ms: l.ms,
+                chunked,
+                ..Default::default()
+            }
+        };
+        finish(results, report, &n.id, result);
+    }
+    Some(handled)
+}
+
+/// Whether an input reads its file in chunks by its setting: always, or when the file
+/// would not fit in memory.
+fn chunks_wanted(mode: Option<&str>, size: u64) -> bool {
+    match mode {
+        Some("always") => true,
+        Some("never") => false,
+        // A file takes several times its size in memory once read.
+        _ => match crate::memory::now() {
+            Some(m) => size.saturating_mul(6) > m.left,
+            None => size > 2 << 30,
+        },
+    }
+}
+
+/// Why an input that would read its file in chunks reads it whole: what in the model, or
+/// in its file, needs all at once. A warning when the file may not fit in memory, a note
+/// when the input was told to read in chunks always. None when it was not to.
+fn whole_why(ws: &Workspace, live: &[&Edge], order: &[usize], root: usize, p: &P, base_dir: &Path) -> Option<(bool, String)> {
+    let mode = p.get("parts");
+    if mode.as_deref() == Some("never") {
+        return None;
+    }
+    let always = mode.as_deref() == Some("always");
+    let Some((file, size)) = nodes::file_for_parts(p, base_dir) else {
+        return always.then(|| {
+            (
+                false,
+                "read whole: only one file on this computer, with one layer, of GeoPackage, Shapefile, FlatGeobuf, GeoJSON, GML, SQLite, MapInfo or CSV can be read in chunks"
+                    .to_string(),
+            )
+        });
+    };
+    if !chunks_wanted(mode.as_deref(), size) {
+        return None;
+    }
+    let why = match crate::chunks::chain_of(ws, live, order, root) {
+        Err(why) => why,
+        // A chain that did not run in chunks: not all of it was to run now.
+        Ok(_) => "not all that comes after it runs now".to_string(),
+    };
+    let shown = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+    Some(if always {
+        (false, format!("{} is read whole, as {}", shown, why))
+    } else {
+        (true, format!("{} may not fit in memory, but is read whole, as {}. Change that, and it goes through in chunks", shown, why))
+    })
+}
+
+/// The file an output writes, as its settings say.
+fn writer_file_of(params: &Params) -> String {
+    let get = |k: &str| params.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    nodes::writer_file(&get("path"), Some(get("format")).filter(|f| !f.is_empty()).as_deref())
 }
 
 #[cfg(test)]

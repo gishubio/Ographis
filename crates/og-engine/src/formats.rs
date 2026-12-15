@@ -245,6 +245,13 @@ pub const FORMATS: &[Format] = &[
         note: "The layers with their look, the features in a GeoPackage beside it and pictures as GeoTIFF",
     },
     Format {
+        name: "SLD styles",
+        files: ".sld",
+        read: "",
+        write: OWN,
+        note: "The look of each layer for GeoServer and other map servers: colours, classes, sizes after a number, labels and scales",
+    },
+    Format {
         name: "Web maps",
         files: "index.html",
         read: "",

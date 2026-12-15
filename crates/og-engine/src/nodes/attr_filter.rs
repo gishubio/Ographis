@@ -20,8 +20,10 @@ pub(super) fn run_tester(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
     let test = expr::compile(&p.need("test", "There is no test. Write the condition that decides which features pass.")?, &table.field_names())?;
     let geographic = ctx.geographic(table.crs);
     let (mut pass, mut fail) = (table.like(), table.like());
+    // In a chunk of a large file, the number of a feature goes on from the chunks before.
+    let before = ctx.rows_before;
     for (i, f) in table.features.iter().enumerate() {
-        let ok = test.test(&Row { feature: f, index: i, geographic }).map_err(|e| at_row(e, i))?;
+        let ok = test.test(&Row { feature: f, index: before + i, geographic }).map_err(|e| at_row(e, before + i))?;
         (if ok { &mut pass } else { &mut fail }).features.push(f.clone());
     }
     Ok(vec![("Passed".into(), pass), ("Failed".into(), fail)])

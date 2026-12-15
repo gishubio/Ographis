@@ -517,6 +517,9 @@ pub struct MapLayer {
     pub chart: crate::mapdraw::ChartSpec,
     /// How a raster in it is drawn.
     pub raster: crate::rasterlook::RasterSpec,
+    /// A QGIS style (.qml), read each time the model runs: what it says of colours, classes,
+    /// labels and scales takes the place of the settings above. Empty: none.
+    pub qml: String,
 }
 
 /// The settings a row of the layer list may hold, as map_layers reads them: what `og check`
@@ -600,6 +603,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "pattern",
     "pattern_colour",
     "pattern_every",
+    "qml",
     "ramp",
     "raster",
     "raster_cliffs",
@@ -746,6 +750,7 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 dots_per: num("dots_per", 0.0).max(0.0),
                 nested: flag_of("nested"),
                 histogram: flag_of("histogram"),
+                own: Vec::new(),
             };
             let d = crate::mapdraw::LabelSpec::default();
             let flag = |k: &str| r.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
@@ -829,7 +834,8 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                     spot_depths: num("raster_spot_depths", 0.0).clamp(0.0, 2000.0) as f32,
                 },
             };
-            Some(MapLayer { from, name, show, style, theme, labels, icon, chart, raster })
+            let qml = text("qml");
+            Some(MapLayer { from, name, show, style, theme, labels, icon, chart, raster, qml })
         })
         .collect()
 }
@@ -848,6 +854,9 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                 });
                 if !r.show {
                     o["show"] = serde_json::Value::Bool(false);
+                }
+                if !r.qml.trim().is_empty() {
+                    o["qml"] = serde_json::json!(r.qml.trim());
                 }
                 if !r.style.dash.is_empty() {
                     o["dash"] = serde_json::json!(r.style.dash);
@@ -1107,12 +1116,32 @@ pub fn arrange_layers(stored: &[MapLayer], connected: &[String]) -> Vec<MapLayer
             icon: Default::default(),
             chart: Default::default(),
             raster: Default::default(),
+            qml: String::new(),
             show: true,
             style: crate::mapdraw::LayerStyle::default_for(stored.len() + k),
         });
     }
     rows.extend(stored.iter().filter(|s| connected.contains(&s.from)).cloned());
     rows
+}
+
+/// The layers with the QGIS styles some of them name put on them, read now, so that a
+/// change made in QGIS follows. What a style says that cannot be drawn is said in the log.
+pub(crate) fn with_styles(mut rows: Vec<MapLayer>, ctx: &mut NodeCtx) -> Result<Vec<MapLayer>> {
+    for row in rows.iter_mut().filter(|r| !r.qml.trim().is_empty()) {
+        let file = ctx.resolve(row.qml.trim());
+        let text = std::fs::read_to_string(&file).map_err(|e| GbError(format!("The QGIS style {} cannot be read: {}", file.display(), e)))?;
+        let name = if row.name.trim().is_empty() { row.from.clone() } else { row.name.trim().to_string() };
+        let mut notes = Vec::new();
+        crate::qml::apply(&text, row, &mut notes).map_err(|e| GbError(format!("{}: {}", file.display(), e.0)))?;
+        let shown = file.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default();
+        if notes.is_empty() {
+            ctx.notes.info(format!("{} has the style {}", name, shown));
+        } else {
+            ctx.notes.warn(format!("{} has the style {}, except for {}", name, shown, notes.join("; ")));
+        }
+    }
+    Ok(rows)
 }
 
 pub(super) fn run_map(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -1285,7 +1314,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         return err("Connect the streams to draw to Layers. Each connection is a layer.");
     }
     let connected: Vec<String> = parts.iter().map(|x| x.from.clone()).collect();
-    let rows = arrange_layers(&map_layers(p.values), &connected);
+    let rows = with_styles(arrange_layers(&map_layers(p.values), &connected), ctx)?;
     // From the bottom up: the last row is drawn first.
     let mut drawn: Vec<(&Part, crate::mapdraw::LayerStyle, &MapLayer)> = Vec::new();
     for row in rows.iter().rev().filter(|r| r.show) {

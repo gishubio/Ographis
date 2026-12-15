@@ -52,6 +52,19 @@ pub struct ThemeSpec {
     pub nested: bool,
     /// Bars under the classes in the legend, as high as how many features each has.
     pub histogram: bool,
+    /// Classes given as they are, such as from a QGIS style: what each holds, its colour and
+    /// its name in the legend. They take the place of those made from `ramp` and `classes`.
+    pub own: Vec<OwnClass>,
+}
+
+/// A class of colour given as it is, rather than made from the values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct OwnClass {
+    /// A range of numbers, a text, or Other for the values no class has.
+    pub key: ClassKey,
+    pub colour: [u8; 4],
+    /// Its name in the legend. Empty: the value or the range.
+    pub label: String,
 }
 
 impl Default for ThemeSpec {
@@ -79,6 +92,7 @@ impl Default for ThemeSpec {
             dots_per: 0.0,
             nested: false,
             histogram: false,
+            own: Vec::new(),
         }
     }
 }
@@ -529,6 +543,43 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
             theme.bivariate =
                 Some(Bivariate { colours: nine.map(|c| [c[0], c[1], c[2], alpha]), a: spec.color_by.trim().to_string(), b: spec.color_by2.trim().to_string() });
             a.iter().zip(&b).map(|(a, b)| a.zip(*b).map(|(a, b)| nine[b * 3 + a])).collect()
+        } else if !spec.own.is_empty() {
+            // Classes as given: the first that holds the value; Other holds the rest.
+            let other = spec.own.iter().position(|c| c.key == ClassKey::Other);
+            let holds = |c: &OwnClass, v: &Value| match &c.key {
+                ClassKey::Range(lo, hi) => number(v).is_some_and(|x| x >= *lo && x <= *hi),
+                ClassKey::Value(t) => {
+                    let text = v.to_text();
+                    !text.is_empty() && (text == *t || matches!((number(v), crate::model::parse_number(t)), (Some(a), Some(b)) if a == b))
+                }
+                _ => false,
+            };
+            for c in &spec.own {
+                let text = if !c.label.is_empty() {
+                    c.label.clone()
+                } else {
+                    match &c.key {
+                        ClassKey::Range(lo, hi) if lo == hi => short(*lo),
+                        ClassKey::Range(lo, hi) => format!("{} – {}", short(*lo), short(*hi)),
+                        ClassKey::Value(t) => t.clone(),
+                        _ => "Other".to_string(),
+                    }
+                };
+                keys.push(([c.colour[0], c.colour[1], c.colour[2]], text));
+                class_keys.push(c.key.clone());
+            }
+            table
+                .features
+                .iter()
+                .map(|f| {
+                    let v = &f.attrs[i];
+                    let at = spec.own.iter().position(|c| holds(c, v)).or(if v.to_text().is_empty() { None } else { other });
+                    at.map(|k| {
+                        let c = spec.own[k].colour;
+                        [c[0], c[1], c[2]]
+                    })
+                })
+                .collect()
         } else if spec.ramp == "as_written" {
             // The colours the attribute holds, such as the colours of a CAD drawing.
             let cs: Vec<Option<[u8; 3]>> =

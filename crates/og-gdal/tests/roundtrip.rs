@@ -4587,3 +4587,47 @@ fn xml_is_checked_against_its_schema_with_each_fault_on_its_line() {
     assert!(r.nodes["x"].warnings.iter().any(|w| w.starts_with("good.xml names no schema")), "{:?}", r.nodes["x"].warnings);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_large_geopackage_goes_through_a_chunk_at_a_time() {
+    let dir = tmp("gpkg_chunks");
+    let b = GdalBackend::new();
+    let mut t = Table { fields: vec![Field::new("n", FieldType::Int), Field::new("kind", FieldType::Text)], crs: Some(3006), ..Default::default() };
+    for i in 0..210_000i64 {
+        t.features.push(Feature {
+            attrs: vec![Value::Int(i), Value::Text(["a", "b", "c"][i as usize % 3].into())],
+            geom: Some(Geometry::Point(geo::Point::new(300_000.0 + i as f64, 6_400_000.0))),
+            z: None,
+        });
+    }
+    b.write(&t, &dir.join("big.gpkg"), &WriteOpts::default(), &mut Notes::default()).unwrap();
+    let model = |parts: &str| {
+        Workspace::from_json(
+            &r#"{"nodes": [
+          {"id": "in", "type": "Reader", "params": {"path": "big.gpkg", "parts": "PARTS"}},
+          {"id": "t", "type": "Tester", "params": {"test": "kind <> 'c'"}},
+          {"id": "r", "type": "Reprojector", "params": {"crs": "EPSG:4326"}},
+          {"id": "out", "type": "Writer", "params": {"path": "PARTS.gpkg", "layer": "kept"}}
+        ], "edges": [
+          {"from": ["in", "Output"], "to": ["t", "Input"]},
+          {"from": ["t", "Passed"], "to": ["r", "Input"]},
+          {"from": ["r", "Reprojected"], "to": ["out", "Input"]}
+        ]}"#
+            .replace("PARTS", parts),
+        )
+        .unwrap()
+    };
+    let r = run(&model("always"), Some(&b), &dir);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    assert_eq!(r.nodes["in"].chunked["Output"], 210_000);
+    assert!(r.log.iter().any(|l| l.msg.contains("read in 3 chunks")));
+    let whole = run(&model("never"), Some(&b), &dir);
+    assert_eq!(whole.errors, 0);
+    // The same features in the same order, all at once or a chunk at a time.
+    let read = |f: &str| b.read(&dir.join(f), &ReadOpts { layer: Some("kept".into()), ..Default::default() }, &mut Notes::default()).unwrap();
+    let (a, w) = (read("always.gpkg"), read("never.gpkg"));
+    assert_eq!((a.len(), a.crs, a.field_names()), (140_000, Some(4326), w.field_names()));
+    let rows = |t: &Table| t.features.iter().map(|f| (f.attrs.clone(), f.geom.clone())).collect::<Vec<_>>();
+    assert!(rows(&a) == rows(&w));
+    let _ = std::fs::remove_dir_all(&dir);
+}

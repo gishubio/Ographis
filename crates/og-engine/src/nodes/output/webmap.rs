@@ -398,7 +398,7 @@ pub(in crate::nodes) fn run_webmap(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> R
     let data_dir = dir.join("data");
     std::fs::create_dir_all(&data_dir).map_err(|e| GbError(format!("Cannot create the folder {}: {}", data_dir.display(), e)))?;
     let connected: Vec<String> = parts.iter().map(|x| x.from.clone()).collect();
-    let rows = arrange_layers(&map_layers(p.values), &connected);
+    let rows = crate::nodes::map::with_styles(arrange_layers(&map_layers(p.values), &connected), ctx)?;
     let mut layers_json = Vec::new();
     let mut scripts = Vec::new();
     let mut files = Vec::new();

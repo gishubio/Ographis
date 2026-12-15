@@ -460,6 +460,23 @@ pub trait Backend: Sync {
         let _ = progress;
         self.read(path, opts, notes)
     }
+    /// Reads the features of a file in parts of at most `size`, each handed to `each` as
+    /// a table of its own as soon as it is read, so that a file larger than the memory can
+    /// go through a model. `each` answers whether to go on. All parts have the attributes
+    /// of the first. Answers false, having read nothing, where the source cannot be read
+    /// in parts; the caller then reads it whole.
+    fn read_parts(
+        &self,
+        path: &Path,
+        opts: &ReadOpts,
+        size: usize,
+        notes: &mut Notes,
+        progress: &dyn Fn(u64, Option<u64>) -> bool,
+        each: &mut dyn FnMut(Table) -> Result<bool>,
+    ) -> Result<bool> {
+        let _ = (path, opts, size, notes, progress, each);
+        Ok(false)
+    }
     /// Runs SQL statements one after the other on one connection to a database, such as
     /// "PG:host=...". Each gives the rows it returned, None for a statement that returns
     /// none, such as UPDATE, or the error the database gave. `going` is asked between them.

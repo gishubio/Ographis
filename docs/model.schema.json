@@ -88,6 +88,7 @@
             "LayeredPdfWriter",
             "ReportWriter",
             "QgisProjectWriter",
+            "SldWriter",
             "WebMapWriter",
             "PostgisReader",
             "SqlExecutor",
@@ -505,6 +506,24 @@
                   "limit": {
                     "title": "Largest number of features",
                     "description": "a string. Reads only the first ones, for example 1000, to try a model out on large data. Empty reads all"
+                  },
+                  "parts": {
+                    "title": "Read in parts",
+                    "description": "one of the values in choices, as a string. A file larger than the memory can go through the model in parts of 100 000 features, when every tool after the input takes one feature at a time and every output writes GeoPackage or CSV. The first part decides the types of the attributes. What is kept to look at is the first part",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "auto",
+                          "always",
+                          "never"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "auto"
                   },
                   "raster_as": {
                     "title": "Cells as",
@@ -1126,6 +1145,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",
@@ -2051,6 +2071,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",
@@ -2188,6 +2209,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",
@@ -2487,6 +2509,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",
@@ -2556,6 +2579,102 @@
           "if": {
             "properties": {
               "type": {
+                "const": "SldWriter"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "title": "Folder or file",
+                    "description": "a file to write; relative paths start at the folder of the model. A folder with a .sld for each layer, named after it, or a .sld when there is one layer"
+                  },
+                  "format": {
+                    "title": "Format",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "csv",
+                          "xlsx",
+                          "ods",
+                          "gsheet",
+                          "txt",
+                          "json",
+                          "xml",
+                          "gpkg",
+                          "shp",
+                          "geojson",
+                          "fgb",
+                          "parquet",
+                          "arrow",
+                          "duckdb",
+                          "gml",
+                          "kml",
+                          "kmz",
+                          "gpx",
+                          "postgis",
+                          "png",
+                          "jpg",
+                          "webp",
+                          "gif",
+                          "mp4",
+                          "tif",
+                          "cog",
+                          "pdf",
+                          "geopdf",
+                          "svg",
+                          "webmap",
+                          "pmtiles",
+                          "qgis",
+                          "sld",
+                          "pptx",
+                          "odp",
+                          "glb",
+                          "obj",
+                          "citygml",
+                          "3dtiles",
+                          "walk",
+                          "ar",
+                          "usda",
+                          "usdz",
+                          "landxml",
+                          "las",
+                          "laz",
+                          "ply",
+                          "spz",
+                          "dxf",
+                          "dwg",
+                          "step",
+                          "stl",
+                          "3mf",
+                          "bcf"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "sld"
+                  },
+                  "layers": {
+                    "title": "Layers",
+                    "description": "a list of layers, one per stream connected to the port: {\"from\": \"node:port, the id of the node and its output port\", \"fill\": \"#rrggbb\", \"stroke\", \"width\", \"size\", \"label\": attribute, …}. Each layer gets a style, named as the layer. A layer that is not ticked is left out"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "WebMapWriter"
               }
             }
@@ -2608,6 +2727,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",
@@ -2935,6 +3055,7 @@
                           "webmap",
                           "pmtiles",
                           "qgis",
+                          "sld",
                           "pptx",
                           "odp",
                           "glb",

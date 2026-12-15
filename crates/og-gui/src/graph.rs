@@ -905,7 +905,7 @@ impl Viewer<'_> {
         self.result
             .and_then(|r| r.nodes.get(&n.id))
             .filter(|r| r.status == Status::Ok || r.status == Status::Warn)
-            .and_then(|r| r.outputs.get(port).map(|t| t.count()).or_else(|| r.let_go.get(port).copied()))
+            .and_then(|r| r.chunked.get(port).copied().or_else(|| r.outputs.get(port).map(|t| t.count())).or_else(|| r.let_go.get(port).copied()))
     }
 
     /// The group boxes: drawn under the nodes, moved by the strip with the name and

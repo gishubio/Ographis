@@ -1,0 +1,285 @@
+{
+  "format": "ographis/1",
+  "name": "Stockholm is built",
+  "description": "The buildings of central Stockholm light up in the year they were built, from 1850 to today, as the year of building (start_date) in OpenStreetMap gives it; the other buildings and the water lie dark under them. Fetched from an Overpass server, so it needs the internet. Not every building has a year in OpenStreetMap.",
+  "nodes": [
+    {
+      "id": "dated",
+      "type": "OsmDownloader",
+      "name": "OpenStreetMap download",
+      "x": 40.0,
+      "y": 40.0,
+      "params": {
+        "bbox": "18.03, 59.305, 18.10, 59.345",
+        "crs": "EPSG:3006",
+        "filter": "[\"building\"][\"start_date\"]",
+        "what": [
+          "custom"
+        ]
+      },
+      "comment": "Buildings with a year of building (start_date) in OpenStreetMap"
+    },
+    {
+      "id": "city",
+      "type": "OsmDownloader",
+      "name": "OpenStreetMap download",
+      "x": 40.0,
+      "y": 260.0,
+      "params": {
+        "bbox": "18.03, 59.305, 18.10, 59.345",
+        "crs": "EPSG:3006",
+        "what": [
+          "buildings",
+          "water"
+        ]
+      },
+      "comment": "All buildings and the water, for the city to be seen in the dark"
+    },
+    {
+      "id": "areas",
+      "type": "GeometryFilter",
+      "name": "Filter by geometry type",
+      "x": 360.0,
+      "y": 40.0,
+      "params": {},
+      "comment": "Only polygons",
+      "comment_box": [
+        43.0,
+        -44.0,
+        92.0,
+        26.0
+      ]
+    },
+    {
+      "id": "year",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 640.0,
+      "y": 40.0,
+      "params": {
+        "expression": "to_int(regexp_substr(start_date, '([0-9]{4})'))",
+        "name": "year"
+      },
+      "comment": "The first year in start_date: 1925, ~1890, 1960s, 1890..1900 and 2005-06-01 all give a year",
+      "comment_box": [
+        0.0,
+        -76.0,
+        185.0,
+        58.0
+      ]
+    },
+    {
+      "id": "known",
+      "type": "Tester",
+      "name": "Test",
+      "x": 920.0,
+      "y": 40.0,
+      "params": {
+        "test": "year >= 1250 and year <= 2026"
+      },
+      "comment": "Years that can be true; C19 and the like give none"
+    },
+    {
+      "id": "years",
+      "type": "TimeShower",
+      "name": "Show over time",
+      "x": 1200.0,
+      "y": 40.0,
+      "params": {
+        "fade": "3",
+        "from": "1850",
+        "shown_from": "year",
+        "to": "2026"
+      },
+      "comment": "One frame a year from 1850; older buildings are there from the start",
+      "comment_box": [
+        -22.0,
+        -74.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1452.0,
+      "y": 260.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#101318",
+        "frames_by": "frame",
+        "layers": [
+          {
+            "from": "years:Frames",
+            "name": "Built",
+            "fill": "#ffc861",
+            "stroke": "#ffe7b0",
+            "width": 0.4,
+            "glow": "glow"
+          },
+          {
+            "from": "city:buildings",
+            "name": "Buildings",
+            "fill": "#262a33",
+            "stroke": "#30353f",
+            "width": 0.3,
+            "legend": false
+          },
+          {
+            "from": "city:water",
+            "name": "Water",
+            "fill": "#16263a",
+            "stroke": "none",
+            "width": 0,
+            "legend": false
+          }
+        ],
+        "scale_bar": "bottom-right",
+        "source": "© OpenStreetMap contributors",
+        "subtitle_colour": "#b8b2a4",
+        "title": "Stockholm is built",
+        "title_colour": "#f3eee2",
+        "title_place": "top-left",
+        "width": "1400"
+      }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "name": "Stockholm is built",
+      "x": 1637.0,
+      "y": 278.0,
+      "params": {
+        "fps": "12",
+        "path": "out/Stockholm is built.mp4"
+      },
+      "comment": "MP4",
+      "comment_box": [
+        51.0,
+        -40.0,
+        40.0,
+        27.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "areas",
+        "Area"
+      ],
+      "to": [
+        "year",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "city",
+        "buildings"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "city",
+        "water"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "dated",
+        "Output"
+      ],
+      "to": [
+        "areas",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "known",
+        "Passed"
+      ],
+      "to": [
+        "years",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "year",
+        "Output"
+      ],
+      "to": [
+        "known",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "years",
+        "Frames"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 20.0,
+      "y": -64.0,
+      "w": 251.0,
+      "h": 469.0,
+      "locked": true
+    },
+    {
+      "name": "Prepare data for animation",
+      "x": 331.0,
+      "y": -75.0,
+      "w": 1033.0,
+      "h": 298.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Create animation",
+      "x": 1432.0,
+      "y": 216.0,
+      "w": 135.0,
+      "h": 170.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1617.0,
+      "y": 219.0,
+      "w": 189.0,
+      "h": 166.0,
+      "color": "pink",
+      "locked": true
+    }
+  ]
+}

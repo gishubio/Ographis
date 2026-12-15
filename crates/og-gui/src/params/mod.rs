@@ -531,6 +531,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         }
         "min_x" | "min_y" | "max_x" | "max_y" | "within_crs" => reader && node.params.get("within").and_then(|v| v.as_str()) == Some("rectangle"),
         "osm_tags" => reader && matches!(ext.as_str(), "pbf" | "osm"),
+        "parts" => reader && og_engine::nodes::reads_in_parts(&ext),
         "las_classes" | "las_spacing" => reader && matches!(ext.as_str(), "las" | "laz"),
         "las_every" => reader && matches!(ext.as_str(), "las" | "laz" | "e57"),
         "obj_unit" | "obj_up" => reader && matches!(ext.as_str(), "obj" | "gltf" | "glb" | "stl" | "3mf" | "step" | "stp"),
@@ -1511,7 +1512,7 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
                 value = before.clone();
             }
             ParamKind::MapLayers(port) => {
-                changed |= map_layer_rows(ui, node, spec, &(cx.connections)(port), &cx.pal, cx.stream_fields, cx.stream_raster);
+                changed |= map_layer_rows(ui, node, spec, &(cx.connections)(port), &cx.pal, cx.stream_fields, cx.stream_raster, (cx.base_dir, cx.relative));
                 value = before.clone();
             }
             ParamKind::Values(port, attr_key) => {

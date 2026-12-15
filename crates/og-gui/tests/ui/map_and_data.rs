@@ -400,6 +400,8 @@ fn a_map_is_drawn_shown_and_written_as_pictures() {
     for label in ["Towns", "Routes", "Subregions", "Fill", "Line"] {
         assert!(h.query_all_by_label(label).count() >= 1, "{} should be in the form", label);
     }
+    // Each layer can take a style saved in QGIS, by a button that keeps the rows short.
+    assert_eq!(h.query_all_by_label("QGIS style…").count(), 3);
     let y = |h: &Harness<'_, App>, label: &str| {
         h.get_all_by_label(label).map(|n| n.rect().center()).filter(|c| c.x > 1100.0).map(|c| c.y).next().unwrap_or(f32::NAN)
     };

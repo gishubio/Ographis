@@ -138,6 +138,7 @@ pub const OUTPUT_FORMATS: &[(&str, &str)] = &[
     ("webmap", "Web map with Leaflet or MapLibre (a folder)"),
     ("pmtiles", "PMTiles vector tiles (.pmtiles)"),
     ("qgis", "QGIS project with its layers (.qgz)"),
+    ("sld", "SLD styles for GeoServer (.sld)"),
     ("pptx", "PowerPoint slides (.pptx)"),
     ("odp", "LibreOffice Impress slides (.odp)"),
     ("glb", "glTF 3D model (.glb)"),
@@ -177,6 +178,7 @@ pub fn output_kind(format: &str) -> &'static str {
     match format {
         "geopdf" => "LayeredPdfWriter",
         "qgis" => "QgisProjectWriter",
+        "sld" => "SldWriter",
         "webmap" => "WebMapWriter",
         "postgis" => "PostgisWriter",
         "pptx" | "odp" => "SlideWriter",
@@ -832,6 +834,17 @@ pub fn writer_file(path: &str, format: Option<&str>) -> String {
                 path.to_string()
             };
         }
+        // Styles are a file for one layer, or a folder with one for each.
+        "sld" => {
+            let ext = ext_of(Path::new(path));
+            return if ext == "sld" {
+                path.to_string()
+            } else if WRITER_FORMATS.iter().any(|f| !f.0.is_empty() && f.0 == ext) || matches!(ext.as_str(), "gml" | "qgz" | "qgs") {
+                Path::new(path).with_extension("").to_string_lossy().into_owned()
+            } else {
+                path.to_string()
+            };
+        }
         // A tileset, a walk-through and AR on the table are folders: the name without an
         // extension.
         "3dtiles" | "walk" | "ar" => {
@@ -1061,6 +1074,7 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         Some("postgis") => return err("PostGIS is written by the type PostgisWriter. Choose PostGIS table as the format in the program, and it switches."),
         Some("geopdf") => return err("A GeoSpatial PDF is written by the type LayeredPdfWriter. Choose the format in the program, and it switches."),
         Some("qgis") => return err("A QGIS project is written by the type QgisProjectWriter. Choose the format in the program, and it switches."),
+        Some("sld") => return err("SLD styles are written by the type SldWriter. Choose the format in the program, and it switches."),
         _ => {}
     }
     let stored = p.need("path", "The output has no file. Say where the result should be written.")?;
@@ -1072,7 +1086,9 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     // A file that is already there: kept, or the run stops, as asked. A table or a sheet in
     // a file that holds others is only there when that table is.
     let layered = matches!(ext.as_str(), "gpkg" | "xlsx" | "ods" | "sqlite" | "duckdb" | "ddb");
-    if !layered && path.exists() {
+    // A later chunk of a large file goes on what the first one wrote.
+    let later = ctx.chunk > 0;
+    if !layered && path.exists() && !later {
         match p.get("mode").as_deref() {
             Some("stop") => {
                 return err(format!(
@@ -1087,7 +1103,7 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             _ => {}
         }
     }
-    if layered && matches!(p.get("mode").as_deref(), Some("stop" | "keep")) && path.exists() {
+    if layered && matches!(p.get("mode").as_deref(), Some("stop" | "keep")) && path.exists() && !later {
         let name = p.get("layer").unwrap_or_else(|| path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
         let there = ctx.backend.and_then(|b| b.layers(&path).ok()).is_some_and(|l| l.iter().any(|l| l.name.eq_ignore_ascii_case(&name)));
         if there && p.get("mode").as_deref() == Some("stop") {
@@ -1869,8 +1885,8 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         Some("auto") => GeomMode::Auto,
         _ => GeomMode::None,
     };
-    let append = p.get("mode").as_deref() == Some("append");
-    if append && path.exists() {
+    let append = p.get("mode").as_deref() == Some("append") || later;
+    if append && path.exists() && !later {
         ctx.notes.info("added to what was there".to_string());
     }
     if is_text_format(&ext) {
@@ -1881,7 +1897,9 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             geometry,
             geographic: ctx.geographic(table.crs),
         };
-        if append {
+        if later {
+            csv_io::append_rows(table, &path, &opts, &mut ctx.notes)?;
+        } else if append {
             csv_io::append_csv(table, &path, &opts, &mut ctx.notes)?;
         } else {
             csv_io::write_csv(table, &path, &opts, &mut ctx.notes)?;
@@ -2032,6 +2050,20 @@ pub(super) const TYPES: &[NodeType] = &[
         ports: None,
         params: QGIS_PARAMS,
         run: run_qgis,
+        summary: |p| file_name(p),
+    },
+    NodeType {
+        name: "SldWriter",
+        title: "SLD styles output",
+        hidden: true,
+        group: Group::Writer,
+        category: "",
+        desc: "Writes the look of each stream connected to Layers as a Styled Layer Descriptor (SLD 1.0.0), for GeoServer and other map servers to draw the layer as the form does, as in Draw map: its colours and widths, the edges of roads, patterns, classes of colour, sizes after a number, labels and the scales it is drawn at. A file for each layer in a folder, named after the layer, or one .sld when there is one layer. What SLD cannot say, such as a heatmap or arrow heads, is said in the log.",
+        inputs: &["Layers"],
+        outputs: &[],
+        ports: None,
+        params: SLD_PARAMS,
+        run: run_sld,
         summary: |p| file_name(p),
     },
     NodeType {

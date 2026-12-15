@@ -248,7 +248,7 @@ pub(in crate::nodes) fn run_layered_pdf(p: &P, _inp: &Inputs, ctx: &mut NodeCtx)
     let stored = p.need("path", "Say where the PDF should be written.")?;
     let path = ctx.resolve(&writer_file(&stored, Some("pdf")));
     let connected: Vec<String> = parts.iter().map(|x| x.from.clone()).collect();
-    let rows = arrange_layers(&map_layers(p.values), &connected);
+    let rows = crate::nodes::map::with_styles(arrange_layers(&map_layers(p.values), &connected), ctx)?;
     let crs = match p.get("crs") {
         Some(c) => super::parse_crs(&c)?,
         None => parts.iter().find_map(|x| x.table.crs).ok_or_else(|| crate::model::GbError("No layer has a coordinate system. Set one for the PDF.".into()))?,
@@ -349,7 +349,7 @@ pub(in crate::nodes) fn run_qgis(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Res
         path = path.with_extension("qgz");
     }
     let connected: Vec<String> = parts.iter().map(|x| x.from.clone()).collect();
-    let rows = arrange_layers(&map_layers(p.values), &connected);
+    let rows = crate::nodes::map::with_styles(arrange_layers(&map_layers(p.values), &connected), ctx)?;
     let crs = match p.get("crs") {
         Some(c) => super::parse_crs(&c)?,
         None => parts.iter().find_map(|x| x.table.crs).ok_or_else(|| GbError("No layer has a coordinate system. Set one for the project.".into()))?,
@@ -480,5 +480,107 @@ pub(in crate::nodes) fn run_qgis(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Res
     files.sort();
     files.dedup();
     ctx.files.extend(files);
+    Ok(Vec::new())
+}
+
+pub(in crate::nodes) const SLD_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "path",
+        label: "Folder or file",
+        kind: ParamKind::FileSave,
+        default: "",
+        hint: "A folder with a .sld for each layer, named after it, or a .sld when there is one layer",
+    },
+    ParamSpec { key: "format", label: "Format", kind: ParamKind::Choice(super::OUTPUT_FORMATS), default: "sld", hint: "" },
+    ParamSpec {
+        key: "layers",
+        label: "Layers",
+        kind: ParamKind::MapLayers("Layers"),
+        default: "",
+        hint: "Each layer gets a style, named as the layer. A layer that is not ticked is left out",
+    },
+];
+
+pub(in crate::nodes) fn run_sld(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    use super::{arrange_layers, map_layers, writer_file};
+    use crate::geom::Family;
+    let parts: Vec<super::Part> = ctx.parts.iter().filter(|x| x.port == "Layers").cloned().collect();
+    if parts.is_empty() {
+        return err("Connect the streams to Layers. Each connection gets a style.");
+    }
+    let stored = p.need("path", "Say in what folder the styles should be written.")?;
+    let path = ctx.resolve(&writer_file(&stored, Some("sld")));
+    let connected: Vec<String> = parts.iter().map(|x| x.from.clone()).collect();
+    let rows = crate::nodes::map::with_styles(arrange_layers(&map_layers(p.values), &connected), ctx)?;
+    let mut written: Vec<(String, String)> = Vec::new();
+    for row in rows.iter().filter(|r| r.show) {
+        let Some(part) = parts.iter().find(|x| x.from == row.from) else { continue };
+        let name = if row.name.trim().is_empty() { part.label.clone() } else { row.name.trim().to_string() };
+        let t = &part.table;
+        if t.image.is_some() || t.grid.is_some() || t.points.is_some() {
+            ctx.notes.info(format!("{} is a picture or a raster, which gets no style", name));
+            continue;
+        }
+        let mut families: Vec<Family> = t.features.iter().filter_map(|f| f.geom.as_ref().map(crate::geom::family)).filter(|f| *f != Family::Other).collect();
+        families.sort();
+        families.dedup();
+        if families.is_empty() {
+            ctx.notes.info(format!("{} has no geometry and gets no style", name));
+            continue;
+        }
+        let theme = crate::thematic::prepare(t, &row.style, &row.theme).map_err(|e| GbError(format!("{}: {}", part.label, e.0)))?;
+        let size_range = t.field_index(row.theme.size_by.trim()).and_then(|i| {
+            let v: Vec<f64> = t.features.iter().filter_map(|f| f.attrs[i].as_f64()).collect();
+            (!v.is_empty()).then(|| v.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), x| (a.min(*x), b.max(*x))))
+        });
+        let style_name = plain_name(&name);
+        let layer = crate::sld::SldLayer {
+            name: &style_name,
+            families: &families,
+            style: &row.style,
+            theme: &theme,
+            spec: &row.theme,
+            labels: &row.labels,
+            size_range,
+        };
+        let (xml, notes) = crate::sld::layer_sld(&layer);
+        if !notes.is_empty() {
+            ctx.notes.warn(format!("{}: SLD cannot say {}", name, notes.join("; ")));
+        }
+        written.push((style_name, xml));
+    }
+    if written.is_empty() {
+        return err("No layer has features to write a style for.");
+    }
+    let one_file = ext_of(&path) == "sld";
+    if one_file && written.len() > 1 {
+        return err(format!("{} layers cannot go in one .sld. Give a folder, and each gets a file of its own.", written.len()));
+    }
+    let mut used: Vec<String> = Vec::new();
+    for (style_name, xml) in &written {
+        let file = if one_file {
+            path.clone()
+        } else {
+            let mut stem = style_name.clone();
+            let mut k = 2;
+            while used.contains(&stem) {
+                stem = format!("{}_{}", style_name, k);
+                k += 1;
+            }
+            used.push(stem.clone());
+            path.join(format!("{}.sld", stem))
+        };
+        if let Some(dir) = file.parent().filter(|d| !d.as_os_str().is_empty()) {
+            std::fs::create_dir_all(dir).map_err(|e| GbError(format!("Cannot create the folder {}: {}", dir.display(), e)))?;
+        }
+        std::fs::write(&file, xml).map_err(|e| GbError(format!("Cannot write {}: {}", file.display(), e)))?;
+        ctx.files.push(file);
+    }
+    ctx.notes.info(format!(
+        "{} {} written: {}",
+        written.len(),
+        if written.len() == 1 { "style" } else { "styles" },
+        written.iter().map(|w| w.0.as_str()).collect::<Vec<_>>().join(", ")
+    ));
     Ok(Vec::new())
 }

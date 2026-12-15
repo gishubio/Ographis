@@ -289,6 +289,13 @@ pub struct NodeCtx<'a> {
     pub written: Vec<(String, PathBuf)>,
     /// The variables of the model, for a tool that runs a model of its own inside.
     pub variables: &'a [crate::run::Variable],
+    /// When a large file goes through the model in chunks: which chunk this is, from 0. A
+    /// writer adds every chunk after the first to what the first wrote. 0 when the whole
+    /// stream comes at once.
+    pub chunk: usize,
+    /// The features that came in before this chunk, so that the number of a feature, $id,
+    /// goes on from where the chunk before ended.
+    pub rows_before: usize,
 }
 
 /// The flags by which a run is stopped and paused from outside, such as from the window.
@@ -353,6 +360,7 @@ pub fn keeps_apart(kind: &str, port: &str) -> bool {
             | ("RasterCalculator", "Rasters")
             | ("LayeredPdfWriter", "Layers")
             | ("QgisProjectWriter", "Layers")
+            | ("SldWriter", "Layers")
             | ("WebMapWriter", "Layers")
             | ("ReportWriter", "Sections")
             | ("SlideWriter", "Pictures")
@@ -766,7 +774,7 @@ fn input<'a>(inp: &'a Inputs, port: &str) -> &'a Table {
     inp.get(port).map(|t| t.as_ref()).expect("the run always fills in every input port")
 }
 
-fn ext_of(path: &Path) -> String {
+pub(crate) fn ext_of(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default()
 }
 
@@ -806,6 +814,8 @@ pub use attr_values::{make_ranges, ranges_of, Range};
 pub use chart::{alphabetical, BACKGROUNDS as CHART_BACKGROUNDS, COLOURS as CHART_COLOURS};
 pub use database::{connection as postgis_connection, named_connection, sql_literal, SqlTemplate};
 pub use geom_inspect::geometry_problem;
+pub use input::reads_in_parts;
+pub(crate) use input::{file_for_parts, read_in_parts};
 pub use input::{
     is_gtfs_folder, is_plain_json, is_service, is_tileset, is_url, is_wcs, osm_tags, reader_sources, service_name, source_ext, wildcard_match, Sources,
     DEFAULT_PATTERN, READ_FORMATS, SERVICE_PREFIXES, WEB_SERVICES,
@@ -1029,6 +1039,8 @@ pub(crate) fn run_for_test_with(kind: &str, values: Params, given: Vec<(&'static
         open_ports: Vec::new(),
         written: Vec::new(),
         variables: &[],
+        chunk: 0,
+        rows_before: 0,
     };
     let out = (t.run)(&p, &inp, &mut ctx)?;
     Ok((out, ctx.notes))

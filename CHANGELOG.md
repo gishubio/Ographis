@@ -3,6 +3,28 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.4
+
+- **QGIS styles on layers.** A layer of Draw map, the QGIS project, the web map and SLD
+  styles can name a style saved in QGIS (.qml), which is read each time the model runs:
+  its colours, lines with an edge, widths, dashes, hatching, opacity, scales, classes
+  (categorized, graduated, and simple rules with ELSE) and labels take the place of the
+  settings of the layer. What cannot be drawn is said in the log.
+- **Files larger than the memory.** An input can read its file in chunks of 100 000
+  features (*Read in parts*: Auto, Always or Never), which go through the model one at a
+  time when the tools after it each take one feature at a time and the outputs write
+  GeoPackage or CSV. GeoPackage, Shapefile, FlatGeobuf, GeoJSON, GML, SQLite, MapInfo and
+  CSV can be read so. A type that would change after the first chunk stops the run rather
+  than being written wrong, and the counts in the log and on the connections are those of
+  the whole file. When a file is read whole that was to go in chunks, the log says what
+  in the model needs it all at once.
+- **SLD styles for GeoServer**, a new format of Output: the look of each layer as SLD 1.0.0,
+  with a rule for each class, sizes after a number, labels, edges of roads, patterns and
+  scales, a file for each layer in a folder.
+- Libraries brought up to date: resvg 0.51, which draws the map icons, rvt-rs 0.29, which
+  reads Revit projects, i_overlay 9.3 and chrono 0.4.46. `THIRD-PARTY-LICENSES.md` and the
+  SBOM follow them.
+
 ## 0.97.3
 
 - **Show over time**, a new tool: features that come and go at their times, such as houses by

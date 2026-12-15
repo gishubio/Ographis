@@ -1155,6 +1155,7 @@ fn cmd_nodes() -> ExitCode {
             (true, "PostgisWriter") => ", in the program the PostGIS button of Output",
             (true, "LayeredPdfWriter") => ", in the program the format GeoSpatial PDF of Output",
             (true, "QgisProjectWriter") => ", in the program the format QGIS project of Output",
+            (true, "SldWriter") => ", in the program the format SLD styles of Output",
             (true, "WebMapWriter") => ", in the program the format Web map of Output",
             (true, _) => ", kept for older models and not offered in the program",
             _ => "",

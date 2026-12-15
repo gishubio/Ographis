@@ -352,6 +352,28 @@ Why Ographis works as it does, and what it does not do yet.
 - The QGIS project is written as QGIS 3.34 writes one, and has been opened and drawn with that version. Icons, clusters and the order of
   drawing are not carried over, and an expression of Ographis in a label is handed to QGIS as
   it is, which reads most of them the same.
+- A large file goes through the model in chunks (0.97.4) when its input and everything
+  after it allow it: an input of one file in a format that is read in parts, tools that
+  each take one feature at a time, as a list in `chunks.rs` says, and outputs to GeoPackage
+  or CSV. The run then reads 100 000 features, lets them through the chain, and the outputs
+  add them to what the first chunk wrote; the input keeps its file open between them. A
+  CSV file is read through once first, a block of 32 MB at a time, for the types of its
+  columns, so that every chunk has those of a whole read. The first chunk sets the types of
+  what the tools make; whole numbers among decimals become decimals, anything among text
+  becomes text, and a change the other way stops the run. A chunk is a little slower than
+  all at once, as a GeoPackage is opened again for each chunk and its spatial index grows
+  row by row: 3 million areas took 43 s in chunks and 28 s whole, and 0.8 GB of memory
+  instead of 2.6 GB.
+- A QGIS style (.qml) is read for points, lines and areas, as QGIS 3 writes it, with options
+  or the older props. Classes become classes of Ographis, coloured as in QGIS, but each
+  class takes only its colour from its symbol: the widths and the outline are those of the
+  first class. Styles of rasters are not read. Styles saved by QGIS 3.34 are among the
+  tests.
+- SLD is written as version 1.0.0, which GeoServer, MapServer and QGIS read. Patterns, lines
+  that labels follow and labels that may overlap use what GeoServer knows beyond the
+  standard (the marks `shape://…` and vendor options), which other servers leave out. The
+  styles have been read back by QGIS 3.34, with their classes, colours, scales and labels;
+  QGIS leaves out sizes after a value (`Interpolate`), which GeoServer draws.
 - The PDF of Report is set in Helvetica, which every PDF reader has, so it is small and needs
   no font in it; letters outside Windows-1252 become question marks there. The web page has
   them all.

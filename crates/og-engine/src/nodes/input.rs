@@ -114,6 +114,13 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         hint: "Reads only the first ones, for example 1000, to try a model out on large data. Empty reads all",
     },
     ParamSpec {
+        key: "parts",
+        label: "Read in parts",
+        kind: ParamKind::Choice(READ_PARTS),
+        default: "auto",
+        hint: "A file larger than the memory can go through the model in parts of 100 000 features, when every tool after the input takes one feature at a time and every output writes GeoPackage or CSV. The first part decides the types of the attributes. What is kept to look at is the first part",
+    },
+    ParamSpec {
         key: "raster_as",
         label: "Cells as",
         kind: ParamKind::Choice(RASTER_MODES),
@@ -534,6 +541,148 @@ pub fn reader_sources(p: &P, base_dir: &Path) -> Result<Sources> {
     // Sorted without regard to case, so that the order is the same on every system.
     files.sort_by_key(|f| f.to_string_lossy().to_lowercase());
     Ok(Sources { files, folder: Some((dir, patterns)), url: None })
+}
+
+/// When an input reads its file in parts.
+pub(super) const READ_PARTS: &[(&str, &str)] =
+    &[("auto", "When the file would not fit in memory"), ("always", "Always, where the model allows it"), ("never", "Never: all at once")];
+
+/// The formats a file can be read in parts from.
+pub fn reads_in_parts(ext: &str) -> bool {
+    matches!(ext, "gpkg" | "shp" | "fgb" | "sqlite" | "geojson" | "geojsonl" | "geojsons" | "gml" | "tab" | "mif") || is_text_format(ext)
+}
+
+/// The file an input would read in parts, and its size in bytes: one file on this
+/// computer, of a format that can be read in parts, read as it is, with one layer. None:
+/// it is read whole.
+pub(crate) fn file_for_parts(p: &P, base_dir: &Path) -> Option<(PathBuf, u64)> {
+    if p.get("parts").as_deref() == Some("never") {
+        return None;
+    }
+    let sources = reader_sources(p, base_dir).ok()?;
+    let [file] = sources.files.as_slice() else { return None };
+    if sources.url.is_some() || sources.folder.is_some() || !reads_in_parts(&ext_of(file)) {
+        return None;
+    }
+    let layers = p.list("layer");
+    if layers.len() > 1 || layers.iter().any(|l| l == "*") || (layers.is_empty() && p.get("layer_attr").is_some()) {
+        return None;
+    }
+    if p.get("zip_file").is_some_and(|z| !z.trim().is_empty()) || p.get("web_as").is_some_and(|w| !w.trim().is_empty() && w != "auto") {
+        return None;
+    }
+    // A rectangle is applied to a text file after it is read, which needs it whole.
+    if is_text_format(&ext_of(file)) && matches!(p.get("within").as_deref(), Some("rectangle" | "variables")) {
+        return None;
+    }
+    let size = std::fs::metadata(file).ok()?.len();
+    Some((file.clone(), size))
+}
+
+/// Reads the file of an input in parts of `size` features, each made ready as a whole
+/// read would make it and handed to `each`, which answers whether to go on. False, having
+/// read nothing, when the backend cannot read the file in parts.
+pub(crate) fn read_in_parts(p: &P, ctx: &mut NodeCtx, file: &Path, size: usize, each: &mut dyn FnMut(Table) -> Result<bool>) -> Result<bool> {
+    let text = is_text_format(&ext_of(file));
+    let limit = match p.get("limit") {
+        None => None,
+        Some(text) => match text.replace(' ', "").parse::<usize>() {
+            Ok(n) if n > 0 => Some(n),
+            _ => return err(format!("The largest number of features must be a whole number above zero, not \"{}\". Leave it empty to read all.", text)),
+        },
+    };
+    let within = match p.get("within").as_deref() {
+        Some("rectangle") | Some("variables") => {
+            let side = |k: &str, what: &str| -> Result<f64> {
+                let v = p.get(k).unwrap_or_default();
+                crate::model::parse_number(v.trim()).ok_or_else(|| GbError(format!("{} of the rectangle must be a number, not \"{}\".", what, v)))
+            };
+            let r = [side("min_x", "The smallest x")?, side("min_y", "The smallest y")?, side("max_x", "The largest x")?, side("max_y", "The largest y")?];
+            if r[0] >= r[2] || r[1] >= r[3] {
+                return err("The rectangle is empty: the smallest x and y must be less than the largest.");
+            }
+            Some((r, p.crs("within_crs")?))
+        }
+        _ => None,
+    };
+    let layer = p.list("layer").into_iter().next();
+    let opts = ReadOpts { layer: layer.clone(), encoding: p.get("encoding"), crs: p.crs("crs")?, limit, within, ..Default::default() };
+    let short = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name_attr = p.get("filename_attr");
+    let layer_attr = p.get("layer_attr");
+    let name_value = match p.get("filename_part").unwrap_or_default().as_str() {
+        "name" => short.clone(),
+        "path" => file.to_string_lossy().into_owned(),
+        _ => file.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+    };
+    let (progress, gate) = (ctx.progress, ctx.gate);
+    let going = |done, total| {
+        progress("read", done, total);
+        gate.going()
+    };
+    let mut notes = Notes::default();
+    let (mut missing, mut crs, mut any_geom) = (0usize, None, 0usize);
+    let mut left = limit;
+    let mut handle = |mut t: Table| -> Result<bool> {
+        // The largest number of features, for a text file, which is not told it.
+        if let Some(l) = left {
+            t.features.truncate(l);
+            left = Some(l - t.len());
+        }
+        if let Some(attr) = &name_attr {
+            let values = vec![Value::Text(name_value.clone()); t.len()];
+            t = with_column(&t, attr, values);
+        }
+        if let Some(attr) = &layer_attr {
+            let values = vec![layer.clone().map_or(Value::Null, Value::Text); t.len()];
+            t = with_column(&t, attr, values);
+        }
+        crs = t.crs;
+        let none = t.features.iter().filter(|f| f.geom.is_none()).count();
+        missing += none;
+        any_geom += t.len() - none;
+        let more = left != Some(0);
+        Ok(each(t)? && more)
+    };
+    let read = if text {
+        let skip_lines = match p.get("skip_lines") {
+            None => 0,
+            Some(t) => t.trim().parse::<usize>().map_err(|_| GbError(format!("Lines before the names is a whole number, not \"{}\".", t)))?,
+        };
+        let copts = CsvReadOpts {
+            delimiter: parse_delimiter(p.get("delimiter"))?,
+            encoding: p.get("encoding"),
+            x: p.get("x"),
+            y: p.get("y"),
+            wkt: p.get("wkt"),
+            crs: opts.crs,
+            decimal_comma: match p.get("decimals").as_deref() {
+                Some("comma") => Some(true),
+                Some("point") => Some(false),
+                _ => None,
+            },
+            skip_lines,
+            quote: csv_io::parse_quote(p.get("quote"))?,
+            date_format: p.get("date_format"),
+        };
+        csv_io::read_csv_parts(file, &copts, size, &mut notes, &going, &mut handle)?
+    } else {
+        let b = ctx.backend(&format!("The format .{}", ext_of(file)))?;
+        b.read_parts(file, &opts, size, &mut notes, &going, &mut handle)?
+    };
+    if !read {
+        return Ok(false);
+    }
+    notes.info.iter().for_each(|i| ctx.notes.info(i.clone()));
+    notes.warnings.iter().for_each(|w| ctx.notes.warn(w.clone()));
+    ctx.sources = vec![file.to_path_buf()];
+    if crs.is_some() && missing > 0 && any_geom > 0 {
+        ctx.notes.warn(format!("{} features have no geometry.", fmt_count(missing as u64)));
+    }
+    if crs.is_some() {
+        ctx.notes.info(crs_label(crs));
+    }
+    Ok(true)
 }
 
 pub(super) const IFC_CHECK: &[(&str, &str)] =
