@@ -135,6 +135,29 @@ impl Network {
             return None;
         }
         let (edge, k) = best.data;
+        Some(self.place_at(p, edge, k, off))
+    }
+
+    /// As `place`, but only on an edge that `ok` lets points onto and that may be travelled
+    /// one way or the other: the nearest such place within `most`.
+    pub fn place_on(&self, p: Coord<f64>, most: f64, ok: &dyn Fn(&Edge) -> bool) -> Option<Place> {
+        let q = [p.x, p.y];
+        for (seg, d2) in self.segments.nearest_neighbor_iter_with_distance_2(q) {
+            let off = d2.sqrt();
+            if off > most {
+                return None;
+            }
+            let (edge, k) = seg.data;
+            let e = &self.edges[edge];
+            if (e.along.is_some() || e.against.is_some()) && ok(e) {
+                return Some(self.place_at(p, edge, k, off));
+            }
+        }
+        None
+    }
+
+    /// The place on piece `k` of `edge` nearest `p`, which is `off` from it.
+    fn place_at(&self, p: Coord<f64>, edge: usize, k: usize, off: f64) -> Place {
         let line = &self.edges[edge].line;
         let (a, b) = (line.0[k], line.0[k + 1]);
         let (dx, dy) = (b.x - a.x, b.y - a.y);
@@ -142,7 +165,7 @@ impl Network {
         let t = if len2 > 0.0 { (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0) } else { 0.0 };
         let point = Coord { x: a.x + t * dx, y: a.y + t * dy };
         let before: f64 = line.0[..=k].windows(2).map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt()).sum();
-        Some(Place { edge, at: before + t * len2.sqrt(), off, point })
+        Place { edge, at: before + t * len2.sqrt(), off, point }
     }
 
     /// The cost per unit of length on an edge, along or against it.

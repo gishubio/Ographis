@@ -229,7 +229,31 @@ pub(super) const GEOMETRY_CHECK_PARAMS: &[ParamSpec] = &[
         hint: "Repaired features go to Repaired, as GDAL makes them valid. Those that cannot be repaired go to Invalid",
     },
     ParamSpec { key: "problem", label: "Problem attribute", kind: ParamKind::Text, default: "problem", hint: "What was wrong, on Invalid and Repaired" },
+    ParamSpec {
+        key: "bodies",
+        label: "3D objects are",
+        kind: ParamKind::Choice(BODIES),
+        default: "solid",
+        hint: "What the objects of a 3D model are to be, such as those of IFC, CityGML, OBJ or glTF. A body must be closed and turned outwards; surfaces, such as a terrain or roofs alone, need not close",
+    },
+    ParamSpec {
+        key: "tolerance",
+        label: "Tolerance in 3D",
+        kind: ParamKind::Text,
+        default: "0.001",
+        hint: "Corners of a 3D object closer than this are one, in the units of the coordinates: 0.001 is a millimetre in metres. Faces that only touch within it do not cross",
+    },
+    ParamSpec {
+        key: "volume",
+        label: "Volume attribute",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The volume of each closed 3D object, in cubic units of the coordinates, on every output. Empty: none",
+    },
 ];
+
+/// What the objects of a 3D model are to be.
+pub(super) const BODIES: &[(&str, &str)] = &[("solid", "Closed bodies, that hold a volume"), ("surface", "Surfaces, which need not close")];
 
 /// What is wrong with a geometry, or None when it is valid.
 pub fn geometry_problem(g: &Geometry<f64>) -> Option<String> {
@@ -260,28 +284,111 @@ pub fn geometry_problem(g: &Geometry<f64>) -> Option<String> {
 }
 
 pub(super) fn run_geometry_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    use crate::solid;
     let table = input(inp, "Input");
     let name = p.get("problem").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "problem".into());
     let repair = p.get("repair").as_deref() != Some("false");
+    let kind = if p.get("bodies").as_deref() == Some("surface") { solid::Kind::Surface } else { solid::Kind::Solid };
+    let tol = number_param(p, "tolerance", "The tolerance in 3D")?.unwrap_or(0.001);
+    if tol.is_nan() || tol <= 0.0 {
+        return err("The tolerance in 3D must be above zero, such as 0.001.");
+    }
+    let volume_name = p.get("volume").map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+    // The triangles of each object of a 3D model: those features are checked in 3D.
+    let mesh = table.mesh.clone();
+    let mut tris_of: Vec<Vec<usize>> = vec![Vec::new(); table.features.len()];
+    if let Some(m) = mesh.as_deref() {
+        for (i, t) in m.tris.iter().enumerate() {
+            if let Some(list) = tris_of.get_mut(t.object as usize) {
+                list.push(i);
+            }
+        }
+    }
     let mut valid = table.like();
     let mut invalid = table.like();
     let at = column(&mut invalid, &name, FieldType::Text);
     let mut repaired = invalid.like();
-    let mut broken: Vec<(Feature, String)> = Vec::new();
+    let volume_at = volume_name
+        .as_ref()
+        .map(|v| (column(&mut valid, v, FieldType::Real), column(&mut invalid, v, FieldType::Real), column(&mut repaired, v, FieldType::Real)));
+    /// What was found of a feature: its problem, triangles mended in 3D, and its volume.
+    struct Found {
+        problem: Option<String>,
+        mended: Option<Vec<crate::mesh::Tri>>,
+        volume: Option<f64>,
+        solid: bool,
+    }
     // Each geometry checked on a core of its own.
-    let problems = ctx.gate.each(table.features.len(), |i| {
-        Ok(match &table.features[i].geom {
-            None => Some("no geometry".to_string()),
-            Some(g) => geometry_problem(g),
+    let found = ctx.gate.each(table.features.len(), |i| {
+        if let (Some(m), false) = (mesh.as_deref(), tris_of[i].is_empty()) {
+            let r = solid::check(m, &tris_of[i], kind, tol);
+            // Mended, and checked again: the volume is then that of the mended body.
+            let mended = if repair && r.mendable {
+                solid::mend(m, &tris_of[i], tol).and_then(|tris| {
+                    let again = solid::check_faces(&m.positions, &tris.iter().collect::<Vec<_>>(), kind, tol);
+                    again.problems.is_empty().then_some((tris, again.volume))
+                })
+            } else {
+                None
+            };
+            let volume = mended.as_ref().map_or(r.volume, |m| m.1);
+            return Ok(Found { problem: r.text(), volume, mended: mended.map(|m| m.0), solid: true });
+        }
+        Ok(Found {
+            problem: match &table.features[i].geom {
+                None => Some("no geometry".to_string()),
+                Some(g) => geometry_problem(g),
+            },
+            mended: None,
+            volume: None,
+            solid: false,
         })
     })?;
-    for (f, problem) in table.features.iter().zip(problems) {
-        match problem {
-            None => valid.features.push(f.clone()),
-            Some(why) => broken.push((f.clone(), why)),
+    let put_volume = |attrs: &mut Vec<Value>, at: Option<usize>, v: Option<f64>| {
+        if let Some(at) = at {
+            attrs.resize(at, Value::Null);
+            attrs.insert(at, v.map_or(Value::Null, Value::Real));
+        }
+    };
+    let (mut rows_valid, mut rows_invalid, mut rows_repaired) = (Vec::new(), Vec::new(), Vec::new());
+    let mut mended_tris: Vec<(usize, Vec<crate::mesh::Tri>)> = Vec::new();
+    let mut broken: Vec<(usize, Feature, String)> = Vec::new();
+    let mut solids = (0usize, 0usize);
+    for (r, (f, got)) in table.features.iter().zip(found).enumerate() {
+        if got.solid {
+            solids.0 += 1;
+        }
+        match (got.problem, got.mended) {
+            (None, _) => {
+                let mut f = f.clone();
+                put_volume(&mut f.attrs, volume_at.map(|v| v.0), got.volume);
+                valid.features.push(f);
+                rows_valid.push(r);
+            }
+            (Some(why), Some(tris)) => {
+                solids.1 += 1;
+                let mut attrs = f.attrs.clone();
+                attrs.resize(at, Value::Null);
+                attrs.insert(at, Value::Text(why));
+                attrs.truncate(table.fields.len() + 1);
+                put_volume(&mut attrs, volume_at.map(|v| v.2), got.volume);
+                repaired.features.push(Feature { attrs, ..f.clone() });
+                rows_repaired.push(r);
+                mended_tris.push((r, tris));
+            }
+            (Some(why), None) if got.solid => {
+                let mut attrs = f.attrs.clone();
+                attrs.resize(at, Value::Null);
+                attrs.insert(at, Value::Text(why));
+                attrs.truncate(table.fields.len() + 1);
+                put_volume(&mut attrs, volume_at.map(|v| v.1), got.volume);
+                invalid.features.push(Feature { attrs, ..f.clone() });
+                rows_invalid.push(r);
+            }
+            (Some(why), None) => broken.push((r, f.clone(), why)),
         }
     }
-    let fixable: Vec<Geometry<f64>> = broken.iter().filter_map(|(f, _)| f.geom.clone()).collect();
+    let fixable: Vec<Geometry<f64>> = broken.iter().filter_map(|(_, f, _)| f.geom.clone()).collect();
     let fixed: Vec<Option<Geometry<f64>>> = if repair && !fixable.is_empty() {
         let b = ctx.backend("Repairing geometries")?;
         b.make_valid(&fixable)?
@@ -289,18 +396,44 @@ pub(super) fn run_geometry_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resu
         vec![None; fixable.len()]
     };
     let mut fixed = fixed.into_iter();
-    for (f, why) in broken {
+    for (r, f, why) in broken {
         let mut attrs = f.attrs.clone();
         attrs.resize(at, Value::Null);
         attrs.insert(at, Value::Text(why.clone()));
-        attrs.truncate(invalid.fields.len());
+        attrs.truncate(table.fields.len() + 1);
         let mended = if f.geom.is_some() { fixed.next().flatten() } else { None };
         // A repair that turns a line into a point, or an area into a line, is no repair.
         let same_kind = |g: &Geometry<f64>| f.geom.as_ref().is_some_and(|was| geom::family(was) == geom::family(g));
         match mended.filter(|g| geometry_problem(g).is_none() && geo::CoordsIter::coords_count(g) > 0 && same_kind(g)) {
-            Some(g) => repaired.features.push(Feature { z: None, attrs, geom: Some(g) }),
-            None => invalid.features.push(Feature { z: f.z, attrs, geom: f.geom }),
+            Some(g) => {
+                put_volume(&mut attrs, volume_at.map(|v| v.2), None);
+                repaired.features.push(Feature { z: None, attrs, geom: Some(g) });
+                rows_repaired.push(r);
+            }
+            None => {
+                put_volume(&mut attrs, volume_at.map(|v| v.1), None);
+                invalid.features.push(Feature { z: f.z, attrs, geom: f.geom });
+                rows_invalid.push(r);
+            }
         }
+    }
+    // Each output with the part of the 3D model its objects have; the mended ones with
+    // their mended triangles.
+    if let Some(m) = mesh.as_deref() {
+        valid.mesh = Some(std::sync::Arc::new(m.pick(&rows_valid)));
+        invalid.mesh = Some(std::sync::Arc::new(m.pick(&rows_invalid)));
+        let mut whole = m.clone();
+        if !mended_tris.is_empty() {
+            let gone: std::collections::HashSet<u32> = mended_tris.iter().map(|(r, _)| *r as u32).collect();
+            whole.tris.retain(|t| !gone.contains(&t.object));
+            for (_, tris) in mended_tris {
+                whole.tris.extend(tris);
+            }
+        }
+        repaired.mesh = Some(std::sync::Arc::new(whole.pick(&rows_repaired)));
+    }
+    if solids.0 > 0 {
+        ctx.notes.info(format!("{} checked in 3D as {}", fmt_count(solids.0 as u64), if kind == solid::Kind::Solid { "bodies" } else { "surfaces" }));
     }
     if !repaired.features.is_empty() {
         ctx.notes.info(format!("{} repaired", fmt_count(repaired.len() as u64)));
@@ -313,20 +446,42 @@ pub(super) fn run_geometry_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Resu
 pub(super) const OTHER_GEOMETRIES: &[(&str, &str)] =
     &[("inside", "A point inside it"), ("centroid", "Its centre of mass"), ("first", "Its first point"), ("none", "No coordinates")];
 
+const WRITE_AS: &[(&str, &str)] = &[
+    ("numbers", "Numbers, in the coordinate system of the data"),
+    ("degrees", "Decimal degrees, WGS 84"),
+    ("dms", "Degrees, minutes and seconds, WGS 84"),
+    ("dm", "Degrees and decimal minutes, WGS 84"),
+];
+
+const DMS_LETTERS: &[(&str, &str)] = &[("en", "N, S, E, W"), ("sv", "N, S, Ö, V"), ("sign", "A minus sign for south and west")];
+
 pub(super) const COORDINATE_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "x_name", label: "Attribute for x", kind: ParamKind::Text, default: "x", hint: "East, or longitude in degrees" },
     ParamSpec { key: "y_name", label: "Attribute for y", kind: ParamKind::Text, default: "y", hint: "North, or latitude in degrees" },
+    ParamSpec {
+        key: "write_as",
+        label: "Write as",
+        kind: ParamKind::Choice(WRITE_AS),
+        default: "numbers",
+        hint: "In degrees, the points are reprojected to WGS 84 first when they are in another system, such as SWEREF 99 TM. Degrees, minutes and seconds are text, such as 57°42'31.2\"N",
+    },
     ParamSpec {
         key: "decimals",
         label: "Decimals",
         kind: ParamKind::Text,
         default: "",
-        hint: "Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are",
+        hint: "Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are. With minutes and seconds, the decimals of the seconds, 1 if empty, or of the minutes, 3 if empty",
     },
+    ParamSpec { key: "letters", label: "Which way", kind: ParamKind::Choice(DMS_LETTERS), default: "en", hint: "The letters after the degrees, or a minus sign" },
+    ParamSpec { key: "letter_first", label: "Letter first", kind: ParamKind::Choice(YES_NO), default: "false", hint: "N 57°42.520' rather than 57°42.520'N" },
+    ParamSpec { key: "primes", label: "Primes", kind: ParamKind::Choice(YES_NO), default: "false", hint: "′ and ″ for minutes and seconds, rather than ' and \"" },
+    ParamSpec { key: "comma", label: "Decimal comma", kind: ParamKind::Choice(YES_NO), default: "false", hint: "31,2\" rather than 31.2\"" },
+    ParamSpec { key: "pad", label: "Zeros before the degrees", kind: ParamKind::Choice(YES_NO), default: "false", hint: "Two places for latitude and three for longitude: 011°58'25.0\"E" },
     ParamSpec { key: "other", label: "For lines and areas", kind: ParamKind::Choice(OTHER_GEOMETRIES), default: "inside", hint: "" },
 ];
 
-pub(super) fn run_coordinates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<Outputs> {
+pub(super) fn run_coordinates(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    use crate::dms::{format, Axis, Letters, Style};
     use geo::Centroid;
     let table = input(inp, "Input");
     let xn = p.get("x_name").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "x".into());
@@ -336,9 +491,14 @@ pub(super) fn run_coordinates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result
     }
     let decimals = number_param(p, "decimals", "The decimals")?.map(|d| d.clamp(0.0, 12.0) as i32);
     let other = p.get("other").unwrap_or_else(|| "inside".into());
+    let write_as = p.get("write_as").unwrap_or_else(|| "numbers".into());
+    let text = matches!(write_as.as_str(), "dms" | "dm");
     let mut out = table.clone();
-    let xi = column(&mut out, &xn, FieldType::Real);
-    let yi = column(&mut out, &yn, FieldType::Real);
+    let ty = if text { FieldType::Text } else { FieldType::Real };
+    let xi = column(&mut out, &xn, ty);
+    let yi = column(&mut out, &yn, ty);
+    out.fields[xi].ty = ty;
+    out.fields[yi].ty = ty;
     let round = |v: f64| match decimals {
         Some(d) => {
             let k = 10f64.powi(d);
@@ -346,8 +506,10 @@ pub(super) fn run_coordinates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result
         }
         None => v,
     };
-    for f in out.features.iter_mut() {
-        let at: Option<geo::Coord<f64>> = match &f.geom {
+    let mut at: Vec<Option<geo::Coord<f64>>> = out
+        .features
+        .iter()
+        .map(|f| match &f.geom {
             None => None,
             Some(Geometry::Point(pt)) => Some(pt.0),
             Some(Geometry::MultiPoint(m)) if m.0.len() == 1 => Some(m.0[0].0),
@@ -360,10 +522,73 @@ pub(super) fn run_coordinates(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result
                     _ => None,
                 },
             },
+        })
+        .collect();
+    // Degrees in WGS 84: from another system, reprojected.
+    if write_as != "numbers" {
+        let rows: Vec<usize> = (0..at.len()).filter(|i| at[*i].is_some()).collect();
+        match table.crs {
+            Some(4326) => {}
+            None => {
+                if rows.iter().any(|i| at[*i].is_some_and(|c| c.x.abs() > 180.0 || c.y.abs() > 90.0)) {
+                    return err("The data has no coordinate system, and its coordinates are not degrees. Say what it is with Set coordinate system.");
+                }
+                ctx.notes.info("the data has no coordinate system; its coordinates are taken as degrees".to_string());
+            }
+            Some(code) if !rows.is_empty() => {
+                let mut xs: Vec<f64> = rows.iter().map(|i| at[*i].map_or(0.0, |c| c.x)).collect();
+                let mut ys: Vec<f64> = rows.iter().map(|i| at[*i].map_or(0.0, |c| c.y)).collect();
+                let geographic = ctx.geographic(Some(code)) == Some(true);
+                match ctx.backend("Reprojecting to WGS 84") {
+                    Ok(b) => b.transform(code, 4326, &mut xs, &mut ys)?,
+                    // Degrees of another datum, such as SWEREF 99, are within a metre of WGS 84.
+                    Err(_) if geographic => {}
+                    Err(e) => return Err(e),
+                }
+                for (k, i) in rows.iter().enumerate() {
+                    at[*i] = Some(geo::Coord { x: xs[k], y: ys[k] });
+                }
+                if !geographic {
+                    ctx.notes.info(format!("reprojected from EPSG:{} to WGS 84", code));
+                }
+            }
+            Some(_) => {}
+        }
+    }
+    let style = if text {
+        let words = match p.get("letters").as_deref() {
+            Some("sv") => Letters::Swedish,
+            Some("sign") => Letters::Sign,
+            _ => Letters::English,
         };
-        let (x, y) = at.map_or((Value::Null, Value::Null), |c| (Value::Real(round(c.x)), Value::Real(round(c.y))));
+        let mut s = Style::from_words(if write_as == "dm" { "dm" } else { "" }, decimals.map(|d| d.clamp(0, 9) as usize)).map_err(GbError)?;
+        s.letters = words;
+        s.letter_first = p.flag("letter_first");
+        s.primes = p.flag("primes");
+        s.comma = p.flag("comma");
+        s.pad = p.flag("pad");
+        Some(s)
+    } else {
+        None
+    };
+    let mut outside = 0usize;
+    for (f, c) in out.features.iter_mut().zip(&at) {
+        let (x, y) = match (c, &style) {
+            (None, _) => (Value::Null, Value::Null),
+            (Some(c), None) => (Value::Real(round(c.x)), Value::Real(round(c.y))),
+            (Some(c), Some(s)) => match (format(c.x, Axis::East, s), format(c.y, Axis::North, s)) {
+                (Ok(x), Ok(y)) => (Value::Text(x), Value::Text(y)),
+                _ => {
+                    outside += 1;
+                    (Value::Null, Value::Null)
+                }
+            },
+        };
         f.attrs[xi] = x;
         f.attrs[yi] = y;
+    }
+    if outside > 0 {
+        ctx.notes.warn(format!("{} points are not within the degrees of the earth and have no coordinates.", fmt_count(outside as u64)));
     }
     Ok(vec![("Output".into(), out)])
 }
@@ -376,7 +601,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Finds geometries that are not valid, such as areas whose boundary crosses itself, and says what is wrong. They can be repaired: the repaired ones go to Repaired and those that cannot be go to Invalid. Features without geometry are Invalid.",
+        desc: "Finds geometries that are not valid, such as areas whose boundary crosses itself, and says what is wrong. The objects of a 3D model, such as those of IFC, CityGML, OBJ or glTF, are checked in 3D: whether each is a closed body turned outwards, or a whole surface, with no faces that cross, by the rules of ISO 19107 with the numbers val3dity gives them. They can be repaired: the repaired ones go to Repaired and those that cannot be go to Invalid. Features without geometry are Invalid.",
         inputs: &["Input"],
         outputs: &["Valid", "Repaired", "Invalid"],
         ports: None,
@@ -390,13 +615,21 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Puts the x and y of each point in attributes of their own. Lines and areas give a point inside them, their centre or their first point.",
+        desc: "Puts the x and y of each point in attributes of their own: as numbers, in decimal degrees, or as text in degrees, minutes and seconds such as 57°42'31.2\"N, or degrees and decimal minutes, reprojected to WGS 84 when they are in another system. Lines and areas give a point inside them, their centre or their first point.",
         inputs: &["Input"],
         outputs: &["Output"],
         ports: None,
         params: COORDINATE_PARAMS,
         run: run_coordinates,
-        summary: |p| format!("{}, {}", p.get("x_name").unwrap_or_else(|| "x".into()), p.get("y_name").unwrap_or_else(|| "y".into())),
+        summary: |p| {
+            let names = format!("{}, {}", p.get("x_name").unwrap_or_else(|| "x".into()), p.get("y_name").unwrap_or_else(|| "y".into()));
+            match p.get("write_as").as_deref() {
+                Some("degrees") => format!("{} in degrees", names),
+                Some("dms") => format!("{} in ° ' \"", names),
+                Some("dm") => format!("{} in ° '", names),
+                _ => names,
+            }
+        },
     },
     NodeType {
         name: "GeometryFilter",

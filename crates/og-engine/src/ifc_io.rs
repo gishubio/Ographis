@@ -2972,6 +2972,9 @@ pub(crate) fn from_step(step: &Step, opts: &IfcOpts, notes: &mut Notes, going: &
         let mut zs = Vec::new();
         let (mut zlo, mut zhi) = (f64::INFINITY, f64::NEG_INFINITY);
         for (colour, part) in parts {
+            // The corners of a part shared by its faces, so that each part can be told
+            // from the others, as when its body is checked.
+            let mut corners: HashMap<[u64; 3], u32> = HashMap::new();
             let (rgb, opacity) = colour.unwrap_or(fallback);
             let key = format!("{}|{:.3},{:.3},{:.3}|{:.2}", class, rgb[0], rgb[1], rgb[2], opacity);
             let mi = *material_index.entry(key).or_insert_with(|| {
@@ -2993,9 +2996,13 @@ pub(crate) fn from_step(step: &Step, opts: &IfcOpts, notes: &mut Notes, going: &
                 if dot(area, area) < 1e-14 {
                     continue;
                 }
-                let v = mesh.positions.len() as u32;
-                mesh.positions.extend_from_slice(&t);
-                mesh.tris.push(Tri { v: [v, v + 1, v + 2], n: [NONE; 3], t: [NONE; 3], material: mi, object });
+                let v = t.map(|p| {
+                    *corners.entry(p.map(f64::to_bits)).or_insert_with(|| {
+                        mesh.positions.push(p);
+                        (mesh.positions.len() - 1) as u32
+                    })
+                });
+                mesh.tris.push(Tri { v, n: [NONE; 3], t: [NONE; 3], material: mi, object });
                 let ring: Vec<geo::Coord<f64>> = [t[0], t[1], t[2], t[0]].iter().map(|p| geo::coord! { x: p[0], y: p[1] }).collect();
                 polys.push(geo::Polygon::new(geo::LineString::new(ring), Vec::new()));
                 for p in [t[0], t[1], t[2], t[0]] {

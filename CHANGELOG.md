@@ -10,6 +10,9 @@ in later ones; where a tool changed what it does, it says so here.
   its colours, lines with an edge, widths, dashes, hatching, opacity, scales, classes
   (categorized, graduated, and simple rules with ELSE) and labels take the place of the
   settings of the layer. What cannot be drawn is said in the log.
+- **SLD styles for GeoServer**, a new format of Output: the look of each layer as SLD 1.0.0,
+  with a rule for each class, sizes after a number, labels, edges of roads, patterns and
+  scales, a file for each layer in a folder.
 - **Files larger than the memory.** An input can read its file in chunks of 100 000
   features (*Read in parts*: Auto, Always or Never), which go through the model one at a
   time when the tools after it each take one feature at a time and the outputs write
@@ -18,12 +21,66 @@ in later ones; where a tool changed what it does, it says so here.
   than being written wrong, and the counts in the log and on the connections are those of
   the whole file. When a file is read whole that was to go in chunks, the log says what
   in the model needs it all at once.
-- **SLD styles for GeoServer**, a new format of Output: the look of each layer as SLD 1.0.0,
-  with a rule for each class, sizes after a number, labels, edges of roads, patterns and
-  scales, a file for each layer in a folder.
+- **Check geometry in 3D.** The objects of IFC, CityGML, CityJSON, OBJ and glTF are checked
+  as bodies or surfaces: closed, edges of two faces, turned outwards, no faces that cross,
+  each problem with its number from ISO 19107 and val3dity. Faces turned the wrong way and
+  faces without area are repaired, and the volume of each object can be written to an
+  attribute. The IFC reader now shares the corners of each part, which also makes the
+  models smaller in memory.
+- **Buffer in 3D.** By the heights of the geometry, points become spheres, lines tubes
+  that turn round their corners, and areas and 3D models grow by the distance on every
+  side, as one closed body each, such as the space a pipe needs or 5 cm around a wall. A
+  closed model is filled, so that its buffer is not a shell. The area on the map is the 2D
+  buffer.
+- **Join by attribute with similar keys.** *Keys match: Similar* joins names written
+  differently in two registers, such as Göteborgs kommun and Göteborg, or Storgatan 12 A
+  and storgatan 12a: the keys are made plain (lower case, without accents, punctuation and
+  words to leave out) and compared by Jaro–Winkler, in any word order. Numbers must be the
+  same, so Storgatan 12 never meets Storgatan 14. How similar each match was is written to
+  an attribute, and matches that are less sure, or have a rival nearly as similar, also go
+  to a new port, Uncertain, to look over.
+- **Test with several tests in order**, each with an output of its own: a feature goes to
+  the first whose test it meets, and to Other when it meets none, as CASE WHEN.
+- **Check attributes**: the shape of a value, such as `### ##` for a postcode or a regular
+  expression between slashes; values that must be unique; rules that every feature must
+  meet, each with what to say when it does not, such as a date when the status is Done; and
+  values that must be among the codes of a list connected to a new port, Codes.
+- **Shortest route**: points can be kept off lines they cannot be reached from, such as
+  motorways (*Points are put only on lines where*), and are never put on a line that may not
+  be travelled. Each route can name the lines its ends were put on (`start_link`,
+  `end_link`), and features on To too far from the network go to a new port, UnreachedTo,
+  with the reason, rather than only being counted in the log.
+- **Generalize by Visvalingam–Whyatt**, beside Douglas–Peucker: the smallest bends go first,
+  which gives calmer coasts and borders at small scales. Also with *Keep neighbours
+  together*.
+- **Generalize evenly with neighbours kept together.** Where a simplified boundary would
+  cross an island or another boundary, vertices are put back on that stretch only, rather
+  than the whole boundary being simplified less, so that one skerry near the shore no
+  longer keeps a whole coast as it was: the city districts of Gothenburg at 500 m went from
+  215 000 vertices to 31 000. *Rounded* rounds corner by corner where the whole boundary cannot be, so that a coast among skerries is as round as the rest. *Smallest area to keep* leaves out islands and lakes smaller
+  than an area, as a map at a small scale does; each area keeps its largest part, and what
+  touches a neighbour stays.
+- **Interpolate points to raster by thin plate spline and kriging.** The spline is smooth and
+  goes through the points, or beside them with *Smoothing*; over more than 1 000 points each
+  cell gets a spline of its nearest. Kriging fits a variogram to the points (spherical,
+  exponential or Gaussian, the best or the one chosen, as the log says) and gives how
+  uncertain each cell is on a new port, Variance.
+- **Degrees, minutes and seconds both ways.** The expression functions `from_dms` and
+  `to_dms`: `from_dms('57°42''31"N')` gives 57.70861, and reads N 57° 42.517', 57 42 31 and
+  57:42:31 too, or the latitude or longitude of a text with both; `to_dms(lat, 'lat')`
+  gives 57°42'31.2"N, with the decimals and a style asked for: degrees and decimal minutes,
+  Ö and V, a minus sign, the letter first, ′ and ″, a decimal comma, zeros before the
+  degrees. Extract coordinates from point writes decimal degrees, or degrees, minutes and
+  seconds as text, reprojected to WGS 84 when the points are in another system. Rounding
+  never gives 60 seconds, and south and west keep their letter at 0 degrees. A new example,
+  `degrees_minutes_seconds.ographis`.
+- **A new example, `stockholm_is_built.ographis`**: the buildings of Stockholm light up in
+  the year they were built, as an animation written to MP4.
+- `og check` checks the output ports of tools whose ports follow their settings, such as
+  Test with several tests, also when other settings hold variables.
 - Libraries brought up to date: resvg 0.51, which draws the map icons, rvt-rs 0.29, which
-  reads Revit projects, i_overlay 9.3 and chrono 0.4.46. `THIRD-PARTY-LICENSES.md` and the
-  SBOM follow them.
+  reads Revit projects, i_overlay 9.3, chrono 0.4.46, h3o 0.11.2, roxmltree 0.21.3 and
+  rustls 0.23.49. `THIRD-PARTY-LICENSES.md` and the SBOM follow them.
 
 ## 0.97.3
 

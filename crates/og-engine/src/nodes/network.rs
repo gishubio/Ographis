@@ -170,6 +170,20 @@ pub(super) const ROUTE_PARAMS: &[ParamSpec] = &[
     P_AGAINST,
     P_BARRIER_WITHIN,
     P_SNAP,
+    ParamSpec {
+        key: "attach_where",
+        label: "Points are put only on lines where",
+        kind: ParamKind::Expression("Network"),
+        default: "",
+        hint: "Such as roads that can be reached from the side: not motorways and their ramps. Empty: any line that may be travelled",
+    },
+    ParamSpec {
+        key: "link_id",
+        label: "Name the line by",
+        kind: ParamKind::Attribute("Network"),
+        default: "",
+        hint: "An attribute of the network, such as ELEMENT_ID, written on each route as start_link and end_link: the lines its ends were put on",
+    },
     P_TOLERANCE,
 ];
 
@@ -476,19 +490,43 @@ pub(super) fn run_route(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
     }
     let (net, cost) = network_from(p, net_t, &in_crs(input(inp, "Barriers"), "Barriers")?, ctx)?;
     let snap = number_param(p, "snap", "The farthest from the network")?.unwrap_or(500.0).max(0.0);
-    // The destinations on the network.
+    // The lines points may be put on, by the feature of the network.
+    let attach: Vec<bool> = match p.get("attach_where").filter(|v| !v.trim().is_empty()) {
+        None => vec![true; net_t.len()],
+        Some(e) => {
+            let e = expr::compile(&e, &net_t.field_names()).map_err(|e| GbError(format!("Points are put only on lines where: {}", e.0)))?;
+            net_t
+                .features
+                .iter()
+                .enumerate()
+                .map(|(i, f)| e.test(&Row { feature: f, index: i, geographic: Some(false) }).map_err(|e| at_row(e, i)))
+                .collect::<Result<_>>()?
+        }
+    };
+    let onto = |e: &crate::network::Edge| attach.get(e.feature).copied().unwrap_or(false);
+    let link = match p.get("link_id").filter(|v| !v.trim().is_empty()) {
+        Some(a) => Some(net_t.need_field(&a)?),
+        None => None,
+    };
+    let reason = format!("More than {} m from a line it may be put on, or without geometry", fmt_real(snap));
+    // The destinations on the network, and those too far from it.
     let mut targets: Vec<(Place, usize)> = Vec::new();
-    let mut far = 0usize;
+    let mut far_to = to_t.like();
+    far_to.fields.push(Field::new("_error", FieldType::Text));
     for (k, f) in to_t.features.iter().enumerate() {
-        match f.geom.as_ref().and_then(point_of).and_then(|c| net.place(c, snap)) {
+        match f.geom.as_ref().and_then(point_of).and_then(|c| net.place_on(c, snap, &onto)) {
             Some(pl) => targets.push((pl, k)),
-            None => far += 1,
+            None => {
+                let mut row = f.clone();
+                row.attrs.push(Value::Text(reason.clone()));
+                far_to.features.push(row);
+            }
         }
     }
-    if far > 0 {
+    if !far_to.is_empty() {
         ctx.notes.warn(format!(
-            "{} features on To are more than {} m from the network, or have no geometry, and cannot be reached.",
-            fmt_count(far as u64),
+            "{} features on To are more than {} m from the network, or have no geometry, and cannot be reached. They went to UnreachedTo.",
+            fmt_count(far_to.len() as u64),
             fmt_real(snap)
         ));
     }
@@ -505,6 +543,10 @@ pub(super) fn run_route(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
     }
     fields.push(Field::new("start_gap_m", FieldType::Real));
     fields.push(Field::new("end_gap_m", FieldType::Real));
+    if let Some(l) = link {
+        fields.push(Field::new("start_link", net_t.fields[l].ty));
+        fields.push(Field::new("end_link", net_t.fields[l].ty));
+    }
     let mut routes = Table { fields, crs: Some(crs), ..Table::default() };
     let mut unreached = from_t.like();
     unreached.fields.push(Field::new("_error", FieldType::Text));
@@ -523,6 +565,11 @@ pub(super) fn run_route(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         }
         attrs.push(Value::Real(round(a.off, 1)));
         attrs.push(Value::Real(round(b.off, 1)));
+        if let Some(l) = link {
+            for pl in [a, b] {
+                attrs.push(net_t.features.get(net.edges[pl.edge].feature).map_or(Value::Null, |f| f.attrs[l].clone()));
+            }
+        }
         routes.features.push(Feature { z: None, attrs, geom: Some(Geometry::LineString(line)) });
     };
     let miss = |unreached: &mut Table, f: &Feature, why: String| {
@@ -543,8 +590,8 @@ pub(super) fn run_route(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         if !going() {
             return err(crate::model::STOPPED);
         }
-        let Some(place) = f.geom.as_ref().and_then(point_of).and_then(|c| net.place(c, snap)) else {
-            miss(&mut unreached, f, format!("More than {} m from the network, or without geometry", fmt_real(snap)));
+        let Some(place) = f.geom.as_ref().and_then(point_of).and_then(|c| net.place_on(c, snap, &onto)) else {
+            miss(&mut unreached, f, reason.clone());
             continue;
         };
         match &backwards {
@@ -581,7 +628,7 @@ pub(super) fn run_route(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
     if !unreached.is_empty() {
         ctx.notes.warn(format!("{} features on From have no route and went to Unreached, with the reason.", fmt_count(unreached.len() as u64)));
     }
-    Ok(vec![("Routes".into(), routes), ("Unreached".into(), unreached)])
+    Ok(vec![("Routes".into(), routes), ("Unreached".into(), unreached), ("UnreachedTo".into(), far_to)])
 }
 
 /// The tools of this module, for the registry in mod.rs.
@@ -592,9 +639,9 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Network",
-        desc: "Finds the shortest or quickest route along a network of lines, such as the roads of NVDB, from each feature on From to the nearest feature on To, or to every one, with Dijkstra's algorithm. The lines are joined where their ends meet. Points are put on the nearest place of the nearest line. One-way roads and speeds come from attributes of the network. The routes are lines with the attributes of both ends, the length and the time; those with no route go to Unreached.",
+        desc: "Finds the shortest or quickest route along a network of lines, such as the roads of NVDB, from each feature on From to the nearest feature on To, or to every one, with Dijkstra's algorithm. The lines are joined where their ends meet. Points are put on the nearest place of the nearest line. One-way roads and speeds come from attributes of the network. The routes are lines with the attributes of both ends, the length and the time, and how far each end was from the network; those with no route go to Unreached, and features on To too far from the network to UnreachedTo. Points can be kept off lines they cannot be reached from, such as motorways, and the lines they were put on named.",
         inputs: &["Network", "From", "To", "Barriers"],
-        outputs: &["Routes", "Unreached"],
+        outputs: &["Routes", "Unreached", "UnreachedTo"],
         ports: None,
         params: ROUTE_PARAMS,
         run: run_route,

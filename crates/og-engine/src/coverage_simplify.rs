@@ -1,8 +1,10 @@
 //! Simplifies many geometries together so that they stay a whole: what neighbours share is
 //! simplified once, and no simplified line crosses another or jumps over one. Lines and
 //! rings are cut into arcs between the places where they meet; each arc is simplified with
-//! Douglas–Peucker, and when the result would cross another arc, cross itself or pass over
-//! another arc, it is simplified less, halving the tolerance, and at last kept as it was.
+//! Douglas–Peucker, or Visvalingam–Whyatt. Where the result would cross another arc, cross
+//! itself or pass over another arc, vertices of the arc are put back on that stretch only,
+//! the farthest from the simplified line first, until nothing crosses, so that one island
+//! near a coast does not keep the whole coast as it was.
 //!
 //! Neighbours that share a boundary with vertices that differ by a hair, or that have a
 //! vertex on the other's edge, as after cutting and joining, are first made to share it:
@@ -21,8 +23,8 @@ type Seg = GeomWithData<Rectangle<[f64; 2]>, (u32, u32)>;
 /// Vertices to put into an edge, by where along it they lie.
 type Inserts = HashMap<(Key, Key), Vec<(f64, Coord<f64>)>>;
 
-/// How many times the tolerance is halved for an arc before it is kept as it was.
-const TRIES: usize = 6;
+/// How many rounds of putting vertices back an arc gets before it is kept as it was.
+const ROUNDS: usize = 200;
 
 fn seg_box(a: Coord<f64>, b: Coord<f64>, data: (u32, u32)) -> Seg {
     GeomWithData::new(Rectangle::from_corners([a.x.min(b.x), a.y.min(b.y)], [a.x.max(b.x), a.y.max(b.y)]), data)
@@ -168,6 +170,14 @@ pub fn simplify(geoms: &[Option<Geometry<f64>>], tolerance: f64) -> Vec<Option<G
 /// Chaikin's corner cutting, its ends where they are, so that neighbours stay together. An arc
 /// that would cross another when rounded, or pass over one, is left straight.
 pub fn simplify_round(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: usize) -> Vec<Option<Geometry<f64>>> {
+    simplify_round_by(geoms, tolerance, rounds, false)
+}
+
+/// As `simplify_round`, with Visvalingam–Whyatt in place of Douglas–Peucker when `vw` is
+/// set: a vertex goes when the triangle it makes with its neighbours is smaller than the
+/// tolerance squared, the smallest first.
+pub fn simplify_round_by(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: usize, vw: bool) -> Vec<Option<Geometry<f64>>> {
+    use geo::SimplifyVw;
     let mut chains = chains_of(geoms);
     // A millionth of a millimetre per metre of extent: 0.3 mm over 300 km.
     let extent = chains
@@ -255,24 +265,37 @@ pub fn simplify_round(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: u
         }
         let closed = orig.first() == orig.last();
         let line = LineString::new(orig.clone());
-        let mut t = tolerance;
-        for _ in 0..TRIES {
-            let kept = line.simplify_idx(t);
-            if kept.len() >= orig.len() {
+        let mut kept = if vw { line.simplify_vw_idx(tolerance * tolerance) } else { line.simplify_idx(tolerance) };
+        if kept.len() >= orig.len() {
+            continue;
+        }
+        // A ring keeps at least three corners.
+        while closed && kept.len() < 4 {
+            let all: Vec<usize> = (0..kept.len().saturating_sub(1)).collect();
+            if !put_back(orig, &mut kept, &all) {
                 break;
             }
-            let fits = (!closed || kept.len() >= 4) && allowed(i, orig, &kept, &current, &tree);
-            if fits {
-                for (k, w) in current[i].windows(2).enumerate() {
-                    tree.remove(&seg_box(w[0], w[1], (i as u32, k as u32)));
-                }
-                current[i] = kept.iter().map(|k| orig[*k]).collect();
-                for (k, w) in current[i].windows(2).enumerate() {
-                    tree.insert(seg_box(w[0], w[1], (i as u32, k as u32)));
-                }
+        }
+        let mut done = false;
+        for _ in 0..ROUNDS {
+            let bad = bad_spans(i, orig, &kept, &current, &tree);
+            if bad.is_empty() {
+                done = true;
                 break;
             }
-            t /= 2.0;
+            if !put_back(orig, &mut kept, &bad) {
+                break;
+            }
+        }
+        if !done || kept.len() >= orig.len() {
+            continue;
+        }
+        for (k, w) in current[i].windows(2).enumerate() {
+            tree.remove(&seg_box(w[0], w[1], (i as u32, k as u32)));
+        }
+        current[i] = kept.iter().map(|k| orig[*k]).collect();
+        for (k, w) in current[i].windows(2).enumerate() {
+            tree.insert(seg_box(w[0], w[1], (i as u32, k as u32)));
         }
     }
 
@@ -284,8 +307,29 @@ pub fn simplify_round(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: u
                 continue;
             }
             let was = current[i].clone();
-            let cand = LineString::new(was.clone()).chaikin_smoothing(rounds).0;
-            if cand.len() <= was.len() || !allowed_line(i, &was, &cand, &current, &tree) {
+            let whole = LineString::new(was.clone()).chaikin_smoothing(rounds).0;
+            let cand = if allowed_line(i, &was, &whole, &current, &tree) {
+                whole
+            } else {
+                // Corner by corner, from the middle of the segment before it to the middle of
+                // the one after: a corner that would cross or pass over something stays sharp,
+                // and the others are rounded.
+                let mid = |a: Coord<f64>, b: Coord<f64>| Coord { x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0 };
+                let mut out = vec![was[0]];
+                for k in 1..was.len() - 1 {
+                    let piece = [mid(was[k - 1], was[k]), was[k], mid(was[k], was[k + 1])];
+                    let round = LineString::new(piece.to_vec()).chaikin_smoothing(rounds).0;
+                    if allowed_line(i, &piece, &round, &current, &tree) {
+                        out.extend(round);
+                    } else {
+                        out.push(was[k]);
+                    }
+                }
+                out.push(was[was.len() - 1]);
+                out.dedup();
+                out
+            };
+            if cand.len() <= was.len() {
                 continue;
             }
             for (k, w) in was.windows(2).enumerate() {
@@ -360,38 +404,85 @@ fn allowed_line(i: usize, was: &[Coord<f64>], cand: &[Coord<f64>], current: &[Ve
     !tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && between.coordinate_position(&other(&h.data).start) == CoordPos::Inside)
 }
 
-/// Whether arc `i`, simplified to the vertices `kept` of `orig`, crosses no other arc as
-/// they are now, does not cross itself, and does not pass over another arc, which would
-/// then lie on the wrong side of it.
-fn allowed(i: usize, orig: &[Coord<f64>], kept: &[usize], current: &[Vec<Coord<f64>>], tree: &RTree<Seg>) -> bool {
+/// Puts back, in each of the spans `bad` of `kept`, the vertex of `orig` farthest from the
+/// span's straight line. False when none of them has a vertex left to put back.
+fn put_back(orig: &[Coord<f64>], kept: &mut Vec<usize>, bad: &[usize]) -> bool {
+    let mut added = Vec::new();
+    for &j in bad {
+        let (a, b) = (kept[j], kept[j + 1]);
+        if b - a < 2 {
+            continue;
+        }
+        let line = Line::new(orig[a], orig[b]);
+        let far = (a + 1..b)
+            .max_by(|x, y| {
+                use geo::{Distance, Euclidean};
+                Euclidean.distance(&line, orig[*x]).total_cmp(&Euclidean.distance(&line, orig[*y]))
+            })
+            .unwrap_or(a + 1);
+        added.push(far);
+    }
+    if added.is_empty() {
+        return false;
+    }
+    kept.extend(added);
+    kept.sort_unstable();
+    kept.dedup();
+    true
+}
+
+/// The spans of arc `i`, simplified to the vertices `kept` of `orig`, that cross another arc
+/// as they are now, cross another span of the arc, or pass over another arc, which would
+/// then lie on the wrong side: by the number of their first vertex in `kept`.
+fn bad_spans(i: usize, orig: &[Coord<f64>], kept: &[usize], current: &[Vec<Coord<f64>>], tree: &RTree<Seg>) -> Vec<usize> {
     let me = i as u32;
     let new: Vec<Line<f64>> = kept.windows(2).map(|w| Line::new(orig[w[0]], orig[w[1]])).collect();
     let other = |d: &(u32, u32)| Line::new(current[d.0 as usize][d.1 as usize], current[d.0 as usize][d.1 as usize + 1]);
-    for (k, s) in new.iter().enumerate() {
+    let env_of = |s: &Line<f64>| {
         let b = s.bounding_rect();
-        let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-        if tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
-            return false;
+        AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y])
+    };
+    let mut bad = vec![false; new.len()];
+    for (k, s) in new.iter().enumerate() {
+        if tree.locate_in_envelope_intersecting(env_of(s)).any(|h| h.data.0 != me && conflict(*s, other(&h.data))) {
+            bad[k] = true;
         }
-        // Itself: segments that are not next to each other do not meet; those that are
-        // meet only at their shared vertex.
-        let closed = orig.first() == orig.last();
-        for (l, q) in new.iter().enumerate().skip(k + 1) {
+    }
+    // Itself: spans that are not next to each other do not meet; those that are meet only
+    // at their shared vertex.
+    let closed = orig.first() == orig.last();
+    let own: RTree<GeomWithData<Rectangle<[f64; 2]>, usize>> = RTree::bulk_load(
+        new.iter()
+            .enumerate()
+            .map(|(k, s)| {
+                let e = env_of(s);
+                GeomWithData::new(Rectangle::from_corners(e.lower(), e.upper()), k)
+            })
+            .collect(),
+    );
+    for (k, s) in new.iter().enumerate() {
+        for h in own.locate_in_envelope_intersecting(env_of(s)) {
+            let l = h.data;
+            if l <= k {
+                continue;
+            }
+            let q = &new[l];
             let next_to = l == k + 1 || (closed && k == 0 && l == new.len() - 1);
-            if next_to {
-                if matches!(geo::line_intersection::line_intersection(*s, *q), Some(geo::line_intersection::LineIntersection::Collinear { intersection }) if intersection.start != intersection.end)
-                {
-                    return false;
-                }
-            } else if geo::line_intersection::line_intersection(*s, *q).is_some() {
-                return false;
+            let meets = if next_to {
+                matches!(geo::line_intersection::line_intersection(*s, *q), Some(geo::line_intersection::LineIntersection::Collinear { intersection }) if intersection.start != intersection.end)
+            } else {
+                geo::line_intersection::line_intersection(*s, *q).is_some()
+            };
+            if meets {
+                bad[k] = true;
+                bad[l] = true;
             }
         }
     }
-    // What lies between each new segment and the part of the arc it replaces: no other arc
-    // may start there.
-    for (w, s) in kept.windows(2).zip(&new) {
-        if w[1] - w[0] < 2 {
+    // What lies between each span and the part of the arc it replaces: no other arc may
+    // start there.
+    for (k, (w, s)) in kept.windows(2).zip(&new).enumerate() {
+        if bad[k] || w[1] - w[0] < 2 {
             continue;
         }
         let mut ring: Vec<Coord<f64>> = orig[w[0]..=w[1]].to_vec();
@@ -399,17 +490,11 @@ fn allowed(i: usize, orig: &[Coord<f64>], kept: &[usize], current: &[Vec<Coord<f
         let piece = Polygon::new(LineString::new(ring), vec![]);
         let Some(b) = piece.bounding_rect() else { continue };
         let env = AABB::from_corners([b.min().x, b.min().y], [b.max().x, b.max().y]);
-        for h in tree.locate_in_envelope_intersecting(env) {
-            if h.data.0 == me {
-                continue;
-            }
-            let p = other(&h.data).start;
-            if piece.coordinate_position(&p) == CoordPos::Inside {
-                return false;
-            }
+        if tree.locate_in_envelope_intersecting(env).any(|h| h.data.0 != me && piece.coordinate_position(&other(&h.data).start) == CoordPos::Inside) {
+            bad[k] = true;
         }
     }
-    true
+    (0..new.len()).filter(|k| bad[*k]).collect()
 }
 
 #[cfg(test)]

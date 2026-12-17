@@ -229,6 +229,16 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         };
         return match (node.kind.as_str(), spec.key) {
             ("SubstringExtractor", "start") => param("part").as_deref() == Some("middle"),
+            ("PointInterpolator", "neighbours") => matches!(param("method").as_deref(), Some("idw" | "kriging" | "spline")),
+            ("PointInterpolator", "power") => param("method").as_deref() == Some("idw"),
+            ("PointInterpolator", "smoothing") => param("method").as_deref() == Some("spline"),
+            ("PointInterpolator", "variogram") => param("method").as_deref() == Some("kriging"),
+            ("Bufferer", "side" | "corners") => param("dimension").as_deref() != Some("3d"),
+            ("CoordinateExtractor", "letters" | "letter_first" | "primes" | "comma" | "pad") => matches!(param("write_as").as_deref(), Some("dms" | "dm")),
+            ("Tester", "test") => param("mode").as_deref() != Some("cases"),
+            ("Tester", "cases") => param("mode").as_deref() == Some("cases"),
+            ("FeatureMerger", "similarity" | "sure" | "leave_out" | "similarity_name") => param("key_match").as_deref() == Some("similar"),
+            ("AttributeValidator", "codes") => param("coded").is_some_and(|c| !c.trim().is_empty()),
             ("ValueMapper", "default") => param("otherwise").as_deref() == Some("text"),
             ("TerrainAnalyzer", "radius") => param("measure").as_deref() == Some("tpi"),
             ("CustomTool", "each_by") => param("loop").as_deref() == Some("each"),
@@ -1509,6 +1519,10 @@ pub fn node_form(ui: &mut Ui, node: &mut GNode, cx: &ParamCtx) -> Edited {
             }
             ParamKind::NewAttributes(port) => {
                 changed |= new_attribute_rows(ui, node, spec, &(cx.fields)(port), &cx.pal);
+                value = before.clone();
+            }
+            ParamKind::Cases(port) => {
+                changed |= case_rows(ui, node, spec, &(cx.fields)(port), &cx.pal);
                 value = before.clone();
             }
             ParamKind::MapLayers(port) => {

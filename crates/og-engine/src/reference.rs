@@ -48,6 +48,7 @@ pub fn kind_of(kind: &ParamKind) -> Kind {
             "a list of {\"attribute\", \"required\": true | false, \"type\": \"integer\" | \"number\" | \"text\" | \"date\", \"max_length\", \"min\", \"max\", \"values\": \"a, b\"}",
             Some(p),
         ),
+        ParamKind::Cases(p) => k("list", "a list of {\"name\", \"test\": expression}, in order", Some(p)),
         ParamKind::Schema(p) => k("object", "an object {attribute: {\"type\": \"text\" | \"integer\" | \"decimal\", \"length\", \"decimals\"}}", Some(p)),
         ParamKind::Files => k("paths", "files and folders: a list of strings, or one string separated by ;; relative paths start at the folder of the model", None),
         ParamKind::Model => k("model", "a model as an object, with nodes and edges as in a model file, whose ToolInput and ToolOutput nodes are the ports", None),
@@ -57,6 +58,27 @@ pub fn kind_of(kind: &ParamKind) -> Kind {
             Some(p),
         ),
     }
+}
+
+/// A setting with each $(variable) in it replaced by `fill`.
+fn fill_variables(s: &str, fill: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find("$(") {
+        out.push_str(&rest[..i]);
+        match rest[i..].find(')') {
+            Some(j) => {
+                out.push_str(fill);
+                rest = &rest[i + j + 1..];
+            }
+            None => {
+                out.push_str(&rest[i..]);
+                rest = "";
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn group_name(g: Group) -> &'static str {
@@ -432,8 +454,21 @@ pub fn check(text: &str) -> Vec<Finding> {
             let ports: Vec<String> = if input {
                 t.inputs_for(&n.params).iter().map(|p| p.to_string()).collect()
             } else if n.params.values().any(|v| v.as_str().is_some_and(|s| s.contains("$("))) && t.ports.is_some() {
-                // Ports from settings with variables are known first when the model runs.
-                continue;
+                // Ports from settings with variables are known first when the model runs,
+                // unless they come out the same whatever the variables are.
+                let with = |fill: &str| -> Vec<String> {
+                    let params: crate::nodes::Params = n
+                        .params
+                        .iter()
+                        .map(|(k, v)| (k.clone(), v.as_str().map_or_else(|| v.clone(), |s| serde_json::Value::String(fill_variables(s, fill)))))
+                        .collect();
+                    t.outputs_for(&params)
+                };
+                let ports = with("a");
+                if ports != with("b") {
+                    continue;
+                }
+                ports
             } else {
                 t.outputs_for(&n.params)
             };
@@ -549,7 +584,7 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
                 out.push(bad(format!("is not a valid expression: {} The expression: {}", e.0, text)));
             }
         }
-        ParamKind::AttributeTable(_) | ParamKind::NewAttributes(_) | ParamKind::Checks(_) | ParamKind::MapLayers(_) => {
+        ParamKind::AttributeTable(_) | ParamKind::NewAttributes(_) | ParamKind::Checks(_) | ParamKind::MapLayers(_) | ParamKind::Cases(_) => {
             let ok = match value {
                 Value::Array(a) => a.iter().all(|x| x.is_object()),
                 Value::String(s) => s.trim().is_empty(),
@@ -558,9 +593,10 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
             if !ok {
                 out.push(bad(format!("must be {}.", k.shape)));
             }
-            if let (ParamKind::NewAttributes(_), Value::Array(a)) = (&spec.kind, value) {
+            if let (ParamKind::NewAttributes(_) | ParamKind::Cases(_), Value::Array(a)) = (&spec.kind, value) {
+                let field = if matches!(spec.kind, ParamKind::Cases(_)) { "test" } else { "value" };
                 for row in a {
-                    if let Some(v) = row.get("value").and_then(|v| v.as_str()) {
+                    if let Some(v) = row.get(field).and_then(|v| v.as_str()) {
                         if let Ok(v) = crate::run::expand_variables(v, &ws.variables) {
                             if let Err(e) = crate::expr::check_syntax(&v) {
                                 out.push(bad(format!(
@@ -655,7 +691,8 @@ mod tests {
         assert_eq!(types.len(), NODE_TYPES.len());
         let tester = types.iter().find(|t| t["type"] == "Tester").unwrap();
         assert_eq!(tester["outputs"], json!(["Passed", "Failed"]));
-        assert_eq!(tester["params"][0]["kind"], "expression");
+        let test = tester["params"].as_array().unwrap().iter().find(|p| p["key"] == "test").unwrap();
+        assert_eq!(test["kind"], "expression");
         assert!(j["expressions"]["functions"].as_array().unwrap().iter().any(|f| f["name"] == "format_time"));
         let s = model_schema();
         assert_eq!(s["$defs"]["node"]["properties"]["type"]["enum"].as_array().unwrap().len(), NODE_TYPES.len());

@@ -80,6 +80,9 @@ pub enum ParamKind {
     SortKeys(&'static str),
     /// Checks of attribute values, a row for each attribute, on the named port.
     Checks(&'static str),
+    /// Rows of a name and a test over the stream on the named port, in order: the outputs of
+    /// Test, or the rules of Check attributes with what to say when one does not hold.
+    Cases(&'static str),
     /// Ranges of numbers, each with a value, for an attribute on the named port.
     Ranges(&'static str),
     /// Pairs of a value and what it becomes, with a way to take the values from the data:
@@ -803,7 +806,7 @@ const ENCODINGS: &[(&str, &str)] = &[
     ("windows-1257", "Windows-1257: the Baltic"),
 ];
 
-pub use attr_filter::{checks_of, value_problems, Check};
+pub use attr_filter::{cases_of, checks_of, pattern_regex, value_problems, Check};
 pub use attr_table::{
     attribute_rules, attribute_types, manager_from_old, manager_is_old, natural_cmp, new_attributes, rules_json, sort_cmp, sort_keys, type_of_name, AttrAction,
     SORT_DIRECTIONS,
@@ -891,6 +894,8 @@ mod tests086;
 mod tests087;
 #[cfg(test)]
 mod tests097;
+#[cfg(test)]
+mod tests0974;
 mod tools088;
 mod tools091;
 mod tools094;

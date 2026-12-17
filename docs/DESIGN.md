@@ -111,7 +111,13 @@ Why Ographis works as it does, and what it does not do yet.
 - **Neighbours are kept together by shared vertices.** With *Keep neighbours together*,
   Generalize finds what areas and lines share by vertices that are exactly the same, and
   simplifies each shared piece once. Where neighbours do not share vertices, as when one
-  has a vertex the other lacks, each is simplified on its own there.
+  has a vertex the other lacks, each is simplified on its own there. Where a simplified
+  piece would cross another or itself, or pass over another, the vertex farthest from the
+  simplified line is put back on that stretch, round after round, up to 200 rounds, after
+  which the piece is kept as it was (0.97.4; before, the tolerance of the whole piece was
+  halved). Rounding is tried for the whole piece and otherwise corner by corner, from the
+  middle of the segment before to the middle of the one after, and a corner that would
+  cross something stays sharp.
 - **Aggregate keeps the geometries, Dissolve merges them.** Points, lines and areas are not
   put into one geometry: a group with several kinds becomes one feature for each.
 - **The cells of a raster are marked as such** through the tools, so that Filter by geometry
@@ -352,6 +358,31 @@ Why Ographis works as it does, and what it does not do yet.
 - The QGIS project is written as QGIS 3.34 writes one, and has been opened and drawn with that version. Icons, clusters and the order of
   drawing are not carried over, and an expression of Ographis in a label is handed to QGIS as
   it is, which reads most of them the same.
+- Check geometry checks the objects of a 3D model in 3D (0.97.4), on their triangles: the
+  corners of each body are made one within the tolerance, an edge with a corner of
+  another face on it is cut there, and each edge must then have two faces going opposite
+  ways along it. Faces that cross are found by a sweep over their boxes, within each body;
+  faces that share a corner are not compared. The bodies of an object are the parts that
+  share corners in the file and are closed on their own; parts that are open and meet are
+  one. The IFC reader shares the corners of each part of an object for this. A face of the
+  file that is not plane cannot be seen, as the faces are triangles by then. In the IFC
+  examples, walls whose openings Ographis cuts out may get faces without area and edges
+  of more than two faces, which come from the cutting and not from the file.
+- Buffer in 3D (0.97.4) draws spheres and tubes directly, and the buffer of an area or a 3D
+  model on a grid of cells: the distance from each corner of a cell to the nearest
+  triangle, then the surface at the buffer distance by marching tetrahedra, six to a cell
+  and cut the same way in every cell, so that the body is closed. The cells are about a
+  quarter of the distance across, and at most 8 million corners for one object; a larger
+  one is drawn coarser. A closed model is filled by counting how often a line along x
+  crosses it. A tube turns round its corners by rings about the corner, so that on the
+  inside of a sharp turn its surface folds into itself.
+- Join by attribute compares similar keys by Jaro–Winkler on keys made plain, every key of
+  Requestor against every distinct key of Supplier, on all cores; above 30 million
+  comparisons, only keys that begin with the same letter are compared.
+- Kriging in Interpolate points to raster fits its variogram to at most 1 500 of the points,
+  in 15 classes of distance up to half the extent, and kriges each cell from its nearest
+  points. A thin plate spline over more than 1 000 points is fitted again for each set of
+  nearest points, which the cells of a row often share.
 - A large file goes through the model in chunks (0.97.4) when its input and everything
   after it allow it: an input of one file in a format that is read in parts, tools that
   each take one feature at a time, as a list in `chunks.rs` says, and outputs to GeoPackage

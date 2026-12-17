@@ -275,6 +275,24 @@ pub(super) fn check_rows(ui: &mut Ui, node: &mut GNode, spec: &ParamSpec, fields
             ui.horizontal(|ui| {
                 field(ui, "values", "One of", "A, B, C", (ui.available_width() - 50.0).max(80.0));
             });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Shape").small().color(pal.muted));
+                let mut v = text(row, "pattern");
+                let w = (ui.available_width() - 130.0).max(80.0);
+                if ui.add(TextEdit::singleline(&mut v).id_salt(("check", "pattern", i)).desired_width(w).hint_text("### ## or /regex/")).changed() {
+                    row.insert("pattern".into(), Json::String(v));
+                }
+                let mut unique = row.get("unique").and_then(|v| v.as_bool()).unwrap_or(false);
+                if ui.checkbox(&mut unique, "Unique").on_hover_text("No two features may have the same value").changed() {
+                    row.insert("unique".into(), Json::Bool(unique));
+                }
+            });
+            let pattern = text(row, "pattern");
+            if !pattern.trim().is_empty() {
+                if let Err(e) = og_engine::nodes::pattern_regex(&pattern) {
+                    ui.colored_label(pal.err, RichText::new(e.0).small());
+                }
+            }
         });
     }
     if let Some(i) = remove {
@@ -660,6 +678,68 @@ pub(super) fn new_attribute_rows(ui: &mut Ui, node: &mut GNode, spec: &ParamSpec
             .into_iter()
             .map(|(n, v, t)| if t.is_empty() { serde_json::json!({ "name": n, "value": v }) } else { serde_json::json!({ "name": n, "value": v, "type": t }) })
             .collect();
+        node.params.insert(spec.key.to_string(), Json::Array(list));
+    }
+    true
+}
+
+/// Rows of a name and a test, in order, with arrows to move a row: the outputs of Test, or
+/// the rules of Check attributes with what to say when one does not hold.
+pub(super) fn case_rows(ui: &mut Ui, node: &mut GNode, spec: &ParamSpec, fields: &[String], pal: &Palette) -> bool {
+    let rules = spec.key == "rules";
+    let before: Vec<(String, String)> = match node.params.get(spec.key) {
+        Some(Json::Array(a)) => a
+            .iter()
+            .map(|r| {
+                let t = |k: &str| r.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+                (t("name"), t("test"))
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let mut rows = before.clone();
+    let (mut remove, mut up) = (None, None);
+    for (i, (name, test)) in rows.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            let w = ui.available_width();
+            let hint = if rules { "what to say" } else { "output" };
+            ui.add(TextEdit::singleline(name).id_salt(("case-name", spec.key, i)).desired_width((w * 0.3).max(60.0)).hint_text(hint));
+            ui.add(
+                TextEdit::singleline(test)
+                    .id_salt(("case-test", spec.key, i))
+                    .desired_width((ui.available_width() - 64.0).max(60.0))
+                    .font(theme::mono(12.5))
+                    .hint_text(if rules { "must hold" } else { "test" }),
+            );
+            if symbol(ui, "↑", i > 0, "Test this one earlier") {
+                up = Some(i);
+            }
+            if symbol(ui, "×", true, if rules { "Remove this rule" } else { "Remove this output" }) {
+                remove = Some(i);
+            }
+        });
+        if !fields.is_empty() && !test.trim().is_empty() {
+            if let Err(e) = expr::compile(test, fields) {
+                ui.colored_label(pal.err, RichText::new(e.0).small());
+            }
+        }
+    }
+    if let Some(i) = up {
+        rows.swap(i - 1, i);
+    }
+    if let Some(i) = remove {
+        rows.remove(i);
+    }
+    if ui.add(egui::Button::new(if rules { "Add a rule" } else { "Add an output" }).small()).clicked() {
+        rows.push((String::new(), String::new()));
+    }
+    if rows == before {
+        return false;
+    }
+    if rows.is_empty() {
+        node.params.remove(spec.key);
+    } else {
+        let list = rows.into_iter().map(|(n, t)| serde_json::json!({ "name": n, "test": t })).collect();
         node.params.insert(spec.key.to_string(), Json::Array(list));
     }
     true

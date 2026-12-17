@@ -3292,9 +3292,30 @@
               "params": {
                 "type": "object",
                 "properties": {
+                  "mode": {
+                    "title": "Tests",
+                    "description": "one of the values in choices, as a string. With several, each feature goes to the output of the first test it meets, and those that meet none to Other, as CASE WHEN",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "one",
+                          "cases"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "one"
+                  },
                   "test": {
                     "title": "Test",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". For example: population >= 10000 AND municipality <> 'Mark'"
+                  },
+                  "cases": {
+                    "title": "Tests in order",
+                    "description": "a list of {\"name\", \"test\": expression}, in order. A row for each output: its name and its test, such as Large and population >= 100000. The first that holds decides"
                   }
                 }
               }
@@ -3411,6 +3432,18 @@
                   "checks": {
                     "title": "Checks",
                     "description": "a list of {\"attribute\", \"required\": true | false, \"type\": \"integer\" | \"number\" | \"text\" | \"date\", \"max_length\", \"min\", \"max\", \"values\": \"a, b\"}. A row for each attribute: whether it must have a value, its type, its longest length, its smallest and largest value, and the values it may have"
+                  },
+                  "rules": {
+                    "title": "Rules",
+                    "description": "a list of {\"name\", \"test\": expression}, in order. Tests every feature must meet, each with what to say when it does not, such as Done needs a date and status <> 'Done' OR finished IS NOT NULL"
+                  },
+                  "coded": {
+                    "title": "Must be one of the codes",
+                    "description": "the name of one attribute of the stream on the port. An attribute whose values must be in the list connected to Codes, such as a code list from Excel"
+                  },
+                  "codes": {
+                    "title": "Codes in",
+                    "description": "the name of one attribute of the stream on the port. The attribute of Codes that holds them"
                   },
                   "problem": {
                     "title": "Problem attribute",
@@ -4025,14 +4058,15 @@
                   },
                   "key_match": {
                     "title": "Keys match",
-                    "description": "one of the values in choices, as a string. Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so",
+                    "description": "one of the values in choices, as a string. Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so. Similar also matches names spelled differently, as Göteborgs kommun and Göteborg",
                     "anyOf": [
                       {
                         "enum": [
                           "exact",
                           "case",
                           "trim",
-                          "both"
+                          "both",
+                          "similar"
                         ]
                       },
                       {
@@ -4041,6 +4075,26 @@
                       }
                     ],
                     "default": "exact"
+                  },
+                  "similarity": {
+                    "title": "Least similarity",
+                    "description": "a string. From 0 to 1, after the keys are made plain: lower case, without accents, punctuation and the words to leave out. 1 is the same. The numbers in a key must be the same, so that Storgatan 12 is never Storgatan 14",
+                    "default": "0.85"
+                  },
+                  "sure": {
+                    "title": "Sure from",
+                    "description": "a string. A match less similar than this, or with another key nearly as similar, also goes to Uncertain, to look over",
+                    "default": "0.95"
+                  },
+                  "leave_out": {
+                    "title": "Words to leave out",
+                    "description": "a string. Separated by commas: words that one register has and the other not, such as kommun or AB",
+                    "default": "kommun, kommuns, stad, län, region, ab, hb, kb, aktiebolag"
+                  },
+                  "similarity_name": {
+                    "title": "Similarity attribute",
+                    "description": "the name of an attribute to add, or empty for none. How similar the keys were, from 0 to 1, on Merged and Uncertain",
+                    "default": "similarity"
                   },
                   "prefix": {
                     "title": "Prefix for Supplier's attributes",
@@ -4648,6 +4702,23 @@
               "params": {
                 "type": "object",
                 "properties": {
+                  "dimension": {
+                    "title": "Buffer",
+                    "description": "one of the values in choices, as a string. In 3D, by the heights of the geometry: points become spheres, lines tubes, and areas and 3D models grow by the distance on every side, as one closed body, such as the space a pipe needs or 5 cm around a wall. The area on the map is the 2D buffer",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "2d",
+                          "3d"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "2d"
+                  },
                   "distance": {
                     "title": "Distance",
                     "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". In metres. A number, or an expression such as width / 2. Negative shrinks areas",
@@ -4816,8 +4887,25 @@
                 "properties": {
                   "tolerance": {
                     "title": "Tolerance",
-                    "description": "a string. In the units of the coordinate system, normally metres. Vertices closer than this to the simplified line are removed",
+                    "description": "a string. In the units of the coordinate system, normally metres. Douglas–Peucker removes vertices closer than this to the simplified line; Visvalingam–Whyatt those whose triangle with their neighbours is smaller than this squared",
                     "default": "10"
+                  },
+                  "method": {
+                    "title": "Method",
+                    "description": "one of the values in choices, as a string. Visvalingam–Whyatt gives calmer lines at small scales, such as coasts and municipal borders, where Douglas–Peucker keeps sharp spikes",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "dp",
+                          "vw"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "dp"
                   },
                   "topology": {
                     "title": "Keep neighbours together",
@@ -4835,6 +4923,10 @@
                       }
                     ],
                     "default": "false"
+                  },
+                  "min_area": {
+                    "title": "Smallest area to keep",
+                    "description": "a string. In square metres: small islands, and holes such as lakes, smaller than this are left out, as a map at a small scale does, such as 100000 for 0.1 km². Each area keeps its largest part, and a part that touches another area stays. Empty keeps them all"
                   },
                   "shape": {
                     "title": "Corners",
@@ -5904,6 +5996,32 @@
                     "title": "Problem attribute",
                     "description": "a string. What was wrong, on Invalid and Repaired",
                     "default": "problem"
+                  },
+                  "bodies": {
+                    "title": "3D objects are",
+                    "description": "one of the values in choices, as a string. What the objects of a 3D model are to be, such as those of IFC, CityGML, OBJ or glTF. A body must be closed and turned outwards; surfaces, such as a terrain or roofs alone, need not close",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "solid",
+                          "surface"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "solid"
+                  },
+                  "tolerance": {
+                    "title": "Tolerance in 3D",
+                    "description": "a string. Corners of a 3D object closer than this are one, in the units of the coordinates: 0.001 is a millimetre in metres. Faces that only touch within it do not cross",
+                    "default": "0.001"
+                  },
+                  "volume": {
+                    "title": "Volume attribute",
+                    "description": "a string. The volume of each closed 3D object, in cubic units of the coordinates, on every output. Empty: none"
                   }
                 }
               }
@@ -5933,9 +6051,114 @@
                     "description": "a string. North, or latitude in degrees",
                     "default": "y"
                   },
+                  "write_as": {
+                    "title": "Write as",
+                    "description": "one of the values in choices, as a string. In degrees, the points are reprojected to WGS 84 first when they are in another system, such as SWEREF 99 TM. Degrees, minutes and seconds are text, such as 57°42'31.2\"N",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "numbers",
+                          "degrees",
+                          "dms",
+                          "dm"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "numbers"
+                  },
                   "decimals": {
                     "title": "Decimals",
-                    "description": "a string. Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are"
+                    "description": "a string. Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are. With minutes and seconds, the decimals of the seconds, 1 if empty, or of the minutes, 3 if empty"
+                  },
+                  "letters": {
+                    "title": "Which way",
+                    "description": "one of the values in choices, as a string. The letters after the degrees, or a minus sign",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "en",
+                          "sv",
+                          "sign"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "en"
+                  },
+                  "letter_first": {
+                    "title": "Letter first",
+                    "description": "one of the values in choices, as a string. N 57°42.520' rather than 57°42.520'N",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "false"
+                  },
+                  "primes": {
+                    "title": "Primes",
+                    "description": "one of the values in choices, as a string. ′ and ″ for minutes and seconds, rather than ' and \"",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "false"
+                  },
+                  "comma": {
+                    "title": "Decimal comma",
+                    "description": "one of the values in choices, as a string. 31,2\" rather than 31.2\"",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "false"
+                  },
+                  "pad": {
+                    "title": "Zeros before the degrees",
+                    "description": "one of the values in choices, as a string. Two places for latitude and three for longitude: 011°58'25.0\"E",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "false",
+                          "true"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "false"
                   },
                   "other": {
                     "title": "For lines and areas",
@@ -11096,7 +11319,9 @@
                           "tin",
                           "natural",
                           "idw",
-                          "nearest"
+                          "nearest",
+                          "spline",
+                          "kriging"
                         ]
                       },
                       {
@@ -11113,8 +11338,32 @@
                   },
                   "neighbours": {
                     "title": "Nearest points",
-                    "description": "a string. For inverse distance: how many of the nearest points each cell takes",
+                    "description": "a string. For inverse distance and kriging, and a spline over more than 1 000 points: how many of the nearest points each cell takes",
                     "default": "12"
+                  },
+                  "smoothing": {
+                    "title": "Smoothing",
+                    "description": "a string. For the spline: 0 goes through every point; more, such as 0.01 or 0.1, lets it pass beside points measured with noise",
+                    "default": "0"
+                  },
+                  "variogram": {
+                    "title": "Variogram",
+                    "description": "one of the values in choices, as a string. For kriging: how unlikeness grows with distance. It is fitted to the points, and the log says what was fitted",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "auto",
+                          "spherical",
+                          "exponential",
+                          "gaussian"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "auto"
                   },
                   "power": {
                     "title": "Power",
@@ -15434,6 +15683,14 @@
                     "title": "Farthest from the network, in metres",
                     "description": "a string. A point is put on the nearest place of the nearest line. One farther away than this is not reached",
                     "default": "500"
+                  },
+                  "attach_where": {
+                    "title": "Points are put only on lines where",
+                    "description": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\". Such as roads that can be reached from the side: not motorways and their ramps. Empty: any line that may be travelled"
+                  },
+                  "link_id": {
+                    "title": "Name the line by",
+                    "description": "the name of one attribute of the stream on the port. An attribute of the network, such as ELEMENT_ID, written on each route as start_link and end_link: the lines its ends were put on"
                   },
                   "tolerance": {
                     "title": "Line ends that meet, within",

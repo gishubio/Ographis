@@ -216,6 +216,8 @@ enum Func {
     ListGet,
     ListUnique,
     ListJoin,
+    ToDms,
+    FromDms,
 }
 
 /// (name, function, fewest arguments, most arguments, description)
@@ -261,6 +263,20 @@ const FUNCS: &[(&str, Func, usize, usize, &str)] = &[
     ("to_string", Func::ToString, 1, 1, "to_string(value) converts to text"),
     ("now", Func::Now, 0, 1, "now(format) gives the date and time of the run, such as now('%Y-%m-%d') for 2026-10-15"),
     ("format_time", Func::FormatTime, 1, 3, "format_time(time, format, zone) writes a time from an API in Swedish time, or 'utc': ISO 8601 such as 2026-10-17T06:00:00Z, or seconds or milliseconds since 1970 as ArcGIS gives them. format_time(Changed, '%Y-%m-%d %H:%M')"),
+    (
+        "to_dms",
+        Func::ToDms,
+        2,
+        4,
+        "to_dms(degrees, 'lat' or 'lon', decimals, style) writes decimal degrees as degrees, minutes and seconds: to_dms(57.70867, 'lat') gives 57°42'31.2\"N. The decimals are of the seconds, 1 if none are given. The style is words: dm for degrees and decimal minutes, sv for Ö and V, sign for a minus sign, first for the letter first, primes for ′ and ″, comma for a decimal comma, pad for zeros before the degrees: to_dms(lat, 'lat', 3, 'dm first') gives N 57°42.520'",
+    ),
+    (
+        "from_dms",
+        Func::FromDms,
+        1,
+        2,
+        "from_dms(text, 'lat' or 'lon') reads degrees as people write them and gives decimal degrees: from_dms('57°42''31\"N') gives 57.70861, and so do N 57° 42.517', 57 42 31 and 57:42:31. With 'lat' or 'lon', the one of two in a text such as 57°42'31\"N 11°58'25\"E. Null for text that cannot be read",
+    ),
     ("epoch", Func::Epoch, 1, 1, "epoch(time) gives seconds since 1970 for a time in ISO 8601, to count with: (epoch(end) - epoch(start)) / 60 is minutes"),
     ("power", Func::Power, 2, 2, "power(number, exponent), the same as number ^ exponent"),
     ("exp", Func::Exp, 1, 1, "exp(number) gives e raised to the number"),
@@ -1243,6 +1259,34 @@ fn call(f: Func, args: &[Expr], row: &Row) -> Result<Value> {
                 return err(format!("format_time: \"{}\" is not a date format. Use %Y for the year, %m the month, %d the day, %H:%M the time.", format));
             }
             Value::Text(out)
+        }
+        Func::ToDms | Func::FromDms => {
+            let axis_at = |i: usize| -> Result<Option<crate::dms::Axis>> {
+                if v.len() <= i || v[i] == Value::Null {
+                    return Ok(None);
+                }
+                match text(i).trim().to_lowercase().as_str() {
+                    "lat" | "latitude" | "y" | "n" => Ok(Some(crate::dms::Axis::North)),
+                    "lon" | "long" | "longitude" | "x" | "e" => Ok(Some(crate::dms::Axis::East)),
+                    other => err(format!("'{}' is not 'lat' or 'lon'.", other)),
+                }
+            };
+            if f == Func::FromDms {
+                if v[0] == Value::Null {
+                    return Ok(Value::Null);
+                }
+                match crate::dms::read_one(&text(0), axis_at(1)?) {
+                    Some(d) => real(d),
+                    None => Value::Null,
+                }
+            } else {
+                let Some(degrees) = num(&v[0])?.map(|x| x.f()) else { return Ok(Value::Null) };
+                let axis = axis_at(1)?.ok_or_else(|| GbError("to_dms needs 'lat' or 'lon' as its second argument, for the letter.".into()))?;
+                let decimals = if v.len() > 2 && v[2] != Value::Null { Some(n(2)?.round().clamp(0.0, 9.0) as usize) } else { None };
+                let words = if v.len() > 3 && v[3] != Value::Null { text(3) } else { String::new() };
+                let style = crate::dms::Style::from_words(&words, decimals).map_err(|e| GbError(format!("to_dms: {}", e)))?;
+                Value::Text(crate::dms::format(degrees, axis, &style).map_err(|e| GbError(format!("to_dms: {}", e)))?)
+            }
         }
         Func::Epoch => match moment(&v[0]) {
             Some(Moment::At(t)) | Some(Moment::Local(t)) => Value::Int(t.and_utc().timestamp()),

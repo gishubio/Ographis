@@ -1157,6 +1157,48 @@ pub fn generalize_shared_round(geoms: &[Option<Geometry<f64>>], tolerance: f64, 
     crate::coverage_simplify::simplify_round(geoms, tolerance, rounds)
 }
 
+/// Removes vertices the Visvalingam–Whyatt way: the vertex whose triangle with its two
+/// neighbours is the smallest goes first, until none is smaller than the tolerance squared.
+/// Calmer than Douglas–Peucker for coasts and borders at small scales. A line or ring does
+/// not come to cross itself. An area that would collapse keeps its shape.
+pub fn generalize_vw(g: &Geometry<f64>, tolerance: f64) -> Geometry<f64> {
+    use geo::SimplifyVwPreserve;
+    let eps = tolerance * tolerance;
+    let poly = |p: &Polygon<f64>| {
+        let s = p.simplify_vw_preserve(eps);
+        if s.exterior().0.len() >= 4 && s.unsigned_area() > 0.0 {
+            s
+        } else {
+            p.clone()
+        }
+    };
+    match g {
+        Geometry::LineString(ls) => Geometry::LineString(ls.simplify_vw_preserve(eps)),
+        Geometry::MultiLineString(m) => Geometry::MultiLineString(m.simplify_vw_preserve(eps)),
+        Geometry::Polygon(p) => Geometry::Polygon(poly(p)),
+        Geometry::MultiPolygon(m) => Geometry::MultiPolygon(MultiPolygon::new(m.0.iter().map(poly).collect())),
+        Geometry::GeometryCollection(c) => {
+            Geometry::GeometryCollection(geo::GeometryCollection::from(c.0.iter().map(|x| generalize_vw(x, tolerance)).collect::<Vec<_>>()))
+        }
+        other => other.clone(),
+    }
+}
+
+/// As `generalize_shared_round`, with Visvalingam–Whyatt in place of Douglas–Peucker when
+/// `vw` is set.
+pub fn generalize_shared_round_by(geoms: &[Option<Geometry<f64>>], tolerance: f64, rounds: usize, vw: bool) -> Vec<Option<Geometry<f64>>> {
+    crate::coverage_simplify::simplify_round_by(geoms, tolerance, rounds, vw)
+}
+
+/// As `generalize_round`, with Visvalingam–Whyatt in place of Douglas–Peucker when `vw` is
+/// set.
+pub fn generalize_round_by(g: &Geometry<f64>, tolerance: f64, rounds: usize, vw: bool) -> Geometry<f64> {
+    if !vw {
+        return generalize_round(g, tolerance, rounds);
+    }
+    generalize_round(&generalize_vw(g, tolerance), 0.0, rounds)
+}
+
 /// A geometry simplified and then rounded with `rounds` passes of Chaikin's corner cutting:
 /// each corner is cut off by a quarter of its sides, so that the shape is soft rather than
 /// angular. The ends of lines stay where they are.

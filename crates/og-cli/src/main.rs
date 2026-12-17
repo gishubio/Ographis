@@ -1166,7 +1166,7 @@ fn cmd_nodes() -> ExitCode {
             println!("  in:  {}", t.inputs.join(", "));
         }
         if t.ports.is_some() {
-            println!("  out: one port per value, and {}", t.outputs.join(", "));
+            println!("  out: as the settings say, such as {}", t.outputs.join(", "));
         } else if !t.outputs.is_empty() {
             println!("  out: {}", t.outputs.join(", "));
         }
@@ -1174,6 +1174,7 @@ fn cmd_nodes() -> ExitCode {
             let kind = match p.kind {
                 ParamKind::AttributeTable(_) => " [list of {name, action: keep | rename | remove, to}]".to_string(),
                 ParamKind::NewAttributes(_) => " [list of {name, value}]".to_string(),
+                ParamKind::Cases(_) => " [list of {name, test}, in order]".to_string(),
                 ParamKind::Values(..) => " [list of values]".to_string(),
                 ParamKind::Choice(list) => format!(" [{}]", list.iter().map(|c| if c.0.is_empty() { "empty" } else { c.0 }).collect::<Vec<_>>().join(" | ")),
                 _ => String::new(),

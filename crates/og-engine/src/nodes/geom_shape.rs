@@ -2,7 +2,7 @@
 //! and Snap.
 
 use super::*;
-use crate::model::{err, fmt_count, Result};
+use crate::model::{err, fmt_count, fmt_real, Result};
 use geo::{Coord, Geometry};
 use rstar::primitives::{GeomWithData, Line as RLine};
 use rstar::RTree;
@@ -13,7 +13,16 @@ const BUFFER_SIDES: &[(&str, &str)] = &[("both", "Both"), ("left", "Left of the 
 const BUFFER_ENDS: &[(&str, &str)] = &[("round", "Round"), ("flat", "Flat"), ("square", "Square")];
 const BUFFER_CORNERS: &[(&str, &str)] = &[("round", "Round"), ("mitre", "Sharp"), ("bevel", "Cut off")];
 
+const BUFFER_IN: &[(&str, &str)] = &[("2d", "On the map, in 2D"), ("3d", "In 3D: spheres, tubes and thicker models")];
+
 pub(super) const BUFFERER_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "dimension",
+        label: "Buffer",
+        kind: ParamKind::Choice(BUFFER_IN),
+        default: "2d",
+        hint: "In 3D, by the heights of the geometry: points become spheres, lines tubes, and areas and 3D models grow by the distance on every side, as one closed body, such as the space a pipe needs or 5 cm around a wall. The area on the map is the 2D buffer",
+    },
     ParamSpec {
         key: "distance",
         label: "Distance",
@@ -145,6 +154,9 @@ pub(super) fn run_rounder(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outp
 }
 
 pub(super) fn run_bufferer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    if p.get("dimension").as_deref() == Some("3d") {
+        return run_buffer_3d(p, inp, ctx);
+    }
     let table = input(inp, "Input");
     let e = expr::compile(&p.need("distance", "Give the buffer distance.")?, &table.field_names())?;
     if table.has_geometry() {
@@ -219,6 +231,181 @@ pub(super) fn run_bufferer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
     Ok(vec![("Buffered".into(), out)])
 }
 
+/// At most this many corners of cells for the buffer of one area or 3D model; more are
+/// drawn on coarser cells, as the log says.
+const MOST_CELLS_3D: usize = 8_000_000;
+
+/// Buffer in 3D: each feature as a closed body of triangles within the distance of it, with
+/// its 2D buffer as the area on the map.
+fn run_buffer_3d(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    use crate::buffer3d::{offset, sphere, tube, Body};
+    use crate::mesh::{Material, Mesh, Tri, NONE};
+    let table = input(inp, "Input");
+    let e = expr::compile(&p.need("distance", "Give the buffer distance.")?, &table.field_names())?;
+    if table.has_geometry() {
+        need_metres(ctx, table, "Buffer")?;
+    }
+    let geographic = ctx.geographic(table.crs);
+    let segments = match p.get("segments") {
+        None => 8,
+        Some(t) => t
+            .trim()
+            .parse::<usize>()
+            .ok()
+            .filter(|n| (1..=1000).contains(n))
+            .ok_or_else(|| GbError(format!("Segments in a quarter circle is a whole number from 1 to 1000, not \"{}\".", t)))?,
+    };
+    let round = !matches!(p.get("ends").as_deref(), Some("flat") | Some("square"));
+    let square = p.get("ends").as_deref() == Some("square");
+    // The triangles of the 3D model of each feature, when the stream has one.
+    let mut model: Vec<Vec<[[f64; 3]; 3]>> = vec![Vec::new(); table.len()];
+    if let Some(m) = table.mesh.as_deref() {
+        for t in &m.tris {
+            if let Some(list) = model.get_mut(t.object as usize) {
+                list.push(t.v.map(|v| m.positions[v as usize]));
+            }
+        }
+    }
+    let flat_look = geom::BufferLook { ends: geom::Ends::Round, corners: geom::Corners::Round, segments: Some(segments) };
+    enum Done {
+        Kept,
+        NoDistance,
+        Vanished,
+        Body(Geometry<f64>, Body, bool),
+    }
+    let done = ctx.gate.each(table.len(), |i| {
+        let f = &table.features[i];
+        let Some(g) = &f.geom else { return Ok(Done::Kept) };
+        let d = match e.eval(&Row { feature: f, index: i, geographic }).map_err(|e| at_row(e, i))?.as_f64() {
+            Some(d) => d,
+            None => return Ok(Done::NoDistance),
+        };
+        if d <= 0.0 {
+            return Ok(Done::Vanished);
+        }
+        let Some(area) = geom::buffer_look(g, d, flat_look, geom::Side::Both) else { return Ok(Done::Vanished) };
+        let z = f.heights();
+        let coords = geom::coords(g);
+        let at = |k: usize| [coords[k].x, coords[k].y, z.map_or(0.0, |z| z[k])];
+        let mut body = Body::default();
+        let mut coarser = false;
+        let join = |body: &mut Body, part: Body| {
+            let base = body.positions.len() as u32;
+            // Corners without normals get none, for all of the body, so that the two stay in step.
+            let keep = body.normals.len() == body.positions.len() && part.normals.len() == part.positions.len();
+            body.positions.extend(part.positions);
+            if keep {
+                body.normals.extend(part.normals);
+            } else {
+                body.normals.clear();
+            }
+            body.tris.extend(part.tris.into_iter().map(|t| t.map(|v| v + base)));
+        };
+        if !model[i].is_empty() {
+            let o = offset(&model[i], d, 2.0 * d / segments as f64, MOST_CELLS_3D);
+            coarser = o.coarser;
+            join(&mut body, o.body);
+        } else {
+            match geom::family(g) {
+                geom::Family::Point => {
+                    for k in 0..coords.len() {
+                        join(&mut body, sphere(at(k), d, segments));
+                    }
+                }
+                geom::Family::Line => {
+                    // Each line of the feature, by where its coordinates begin.
+                    let mut start = 0;
+                    let lines: Vec<usize> = match g {
+                        Geometry::MultiLineString(m) => m.0.iter().map(|l| l.0.len()).collect(),
+                        _ => vec![coords.len()],
+                    };
+                    for n in lines {
+                        let mut pts: Vec<[f64; 3]> = (start..start + n).map(at).collect();
+                        if square && pts.len() >= 2 {
+                            // Square ends reach the distance past the line.
+                            let stretch = |a: [f64; 3], b: [f64; 3]| {
+                                let v = [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+                                let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-12);
+                                [a[0] + v[0] / l * d, a[1] + v[1] / l * d, a[2] + v[2] / l * d]
+                            };
+                            let last = pts.len() - 1;
+                            pts[0] = stretch(pts[0], pts[1]);
+                            pts[last] = stretch(pts[last], pts[last - 1]);
+                        }
+                        join(&mut body, tube(&pts, d, segments, round));
+                        start += n;
+                    }
+                }
+                _ => {
+                    // An area: its triangles at the heights of its corners.
+                    let heights: HashMap<(u64, u64), f64> = coords.iter().enumerate().map(|(k, c)| (geom::coord_key(c), at(k)[2])).collect();
+                    let mut tris: Vec<[[f64; 3]; 3]> = Vec::new();
+                    for poly in geom::polygons_of(g) {
+                        use geo::TriangulateEarcut;
+                        for t in poly.earcut_triangles() {
+                            let h = |c: geo::Coord<f64>| [c.x, c.y, heights.get(&geom::coord_key(&c)).copied().unwrap_or(0.0)];
+                            tris.push([h(t.v1()), h(t.v2()), h(t.v3())]);
+                        }
+                    }
+                    let o = offset(&tris, d, 2.0 * d / segments as f64, MOST_CELLS_3D);
+                    coarser = o.coarser;
+                    join(&mut body, o.body);
+                }
+            }
+        }
+        Ok(Done::Body(area, body, coarser))
+    })?;
+    let mut out = table.like();
+    let mut mesh =
+        Mesh { materials: vec![Material { name: "buffer".into(), diffuse: [0.55, 0.72, 0.92], opacity: 0.6, ..Default::default() }], ..Default::default() };
+    let (mut no_distance, mut vanished, mut coarse) = (0usize, 0usize, 0usize);
+    for (f, d) in table.features.iter().zip(done) {
+        let object = out.features.len() as u32;
+        match d {
+            Done::Kept => out.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: None }),
+            Done::NoDistance => {
+                no_distance += 1;
+                out.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: None });
+            }
+            Done::Vanished => {
+                vanished += 1;
+                continue;
+            }
+            Done::Body(area, body, coarser) => {
+                coarse += coarser as usize;
+                let base = mesh.positions.len() as u32;
+                let nbase = mesh.normals.len() as u32;
+                let with_normals = body.normals.len() == body.positions.len();
+                mesh.positions.extend(body.positions);
+                if with_normals {
+                    mesh.normals.extend(body.normals);
+                }
+                for t in body.tris {
+                    let n = if with_normals { t.map(|v| v + nbase) } else { [NONE; 3] };
+                    mesh.tris.push(Tri { v: t.map(|v| v + base), n, t: [NONE; 3], material: 0, object });
+                }
+                out.features.push(Feature { z: None, attrs: f.attrs.clone(), geom: Some(area) });
+            }
+        }
+        mesh.objects.push(format!("buffer {}", object + 1));
+    }
+    if no_distance > 0 {
+        ctx.notes.warn(format!("{} features have no distance and have no buffer.", fmt_count(no_distance as u64)));
+    }
+    if vanished > 0 {
+        ctx.notes.warn(format!("{} features have a distance of 0 or less, which in 3D gives nothing, and were left out.", fmt_count(vanished as u64)));
+    }
+    if coarse > 0 {
+        ctx.notes.warn(format!(
+            "{} areas or models are large for the distance, so their buffers were drawn on coarser cells and are less round. Fewer segments in a quarter circle, or a larger distance, is quicker.",
+            fmt_count(coarse as u64)
+        ));
+    }
+    ctx.notes.info(format!("{} triangles in 3D", fmt_count(mesh.tris.len() as u64)));
+    out.mesh = Some(Arc::new(mesh));
+    Ok(vec![("Buffered".into(), out)])
+}
+
 // ---------- Replace with center point (CenterPointReplacer) ----------
 
 pub(super) const CENTER_MODES: &[(&str, &str)] = &[("centroid", "Centre of mass"), ("inside", "A point inside"), ("bbox", "Centre of bounding box")];
@@ -246,13 +433,23 @@ pub(super) fn run_center(p: &P, inp: &Inputs, _ctx: &mut NodeCtx) -> Result<Outp
 
 // ---------- Generalize (Generalizer) ----------
 
+const GENERALIZE_METHODS: &[(&str, &str)] =
+    &[("dp", "Douglas–Peucker: keeps the vertices that carry the shape"), ("vw", "Visvalingam–Whyatt: removes the smallest bends first")];
+
 pub(super) const GENERALIZER_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "tolerance",
         label: "Tolerance",
         kind: ParamKind::Text,
         default: "10",
-        hint: "In the units of the coordinate system, normally metres. Vertices closer than this to the simplified line are removed",
+        hint: "In the units of the coordinate system, normally metres. Douglas–Peucker removes vertices closer than this to the simplified line; Visvalingam–Whyatt those whose triangle with their neighbours is smaller than this squared",
+    },
+    ParamSpec {
+        key: "method",
+        label: "Method",
+        kind: ParamKind::Choice(GENERALIZE_METHODS),
+        default: "dp",
+        hint: "Visvalingam–Whyatt gives calmer lines at small scales, such as coasts and municipal borders, where Douglas–Peucker keeps sharp spikes",
     },
     ParamSpec {
         key: "topology",
@@ -262,6 +459,13 @@ pub(super) const GENERALIZER_PARAMS: &[ParamSpec] = &[
         hint: "A boundary that two areas share is simplified once, so that no gaps or overlaps arise, and no boundary crosses another",
     },
     ParamSpec {
+        key: "min_area",
+        label: "Smallest area to keep",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "In square metres: small islands, and holes such as lakes, smaller than this are left out, as a map at a small scale does, such as 100000 for 0.1 km². Each area keeps its largest part, and a part that touches another area stays. Empty keeps them all",
+    },
+    ParamSpec {
         key: "shape",
         label: "Corners",
         kind: ParamKind::Choice(GENERALIZE_SHAPES),
@@ -269,6 +473,55 @@ pub(super) const GENERALIZER_PARAMS: &[ParamSpec] = &[
         hint: "Rounded cuts each corner of the simplified shape off in small steps, twice or four times, so that it is soft rather than angular, as for a map at a small scale or a diorama. The ends of lines stay where they are",
     },
 ];
+
+/// Leaves out the parts of areas, and the holes, smaller than `least` that touch no other
+/// feature, such as small islands and lakes: each feature keeps its largest part, and a
+/// part or hole that meets another feature stays, so that no gap opens between them. The
+/// number of parts and holes left out.
+fn drop_small_parts(geoms: &mut [Option<Geometry<f64>>], least: f64) -> (usize, usize) {
+    use geo::{Area, BoundingRect, Intersects, LineString, Polygon};
+    use rstar::{primitives::Rectangle, AABB};
+    let rect = |r: geo::Rect<f64>| Rectangle::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
+    // Every part of every feature, by its box.
+    let parts: Vec<(usize, Polygon<f64>)> =
+        geoms.iter().enumerate().flat_map(|(i, g)| g.as_ref().map_or_else(Vec::new, geom::polygons_of).into_iter().map(move |p| (i, p))).collect();
+    let tree: RTree<GeomWithData<Rectangle<[f64; 2]>, usize>> =
+        RTree::bulk_load(parts.iter().enumerate().filter_map(|(k, (_, p))| p.bounding_rect().map(|r| GeomWithData::new(rect(r), k))).collect());
+    let touches_other = |me: usize, shape: &Polygon<f64>| -> bool {
+        let Some(r) = shape.bounding_rect() else { return false };
+        let env = AABB::from_corners([r.min().x, r.min().y], [r.max().x, r.max().y]);
+        tree.locate_in_envelope_intersecting(env).any(|h| parts[h.data].0 != me && parts[h.data].1.intersects(shape))
+    };
+    let (mut gone_parts, mut gone_holes) = (0, 0);
+    for (i, slot) in geoms.iter_mut().enumerate() {
+        let Some(g) = slot.as_ref() else { continue };
+        if !matches!(g, Geometry::Polygon(_) | Geometry::MultiPolygon(_)) {
+            continue;
+        }
+        let mut polys = geom::polygons_of(g);
+        let largest = (0..polys.len()).max_by(|a, b| polys[*a].unsigned_area().total_cmp(&polys[*b].unsigned_area()));
+        let mut kept = Vec::with_capacity(polys.len());
+        for (k, p) in polys.drain(..).enumerate() {
+            if Some(k) != largest && p.unsigned_area() < least && !touches_other(i, &p) {
+                gone_parts += 1;
+                continue;
+            }
+            let (outer, holes) = p.into_inner();
+            let holes: Vec<LineString<f64>> = holes
+                .into_iter()
+                .filter(|h| {
+                    let hole = Polygon::new(h.clone(), vec![]);
+                    let keep = hole.unsigned_area() >= least || touches_other(i, &hole);
+                    gone_holes += usize::from(!keep);
+                    keep
+                })
+                .collect();
+            kept.push(Polygon::new(outer, holes));
+        }
+        *slot = Some(if kept.len() == 1 { Geometry::Polygon(kept.remove(0)) } else { Geometry::MultiPolygon(geo::MultiPolygon::new(kept)) });
+    }
+    (gone_parts, gone_holes)
+}
 
 const GENERALIZE_SHAPES: &[(&str, &str)] = &[("straight", "Straight"), ("round", "Rounded"), ("rounder", "Very rounded")];
 
@@ -288,10 +541,18 @@ pub(super) fn run_generalizer(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         Some("rounder") => 4,
         _ => 0,
     };
+    let vw = p.get("method").as_deref() == Some("vw");
+    let mut inputs: Vec<Option<geo::Geometry<f64>>> = table.features.iter().map(|f| f.geom.clone()).collect();
+    if let Some(least) = number_param(p, "min_area", "The smallest area to keep")?.filter(|a| *a > 0.0) {
+        let (parts, holes) = drop_small_parts(&mut inputs, least);
+        if parts + holes > 0 {
+            ctx.notes.info(format!("{} parts and {} holes smaller than {} m² left out", fmt_count(parts as u64), fmt_count(holes as u64), fmt_real(least)));
+        }
+    }
     let geoms: Vec<Option<geo::Geometry<f64>>> = if p.flag("topology") {
-        geom::generalize_shared_round(&table.features.iter().map(|f| f.geom.clone()).collect::<Vec<_>>(), tolerance, rounds)
+        geom::generalize_shared_round_by(&inputs, tolerance, rounds, vw)
     } else {
-        ctx.gate.each(table.len(), |i| Ok(table.features[i].geom.as_ref().map(|g| geom::generalize_round(g, tolerance, rounds))))?
+        ctx.gate.each(table.len(), |i| Ok(inputs[i].as_ref().map(|g| geom::generalize_round_by(g, tolerance, rounds, vw))))?
     };
     for (f, g) in table.features.iter().zip(geoms) {
         before += f.geom.as_ref().map_or(0, geom::vertex_count);
@@ -596,7 +857,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Replaces each geometry with the area within a distance of it. Points become discs, lines corridors, and areas grow, or shrink with a negative distance. Lines can be buffered on one side only, left or right as they are drawn, and with flat ends. Works in metres.",
+        desc: "Replaces each geometry with the area within a distance of it. Points become discs, lines corridors, and areas grow, or shrink with a negative distance. Lines can be buffered on one side only, left or right as they are drawn, and with flat ends. Works in metres. In 3D, by the heights of the geometry, points become spheres, lines tubes, and areas and 3D models grow by the distance on every side, as a closed body.",
         inputs: &["Input"],
         outputs: &["Buffered"],
         ports: None,
@@ -608,7 +869,8 @@ pub(super) const TYPES: &[NodeType] = &[
                 Some("right") => ", right",
                 _ => "",
             };
-            format!("{} m{}", p.get("distance").unwrap_or_default(), side)
+            let three = if p.get("dimension").as_deref() == Some("3d") { " in 3D" } else { "" };
+            format!("{} m{}{}", p.get("distance").unwrap_or_default(), side, three)
         },
     },
     NodeType {
@@ -659,7 +921,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Geometry",
-        desc: "Simplifies lines and area boundaries by removing vertices that change the shape by less than the tolerance (Douglas–Peucker). Points are left as they are.",
+        desc: "Simplifies lines and area boundaries by removing vertices that change the shape by less than the tolerance, by Douglas–Peucker or by Visvalingam–Whyatt, which removes the smallest bends first and gives calmer lines at small scales. Points are left as they are.",
         inputs: &["Input"],
         outputs: &["Generalized"],
         ports: None,

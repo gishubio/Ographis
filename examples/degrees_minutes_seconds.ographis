@@ -1,0 +1,316 @@
+{
+  "format": "ographis/1",
+  "name": "Degrees, minutes and seconds: read and write",
+  "description": "Coordinates in degrees, minutes and seconds turned into decimal degrees, and back. Above: lighthouses whose positions are written as people write them, read with the function from_dms into decimal degrees, or with Parse coordinates into points. Below: points in SWEREF 99 TM written as degrees, minutes and seconds, by Extract coordinates from point or by the function to_dms in Manage attributes. The positions of the lighthouses are approximate.",
+  "nodes": [
+    {
+      "id": "lighthouses",
+      "type": "Reader",
+      "name": "Input",
+      "x": 44.0,
+      "y": -13.0,
+      "params": {
+        "path": "lighthouses_dms.csv"
+      },
+      "comment": "Five lighthouses, their positions written in five ways",
+      "comment_box": [
+        -9.0,
+        -59.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "places",
+      "type": "Reader",
+      "name": "Input",
+      "x": 54.0,
+      "y": 441.0,
+      "params": {
+        "path": "places.geojson"
+      },
+      "comment": "Health care in Skövde, as points in SWEREF 99 TM"
+    },
+    {
+      "id": "tool_dms",
+      "type": "CoordinateExtractor",
+      "name": "Extract coordinates from point",
+      "x": 298.0,
+      "y": 438.0,
+      "params": {
+        "write_as": "dms",
+        "x_name": "lon_dms",
+        "y_name": "lat_dms"
+      },
+      "comment": "Reprojected to WGS 84 and written as degrees, minutes and seconds with N, S, E and W"
+    },
+    {
+      "id": "degrees",
+      "type": "CoordinateExtractor",
+      "name": "Extract coordinates from point",
+      "x": 298.0,
+      "y": 630.0,
+      "params": {
+        "decimals": "6",
+        "write_as": "degrees",
+        "x_name": "lon",
+        "y_name": "lat"
+      },
+      "comment": "Decimal degrees in WGS 84, to write with to_dms"
+    },
+    {
+      "id": "to_decimal",
+      "type": "AttributeManager",
+      "name": "Manage attributes",
+      "x": 299.0,
+      "y": -13.0,
+      "params": {
+        "create": [
+          {
+            "name": "lat",
+            "value": "round(from_dms(position, 'lat'), 6)",
+            "type": "decimal"
+          },
+          {
+            "name": "lon",
+            "value": "round(from_dms(position, 'lon'), 6)",
+            "type": "decimal"
+          }
+        ]
+      },
+      "comment": "from_dms reads the degrees as they are written; 'lat' and 'lon' pick one of the two in the text",
+      "comment_box": [
+        -6.0,
+        -90.0,
+        170.0,
+        74.0
+      ]
+    },
+    {
+      "id": "parse",
+      "type": "CoordinateParser",
+      "name": "Parse coordinates",
+      "x": 299.0,
+      "y": 155.0,
+      "params": {
+        "attribute": "position",
+        "crs": "EPSG:4326"
+      },
+      "comment": "Or straight to points, with the degrees in _x and _y",
+      "comment_box": [
+        -4.0,
+        -58.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "to_text",
+      "type": "AttributeManager",
+      "name": "Manage attributes",
+      "x": 578.0,
+      "y": 630.0,
+      "params": {
+        "create": [
+          {
+            "name": "position",
+            "value": "to_dms(lat, 'lat') || ' ' || to_dms(lon, 'lon')",
+            "type": "text"
+          },
+          {
+            "name": "geocache",
+            "value": "to_dms(lat, 'lat', 3, 'dm first') || ' ' || to_dms(lon, 'lon', 3, 'dm first pad')",
+            "type": "text"
+          }
+        ]
+      },
+      "comment": "to_dms writes the degrees in the way asked for: one text for both, and as a geocacher writes them",
+      "comment_box": [
+        -15.0,
+        -79.0,
+        192.0,
+        74.0
+      ]
+    },
+    {
+      "id": "decimal_csv",
+      "type": "Writer",
+      "name": "Output",
+      "x": 579.0,
+      "y": -13.0,
+      "params": {
+        "path": "out/lighthouses_decimal.csv"
+      },
+      "comment": "A table with decimal degrees beside the text\nCSV",
+      "comment_box": [
+        0.0,
+        -75.0,
+        147.0,
+        57.0
+      ]
+    },
+    {
+      "id": "points_gpkg",
+      "type": "Writer",
+      "name": "Output",
+      "x": 581.0,
+      "y": 166.0,
+      "params": {
+        "path": "out/lighthouses.gpkg"
+      },
+      "comment": "The lighthouses as points\nGeoPackage",
+      "comment_box": [
+        -18.0,
+        -59.0,
+        154.0,
+        43.0
+      ]
+    },
+    {
+      "id": "dms_csv",
+      "type": "Writer",
+      "name": "Output",
+      "x": 841.0,
+      "y": 440.0,
+      "params": {
+        "path": "out/places_dms.csv"
+      },
+      "comment": "Such as 58°23'28.3\"N and 14°04'53.7\"E\nCSV",
+      "comment_box": [
+        -38.0,
+        -71.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "text_csv",
+      "type": "Writer",
+      "name": "Output",
+      "x": 849.0,
+      "y": 630.0,
+      "params": {
+        "path": "out/places_text.csv"
+      },
+      "comment": "Such as 58°23'28.3\"N 14°04'53.7\"E and N 58°23.472' E 014°04.894'\nCSV",
+      "comment_box": [
+        -28.0,
+        -72.0,
+        170.0,
+        58.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "degrees",
+        "Output"
+      ],
+      "to": [
+        "to_text",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lighthouses",
+        "Output"
+      ],
+      "to": [
+        "parse",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lighthouses",
+        "Output"
+      ],
+      "to": [
+        "to_decimal",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "parse",
+        "Points"
+      ],
+      "to": [
+        "points_gpkg",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "degrees",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "tool_dms",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "to_decimal",
+        "Output"
+      ],
+      "to": [
+        "decimal_csv",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "to_text",
+        "Output"
+      ],
+      "to": [
+        "text_csv",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "tool_dms",
+        "Output"
+      ],
+      "to": [
+        "dms_csv",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "From degrees, minutes and seconds to decimal degrees",
+      "x": -1.0,
+      "y": -143.0,
+      "w": 774.0,
+      "h": 432.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "From points to degrees, minutes and seconds",
+      "x": -2.0,
+      "y": 327.0,
+      "w": 1025.0,
+      "h": 444.0,
+      "color": "orange",
+      "locked": true
+    }
+  ]
+}

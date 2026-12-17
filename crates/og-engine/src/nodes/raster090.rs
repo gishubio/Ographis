@@ -52,7 +52,12 @@ const INTERPOLATION: &[(&str, &str)] = &[
     ("natural", "Natural neighbours: smooth, through the points"),
     ("idw", "Inverse distance: the nearest points, weighted"),
     ("nearest", "The nearest point"),
+    ("spline", "Thin plate spline: smooth and bending as little as it can"),
+    ("kriging", "Kriging: by how alike near points are, with how uncertain"),
 ];
+
+const VARIOGRAMS: &[(&str, &str)] =
+    &[("auto", "The shape that fits best"), ("spherical", "Spherical"), ("exponential", "Exponential"), ("gaussian", "Gaussian: smooth")];
 
 const INTERPOLATE_PARAMS: &[ParamSpec] = &[
     ParamSpec {
@@ -75,7 +80,21 @@ const INTERPOLATE_PARAMS: &[ParamSpec] = &[
         label: "Nearest points",
         kind: ParamKind::Text,
         default: "12",
-        hint: "For inverse distance: how many of the nearest points each cell takes",
+        hint: "For inverse distance and kriging, and a spline over more than 1 000 points: how many of the nearest points each cell takes",
+    },
+    ParamSpec {
+        key: "smoothing",
+        label: "Smoothing",
+        kind: ParamKind::Text,
+        default: "0",
+        hint: "For the spline: 0 goes through every point; more, such as 0.01 or 0.1, lets it pass beside points measured with noise",
+    },
+    ParamSpec {
+        key: "variogram",
+        label: "Variogram",
+        kind: ParamKind::Choice(VARIOGRAMS),
+        default: "auto",
+        hint: "For kriging: how unlikeness grows with distance. It is fitted to the points, and the log says what was fitted",
     },
     ParamSpec {
         key: "power",
@@ -92,6 +111,15 @@ const INTERPOLATE_PARAMS: &[ParamSpec] = &[
         hint: "Cells farther than this from every point are left empty. Empty: no limit. The triangles reach only between the points",
     },
 ];
+
+/// The outputs of Interpolate points to raster: Variance too for kriging.
+fn interpolate_ports(p: &P) -> Vec<String> {
+    let mut ports = vec!["Raster".to_string()];
+    if p.get("method").as_deref() == Some("kriging") {
+        ports.push("Variance".into());
+    }
+    ports
+}
 
 /// A point with a value, for the triangles.
 #[derive(Clone, Copy, Debug)]
@@ -124,6 +152,7 @@ pub struct Interpolating {
 
 /// Values at the middles of the cells, between the points. `method` is one of INTERPOLATION.
 /// The work is done a row at a time over the cores, and counted in `state`.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn interpolate(
     points: &[(f64, f64, f64)],
@@ -136,6 +165,33 @@ pub fn interpolate(
     reach: Option<f64>,
     state: &Interpolating,
 ) -> Result<Vec<f32>> {
+    let fit = Fit { smoothing: 0.0, variogram: (method == "kriging").then(|| crate::surface_fit::fit_variogram(points, None)) };
+    Ok(interpolate_with(points, w, h, gt, method, k, power, reach, &fit, state)?.0)
+}
+
+/// What the spline and kriging need beyond the other ways: how much the spline may pass
+/// beside the points, and the variogram fitted for kriging.
+#[derive(Clone, Copy, Default)]
+pub struct Fit {
+    pub smoothing: f64,
+    pub variogram: Option<crate::surface_fit::Variogram>,
+}
+
+/// As `interpolate`, with what the spline and kriging need, and for kriging the variance of
+/// each cell beside its value.
+#[allow(clippy::too_many_arguments)]
+pub fn interpolate_with(
+    points: &[(f64, f64, f64)],
+    w: usize,
+    h: usize,
+    gt: [f64; 6],
+    method: &str,
+    k: usize,
+    power: f64,
+    reach: Option<f64>,
+    fit: &Fit,
+    state: &Interpolating,
+) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
     use rayon::prelude::*;
     use rstar::{primitives::GeomWithData, RTree};
     use std::sync::atomic::Ordering::Relaxed;
@@ -153,6 +209,20 @@ pub fn interpolate(
                     std::thread::sleep(std::time::Duration::from_millis(40));
                 }
                 let row: Vec<f32> = if state.stop.load(Relaxed) { vec![f32::NAN; w] } else { row(r) };
+                state.cells.fetch_add(w as u64, Relaxed);
+                row
+            })
+            .collect()
+    };
+    // As `rows`, for rows of twice the width: values and then variances.
+    let rows2 = |row: &(dyn Fn(usize) -> Vec<f32> + Sync)| -> Vec<f32> {
+        (0..h)
+            .into_par_iter()
+            .flat_map_iter(|r| {
+                while state.pause.load(Relaxed) && !state.stop.load(Relaxed) {
+                    std::thread::sleep(std::time::Duration::from_millis(40));
+                }
+                let row: Vec<f32> = if state.stop.load(Relaxed) { vec![f32::NAN; 2 * w] } else { row(r) };
                 state.cells.fetch_add(w as u64, Relaxed);
                 row
             })
@@ -194,9 +264,64 @@ pub fn interpolate(
                 })
                 .collect()
         }),
+        "spline" => {
+            use crate::surface_fit::{LocalSplines, Spline, ONE_SPLINE};
+            let index: RTree<GeomWithData<[f64; 2], usize>> =
+                RTree::bulk_load(points.iter().enumerate().map(|(i, p)| GeomWithData::new([p.0, p.1], i)).collect());
+            let one = if points.len() <= ONE_SPLINE {
+                Some(
+                    Spline::fit(points, fit.smoothing)
+                        .ok_or_else(|| GbError("The points lie on one line, so no spline can be fitted. Choose inverse distance.".into()))?,
+                )
+            } else {
+                None
+            };
+            state.triangles_made.store(true, Relaxed);
+            rows(&|r| {
+                let mut local = LocalSplines::new(&index, points, k.max(12), fit.smoothing);
+                (0..w)
+                    .map(|c| {
+                        let (x, y) = center(c, r);
+                        if !near_enough(x, y) {
+                            return f32::NAN;
+                        }
+                        let v = match &one {
+                            Some(s) => Some(s.value(x, y)),
+                            None => local.value(x, y),
+                        };
+                        v.map_or_else(|| idw((x, y)), |v| v as f32)
+                    })
+                    .collect()
+            })
+        }
+        "kriging" => {
+            let v = fit.variogram.unwrap_or_else(|| crate::surface_fit::fit_variogram(points, None));
+            let index: RTree<GeomWithData<[f64; 2], usize>> =
+                RTree::bulk_load(points.iter().enumerate().map(|(i, p)| GeomWithData::new([p.0, p.1], i)).collect());
+            state.triangles_made.store(true, Relaxed);
+            // Each row as its values and then their variances.
+            let both = rows2(&|r| {
+                let mut out = vec![f32::NAN; 2 * w];
+                for c in 0..w {
+                    let (x, y) = center(c, r);
+                    if let Some((z, var)) = crate::surface_fit::krige(&index, points, &v, x, y, k, reach) {
+                        out[c] = z as f32;
+                        out[w + c] = var as f32;
+                    }
+                }
+                out
+            });
+            let mut values = Vec::with_capacity(w * h);
+            let mut variance = Vec::with_capacity(w * h);
+            for row in both.chunks(2 * w) {
+                values.extend_from_slice(&row[..w]);
+                variance.extend_from_slice(&row[w..]);
+            }
+            return Ok((values, Some(variance)));
+        }
         _ => rows(&|r| (0..w).map(|c| idw(center(c, r))).collect()),
     };
-    Ok(values)
+    Ok((values, None))
 }
 
 /// The cell at `(x, y)` by inverse distance, for `interpolate`.
@@ -284,14 +409,35 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let k = number_param(p, "neighbours", "Nearest points")?.unwrap_or(12.0).clamp(1.0, 1000.0) as usize;
     let power = number_param(p, "power", "Power")?.unwrap_or(2.0);
     let reach = number_param(p, "reach", "As far as")?.filter(|r| *r > 0.0);
-    if matches!(method.as_str(), "tin" | "natural") && points.len() < 3 {
-        return err("Triangles need at least three points. Choose inverse distance or the nearest point.");
+    if matches!(method.as_str(), "tin" | "natural" | "spline") && points.len() < 3 {
+        return err("Triangles and splines need at least three points. Choose inverse distance or the nearest point.");
     }
+    let smoothing = number_param(p, "smoothing", "Smoothing")?.unwrap_or(0.0);
+    if smoothing < 0.0 {
+        return err("The smoothing must be 0 or more.");
+    }
+    let variogram = (method == "kriging").then(|| {
+        let model = p.get("variogram").and_then(|m| crate::surface_fit::Model::of(&m));
+        crate::surface_fit::fit_variogram(&points, model)
+    });
+    if let Some(v) = &variogram {
+        ctx.notes.info(format!(
+            "variogram {}: nugget {}, sill {}, range {}",
+            v.model.name(),
+            fmt_real((v.nugget * 1000.0).round() / 1000.0),
+            fmt_real(((v.nugget + v.sill) * 1000.0).round() / 1000.0),
+            fmt_real(v.range.round())
+        ));
+    }
+    let fit = Fit { smoothing, variogram };
     // What it is about to do, at once in the log, as a large raster takes a while.
     let how = match method.as_str() {
         "tin" => "linear in triangles",
         "natural" => "natural neighbours",
         "nearest" => "the nearest point",
+        "spline" if points.len() <= crate::surface_fit::ONE_SPLINE => "a thin plate spline",
+        "spline" => "thin plate splines of the nearest points",
+        "kriging" => "ordinary kriging",
         _ => "inverse distance",
     };
     (ctx.say)(
@@ -304,7 +450,7 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let total = (w * h) as u64;
     let triangles = matches!(method.as_str(), "tin" | "natural");
     let values = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| interpolate(&points, w, h, gt, &method, k, power, reach, &state));
+        let worker = scope.spawn(|| interpolate_with(&points, w, h, gt, &method, k, power, reach, &fit, &state));
         let mut said_triangles = false;
         while !worker.is_finished() {
             std::thread::sleep(std::time::Duration::from_millis(100));
@@ -324,10 +470,16 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if state.stop.load(std::sync::atomic::Ordering::Relaxed) {
         return err(crate::model::STOPPED);
     }
+    let (values, variance) = values;
     let g = Grid { width: w, height: h, values, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
     ctx.notes.info(format!("{} points", fmt_count(points.len() as u64)));
     note_grid(&g, ctx, "values");
-    Ok(vec![("Raster".into(), g.into_table())])
+    let mut out = vec![("Raster".into(), g.into_table())];
+    if let Some(variance) = variance {
+        let v = Grid { width: w, height: h, values: variance, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
+        out.push(("Variance".into(), v.into_table()));
+    }
+    Ok(out)
 }
 
 // ---------- Resample raster (RasterResampler) ----------
@@ -957,10 +1109,10 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Raster",
-        desc: "Makes a raster of values between points: heights from measured points, depths from soundings, noise or temperature from where it was measured. Linear in triangles (TIN), smooth by natural neighbours, by inverse distance, or the nearest point, at a cell size or on the cells of a raster on Like.",
+        desc: "Makes a raster of values between points: heights from measured points, depths from soundings, noise or temperature from where it was measured. Linear in triangles (TIN), smooth by natural neighbours, by inverse distance, the nearest point, a thin plate spline, or kriging, which also gives how uncertain each cell is on Variance, at a cell size or on the cells of a raster on Like.",
         inputs: &["Points", "Like"],
         outputs: &["Raster"],
-        ports: None,
+        ports: Some(interpolate_ports),
         params: INTERPOLATE_PARAMS,
         run: run_interpolate,
         summary: |p| p.get("method").unwrap_or_else(|| "tin".into()),

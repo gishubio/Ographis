@@ -327,7 +327,35 @@ pub(super) const MERGER_PARAMS: &[ParamSpec] = &[
         label: "Keys match",
         kind: ParamKind::Choice(KEY_MATCHES),
         default: "exact",
-        hint: "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so",
+        hint: "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so. Similar also matches names spelled differently, as Göteborgs kommun and Göteborg",
+    },
+    ParamSpec {
+        key: "similarity",
+        label: "Least similarity",
+        kind: ParamKind::Text,
+        default: "0.85",
+        hint: "From 0 to 1, after the keys are made plain: lower case, without accents, punctuation and the words to leave out. 1 is the same. The numbers in a key must be the same, so that Storgatan 12 is never Storgatan 14",
+    },
+    ParamSpec {
+        key: "sure",
+        label: "Sure from",
+        kind: ParamKind::Text,
+        default: "0.95",
+        hint: "A match less similar than this, or with another key nearly as similar, also goes to Uncertain, to look over",
+    },
+    ParamSpec {
+        key: "leave_out",
+        label: "Words to leave out",
+        kind: ParamKind::Text,
+        default: "kommun, kommuns, stad, län, region, ab, hb, kb, aktiebolag",
+        hint: "Separated by commas: words that one register has and the other not, such as kommun or AB",
+    },
+    ParamSpec {
+        key: "similarity_name",
+        label: "Similarity attribute",
+        kind: ParamKind::OptionalName("similarity"),
+        default: "similarity",
+        hint: "How similar the keys were, from 0 to 1, on Merged and Uncertain",
     },
     ParamSpec {
         key: "prefix",
@@ -342,8 +370,23 @@ pub(super) fn key_of(f: &Feature, idx: &[usize]) -> Option<Vec<String>> {
     idx.iter().map(|i| f.attrs[*i].key()).collect()
 }
 
-const KEY_MATCHES: &[(&str, &str)] =
-    &[("exact", "Exactly"), ("case", "Without regard to case"), ("trim", "Without spaces at the ends"), ("both", "Without regard to case or spaces")];
+const KEY_MATCHES: &[(&str, &str)] = &[
+    ("exact", "Exactly"),
+    ("case", "Without regard to case"),
+    ("trim", "Without spaces at the ends"),
+    ("both", "Without regard to case or spaces"),
+    ("similar", "Similar: spelled differently"),
+];
+
+/// The output ports of Join by attribute: Uncertain only when keys are matched by how
+/// similar they are.
+pub(super) fn merger_ports(p: &P) -> Vec<String> {
+    let mut ports: Vec<String> = ["Merged", "UnmergedRequestor", "UnusedSupplier"].map(String::from).to_vec();
+    if p.get("key_match").as_deref() == Some("similar") {
+        ports.push("Uncertain".into());
+    }
+    ports
+}
 
 /// A key as Keys match asks: without regard to case, or without spaces at its ends. A key
 /// that is only spaces then counts as empty.
@@ -359,10 +402,210 @@ fn key_matching(f: &Feature, idx: &[usize], how: &str) -> Option<Vec<String>> {
         .collect()
 }
 
+/// A letter without its accent, for keys made plain: å, ä and à are a, ö and ø are o.
+fn fold_char(c: char) -> Option<&'static str> {
+    Some(match c {
+        'å' | 'ä' | 'à' | 'á' | 'â' | 'ã' | 'ā' => "a",
+        'æ' => "ae",
+        'ö' | 'ø' | 'ò' | 'ó' | 'ô' | 'õ' => "o",
+        'é' | 'è' | 'ê' | 'ë' | 'ę' => "e",
+        'ü' | 'ù' | 'ú' | 'û' => "u",
+        'í' | 'ì' | 'î' | 'ï' => "i",
+        'ç' | 'č' | 'ć' => "c",
+        'ñ' | 'ń' => "n",
+        'ß' => "ss",
+        'ý' | 'ÿ' => "y",
+        'š' | 'ś' => "s",
+        'ž' | 'ź' | 'ż' => "z",
+        'ł' => "l",
+        _ => return None,
+    })
+}
+
+/// A text made plain for comparing: lower case, without accents, with punctuation as
+/// spaces, without the words to leave out, and with a single letter after a number joined
+/// to it, so that "Storgatan 12 A" and "storgatan 12a" are the same.
+pub(super) fn plain_key(s: &str, leave_out: &[String]) -> String {
+    let mut folded = String::with_capacity(s.len());
+    for c in s.chars().flat_map(char::to_lowercase) {
+        match fold_char(c) {
+            Some(t) => folded.push_str(t),
+            None => folded.push(if c.is_alphanumeric() { c } else { ' ' }),
+        }
+    }
+    let mut words: Vec<String> = Vec::new();
+    for w in folded.split_whitespace() {
+        if leave_out.iter().any(|x| x == w) {
+            continue;
+        }
+        let one_letter = w.chars().count() == 1 && w.chars().all(char::is_alphabetic);
+        if let Some(last) = words.last_mut().filter(|l| one_letter && l.ends_with(|c: char| c.is_ascii_digit())) {
+            last.push_str(w);
+            continue;
+        }
+        words.push(w.to_string());
+    }
+    words.join(" ")
+}
+
+/// The Jaro–Winkler similarity of two texts, from 0 to 1: the characters they share near
+/// the same place, with more weight on the same beginning.
+pub(super) fn jaro_winkler(a: &str, b: &str) -> f64 {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    if a == b {
+        return 1.0;
+    }
+    if a.is_empty() || b.is_empty() {
+        return 0.0;
+    }
+    let window = (a.len().max(b.len()) / 2).saturating_sub(1);
+    let (mut am, mut bm) = (vec![false; a.len()], vec![false; b.len()]);
+    let mut m = 0usize;
+    for i in 0..a.len() {
+        for j in i.saturating_sub(window)..(i + window + 1).min(b.len()) {
+            if !bm[j] && a[i] == b[j] {
+                am[i] = true;
+                bm[j] = true;
+                m += 1;
+                break;
+            }
+        }
+    }
+    if m == 0 {
+        return 0.0;
+    }
+    let (mut half, mut k) = (0usize, 0usize);
+    for i in (0..a.len()).filter(|i| am[*i]) {
+        while !bm[k] {
+            k += 1;
+        }
+        if a[i] != b[k] {
+            half += 1;
+        }
+        k += 1;
+    }
+    let m = m as f64;
+    let jaro = (m / a.len() as f64 + m / b.len() as f64 + (m - half as f64 / 2.0) / m) / 3.0;
+    let prefix = a.iter().zip(&b).take(4).take_while(|(x, y)| x == y).count() as f64;
+    jaro + prefix * 0.1 * (1.0 - jaro)
+}
+
+/// The numbers in a text, in order: two keys with other numbers are never the same place.
+fn numbers_in(s: &str) -> Vec<&str> {
+    s.split(|c: char| !c.is_ascii_digit()).filter(|n| !n.is_empty()).collect()
+}
+
+/// How similar two plain keys are, from 0 to 1: as written or with their words in order,
+/// whichever is more, and 0 when their numbers differ.
+pub(super) fn similarity(a: &str, b: &str) -> f64 {
+    if a == b {
+        return 1.0;
+    }
+    if numbers_in(a) != numbers_in(b) {
+        return 0.0;
+    }
+    let sorted = |s: &str| {
+        let mut w: Vec<&str> = s.split(' ').collect();
+        w.sort_unstable();
+        w.join(" ")
+    };
+    jaro_winkler(a, b).max(jaro_winkler(&sorted(a), &sorted(b)))
+}
+
+/// What a feature of Requestor matched: features of Supplier, each with how similar its key
+/// was, the best first, and whether the match is to be looked over.
+#[derive(Default)]
+struct Hits {
+    found: Vec<(usize, f64)>,
+    unsure: bool,
+}
+
+/// How near the next best may come before a match is unsure.
+const NEARLY_AS_SIMILAR: f64 = 0.02;
+/// Above this many comparisons, keys are only compared with keys that begin with the same
+/// character.
+const MOST_COMPARISONS: usize = 30_000_000;
+
+/// The matches of each feature of Requestor by how similar the keys are.
+#[allow(clippy::too_many_arguments)]
+fn similar_hits(req: &Table, sup: &Table, ri: &[usize], si: &[usize], p: &P, all: bool, ctx: &mut NodeCtx) -> Result<Vec<Hits>> {
+    let number = |key: &str, default: f64, label: &str| -> Result<f64> {
+        match p.get(key).filter(|t| !t.trim().is_empty()) {
+            None => Ok(default),
+            Some(t) => crate::model::parse_number(&t)
+                .filter(|n| (0.0..=1.0).contains(n))
+                .ok_or_else(|| GbError(format!("{} is a number from 0 to 1, not \"{}\".", label, t))),
+        }
+    };
+    let least = number("similarity", 0.85, "Least similarity")?;
+    let sure = number("sure", 0.95, "Sure from")?.max(least);
+    let leave_out: Vec<String> = p
+        .get("leave_out")
+        .unwrap_or_else(|| "kommun, kommuns, stad, län, region, ab, hb, kb, aktiebolag".into())
+        .split(',')
+        .map(|w| plain_key(w, &[]))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let plain = |f: &Feature, idx: &[usize]| -> Option<Vec<String>> {
+        key_of(f, idx)?.iter().map(|v| Some(plain_key(v, &leave_out)).filter(|k| !k.is_empty())).collect()
+    };
+    // Each plain key of Supplier once, with the features that have it.
+    let mut distinct: Vec<Vec<String>> = Vec::new();
+    let mut holders: Vec<Vec<usize>> = Vec::new();
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    for (i, f) in sup.features.iter().enumerate() {
+        if let Some(k) = plain(f, si) {
+            let d = *index.entry(k.clone()).or_insert_with(|| {
+                distinct.push(k);
+                holders.push(Vec::new());
+                distinct.len() - 1
+            });
+            holders[d].push(i);
+        }
+    }
+    let first_char = |k: &[String]| k.first().and_then(|w| w.chars().next());
+    let blocked = req.len().saturating_mul(distinct.len()) > MOST_COMPARISONS;
+    let mut by_first: HashMap<Option<char>, Vec<usize>> = HashMap::new();
+    if blocked {
+        for (d, k) in distinct.iter().enumerate() {
+            by_first.entry(first_char(k)).or_default().push(d);
+        }
+        ctx.notes.info(format!(
+            "{} × {} keys are many to compare, so each is only compared with those that begin with the same letter",
+            fmt_count(req.len() as u64),
+            fmt_count(distinct.len() as u64)
+        ));
+    }
+    let every: Vec<usize> = (0..distinct.len()).collect();
+    let hits = ctx.gate.each(req.len(), |r| {
+        let Some(key) = plain(&req.features[r], ri) else { return Ok(Hits::default()) };
+        // The same key once made plain needs no comparing, unless every match is wanted.
+        if let (Some(d), false) = (index.get(&key), all) {
+            return Ok(Hits { found: holders[*d].iter().map(|s| (*s, 1.0)).take(1).collect(), unsure: false });
+        }
+        let candidates: &[usize] = if blocked { by_first.get(&first_char(&key)).map_or(&[], |v| v.as_slice()) } else { &every };
+        let mut scored: Vec<(usize, f64)> = candidates
+            .iter()
+            .filter_map(|d| {
+                let s = key.iter().zip(&distinct[*d]).map(|(a, b)| similarity(a, b)).fold(1.0, f64::min);
+                (s >= least).then_some((*d, s))
+            })
+            .collect();
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+        let Some(&(best_d, best)) = scored.first() else { return Ok(Hits::default()) };
+        let rival = scored.get(1).is_some_and(|s| s.1 >= best - NEARLY_AS_SIMILAR);
+        let unsure = best < 1.0 && (best < sure || rival);
+        let found = if all { scored.iter().flat_map(|(d, s)| holders[*d].iter().map(move |i| (*i, *s))).collect() } else { vec![(holders[best_d][0], best)] };
+        Ok(Hits { found, unsure })
+    })?;
+    Ok(hits)
+}
+
 pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let (req, sup) = (input(inp, "Requestor"), input(inp, "Supplier"));
     let (rk, sk) = (p.list("requestor_key"), p.list("supplier_key"));
     let how = p.get("key_match").unwrap_or_else(|| "exact".into());
+    let similar = how == "similar";
     if rk.is_empty() || sk.is_empty() {
         return err("Choose key attributes for both Requestor and Supplier.");
     }
@@ -371,7 +614,11 @@ pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
     }
     let empty = |t: &Table| t.fields.is_empty() && t.is_empty();
     if empty(req) || empty(sup) {
-        return Ok(vec![("Merged".into(), req.like()), ("UnmergedRequestor".into(), req.clone()), ("UnusedSupplier".into(), sup.clone())]);
+        let mut out = vec![("Merged".into(), req.like()), ("UnmergedRequestor".into(), req.clone()), ("UnusedSupplier".into(), sup.clone())];
+        if similar {
+            out.push(("Uncertain".into(), req.like()));
+        }
+        return Ok(out);
     }
     let ri: Vec<usize> = rk.iter().map(|n| req.need_field(n)).collect::<Result<_>>()?;
     let si: Vec<usize> = sk.iter().map(|n| sup.need_field(n)).collect::<Result<_>>()?;
@@ -379,44 +626,72 @@ pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
     let all = p.get("matches").as_deref() == Some("all");
     let prefix = p.get("prefix").unwrap_or_default();
 
-    let mut index: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
-    for (i, f) in sup.features.iter().enumerate() {
-        if let Some(k) = key_matching(f, &si, &how) {
-            index.entry(k).or_default().push(i);
+    // What each feature of Requestor matched, and which features of Supplier were matched
+    // at all: one whose key matches is not left over in a full join, also when only the
+    // first is taken; the others still come out on UnusedSupplier.
+    let mut matched = vec![false; sup.len()];
+    let hits: Vec<Hits> = if similar {
+        let hits = similar_hits(req, sup, &ri, &si, p, all, ctx)?;
+        for h in &hits {
+            for (s, _) in &h.found {
+                matched[*s] = true;
+            }
         }
-    }
-    let dup: usize = index.values().map(|v| v.len() - 1).sum();
-    if dup > 0 && !all {
-        ctx.notes.warn(format!(
-            "{} features in Supplier have a key that already exists. The first one with each key is used; choose Every match to get them all.",
-            fmt_count(dup as u64)
-        ));
-    }
+        hits
+    } else {
+        let mut index: HashMap<Vec<String>, Vec<usize>> = HashMap::new();
+        for (i, f) in sup.features.iter().enumerate() {
+            if let Some(k) = key_matching(f, &si, &how) {
+                index.entry(k).or_default().push(i);
+            }
+        }
+        let dup: usize = index.values().map(|v| v.len() - 1).sum();
+        if dup > 0 && !all {
+            ctx.notes.warn(format!(
+                "{} features in Supplier have a key that already exists. The first one with each key is used; choose Every match to get them all.",
+                fmt_count(dup as u64)
+            ));
+        }
+        req.features
+            .iter()
+            .map(|f| {
+                let found: &[usize] = key_matching(f, &ri, &how).and_then(|k| index.get(&k)).map(|v| v.as_slice()).unwrap_or(&[]);
+                for &s in found {
+                    matched[s] = true;
+                }
+                let found = if all { found } else { &found[..found.len().min(1)] };
+                Hits { found: found.iter().map(|s| (*s, 1.0)).collect(), unsure: false }
+            })
+            .collect()
+    };
+
     // Requestor attributes win when names clash, so only new names are taken from Supplier,
     // unless they are given a prefix.
     let name_of = |n: &str| format!("{}{}", prefix, n);
     let extra: Vec<usize> = (0..sup.fields.len()).filter(|i| req.field_index(&name_of(&sup.fields[*i].name)).is_none()).collect();
     let mut merged = req.like();
     merged.fields.extend(extra.iter().map(|i| crate::model::Field { name: name_of(&sup.fields[*i].name), ..sup.fields[*i].clone() }));
+    let score_at = p.get("similarity_name").filter(|n| similar && !n.trim().is_empty()).map(|n| column(&mut merged, n.trim(), FieldType::Real));
     let mut unmerged = req.like();
+    let mut uncertain = merged.like();
     let mut used = vec![false; sup.len()];
-    let mut matched = vec![false; sup.len()];
     let width = merged.fields.len();
-    for f in &req.features {
-        let hits: &[usize] = key_matching(f, &ri, &how).and_then(|k| index.get(&k)).map(|v| v.as_slice()).unwrap_or(&[]);
-        // A feature of Supplier whose key matches is not left over in a full join, also when
-        // only the first is taken; the others still come out on UnusedSupplier.
-        for &s in hits {
-            matched[s] = true;
-        }
-        let hits = if all { hits } else { &hits[..hits.len().min(1)] };
-        for &s in hits {
+    for (f, h) in req.features.iter().zip(&hits) {
+        for &(s, score) in &h.found {
             used[s] = true;
             let mut attrs = f.attrs.clone();
             attrs.extend(extra.iter().map(|i| sup.features[s].attrs[*i].clone()));
-            merged.features.push(Feature { z: f.z.clone(), attrs, geom: f.geom.clone() });
+            attrs.resize(width, Value::Null);
+            if let Some(at) = score_at {
+                attrs[at] = Value::Real((score * 1000.0).round() / 1000.0);
+            }
+            let row = Feature { z: f.z.clone(), attrs, geom: f.geom.clone() };
+            if h.unsure {
+                uncertain.features.push(row.clone());
+            }
+            merged.features.push(row);
         }
-        if hits.is_empty() {
+        if h.found.is_empty() {
             unmerged.features.push(f.clone());
             if kind != "inner" {
                 let mut attrs = f.attrs.clone();
@@ -445,7 +720,18 @@ pub(super) fn run_merger(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outpu
             merged.crs = sup.crs;
         }
     }
-    Ok(vec![("Merged".into(), merged), ("UnmergedRequestor".into(), unmerged), ("UnusedSupplier".into(), unused)])
+    let mut out = vec![("Merged".into(), merged), ("UnmergedRequestor".into(), unmerged), ("UnusedSupplier".into(), unused)];
+    if similar {
+        let found = hits.iter().filter(|h| !h.found.is_empty()).count();
+        ctx.notes.info(format!(
+            "{} of {} matched by similar keys, {} of them to look over on Uncertain",
+            fmt_count(found as u64),
+            fmt_count(req.len() as u64),
+            fmt_count(hits.iter().filter(|h| h.unsure).count() as u64)
+        ));
+        out.push(("Uncertain".into(), uncertain));
+    }
+    Ok(out)
 }
 
 // ---------- Calculate statistics (StatisticsCalculator) ----------
@@ -814,10 +1100,10 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Attributes",
-        desc: "Joins attributes from Supplier where the key matches, as a join in SQL: inner, only those that match; left, all of Requestor; or full, all of both. The first match, or every match as one to many. The geometry comes from Requestor, and its attributes win when names clash, unless Supplier's are given a prefix. The number 1480 and the text 1480 count as the same key.",
+        desc: "Joins attributes from Supplier where the key matches, as a join in SQL: inner, only those that match; left, all of Requestor; or full, all of both. The first match, or every match as one to many. The geometry comes from Requestor, and its attributes win when names clash, unless Supplier's are given a prefix. The number 1480 and the text 1480 count as the same key. Keys can also match when they are only similar, as names written differently in two registers.",
         inputs: &["Requestor", "Supplier"],
         outputs: &["Merged", "UnmergedRequestor", "UnusedSupplier"],
-        ports: None,
+        ports: Some(merger_ports),
         params: MERGER_PARAMS,
         run: run_merger,
         summary: |p| {

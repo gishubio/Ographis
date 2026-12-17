@@ -5116,3 +5116,40 @@ fn a_large_file_goes_through_a_chunk_at_a_time() {
     assert!(r.log.iter().any(|l| l.msg.contains("rows.csv is read whole, as Sort needs all features at once")), "{:?}", r.log);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn bodies_of_a_city_model_and_surfaces_of_a_house_are_checked_in_3d() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let model = |file: &str, bodies: &str| {
+        Workspace::from_json(
+            &r#"{"nodes": [
+          {"id": "in", "type": "Reader", "params": {"path": "FILE"}},
+          {"id": "check", "type": "GeometryValidator", "params": {"bodies": "BODIES", "volume": "volume"}}
+        ], "edges": [{"from": ["in", "Output"], "to": ["check", "Input"]}]}"#
+                .replace("FILE", &root.join(file).to_string_lossy().replace('\\', "/"))
+                .replace("BODIES", bodies),
+        )
+        .unwrap()
+    };
+    // The buildings of a city model are closed bodies, each with its volume.
+    let r = run(&model("formats/blocks.city.json", "solid"), None, &root);
+    let valid = &r.nodes["check"].outputs["Valid"];
+    assert_eq!((valid.len(), r.nodes["check"].outputs["Invalid"].len()), (12, 0));
+    let vi = valid.field_index("volume").unwrap();
+    assert!(valid.features.iter().all(|f| f.attrs[vi].as_f64().is_some_and(|v| v > 1.0)));
+    assert_eq!(valid.mesh.as_ref().map(|m| m.objects.len()), Some(12));
+    assert!(r.log.iter().any(|l| l.msg.contains("12 checked in 3D as bodies")));
+    // The walls of the house are surfaces with no thickness: not bodies. As surfaces, those
+    // whose faces are only turned different ways are mended.
+    let r = run(&model("house/house.obj", "solid"), None, &root);
+    let invalid = &r.nodes["check"].outputs["Invalid"];
+    let pi = invalid.field_index("problem").unwrap();
+    assert!(
+        invalid.features.iter().any(|f| f.attrs[pi].to_text().starts_with("302 not closed")),
+        "{:?}",
+        invalid.features.iter().map(|f| f.attrs[pi].to_text()).collect::<Vec<_>>()
+    );
+    let surfaces = run(&model("house/house.obj", "surface"), None, &root);
+    assert!(surfaces.nodes["check"].outputs["Invalid"].len() < invalid.len());
+    assert!(!surfaces.nodes["check"].outputs["Repaired"].is_empty());
+}

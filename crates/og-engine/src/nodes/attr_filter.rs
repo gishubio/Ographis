@@ -7,21 +7,113 @@ use std::collections::HashMap;
 
 // ---------- Test (Tester) ----------
 
-pub(super) const TESTER_PARAMS: &[ParamSpec] = &[ParamSpec {
-    key: "test",
-    label: "Test",
-    kind: ParamKind::Expression("Input"),
-    default: "",
-    hint: "For example: population >= 10000 AND municipality <> 'Mark'",
-}];
+pub(super) const TEST_MODES: &[(&str, &str)] = &[("one", "One test: Passed and Failed"), ("cases", "Several tests in order: an output for each")];
+
+pub(super) const TESTER_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "mode",
+        label: "Tests",
+        kind: ParamKind::Choice(TEST_MODES),
+        default: "one",
+        hint: "With several, each feature goes to the output of the first test it meets, and those that meet none to Other, as CASE WHEN",
+    },
+    ParamSpec {
+        key: "test",
+        label: "Test",
+        kind: ParamKind::Expression("Input"),
+        default: "",
+        hint: "For example: population >= 10000 AND municipality <> 'Mark'",
+    },
+    ParamSpec {
+        key: "cases",
+        label: "Tests in order",
+        kind: ParamKind::Cases("Input"),
+        default: "",
+        hint: "A row for each output: its name and its test, such as Large and population >= 100000. The first that holds decides",
+    },
+];
+
+/// The rows of a setting of names and tests, in order, as they are stored: a list of
+/// {"name", "test"}. A row without a test is left out.
+pub fn cases_of(params: &Params, key: &str) -> Vec<(String, String)> {
+    let Some(serde_json::Value::Array(rows)) = params.get(key) else { return Vec::new() };
+    let text = |r: &serde_json::Value, k: &str| r.get(k).and_then(|v| v.as_str()).unwrap_or("").trim().to_string();
+    rows.iter().map(|r| (text(r, "name"), text(r, "test"))).filter(|(_, t)| !t.is_empty()).collect()
+}
+
+/// The outputs of Test with several tests: the name of each, or Test 1, Test 2 … for one
+/// without, each once.
+pub(super) fn case_names(p: &P) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for (i, (name, _)) in cases_of(p.values, "cases").into_iter().enumerate() {
+        let base = if name.is_empty() { format!("Test {}", i + 1) } else { name };
+        let mut n = base.clone();
+        let mut k = 2;
+        while names.contains(&n) {
+            n = format!("{} {}", base, k);
+            k += 1;
+        }
+        names.push(n);
+    }
+    names
+}
+
+pub(super) fn tester_ports(p: &P) -> Vec<String> {
+    if p.get("mode").as_deref() != Some("cases") {
+        return vec!["Passed".into(), "Failed".into()];
+    }
+    let mut names = case_names(p);
+    let rest = filter_rest(&names);
+    names.push(rest);
+    names
+}
 
 pub(super) fn run_tester(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let table = input(inp, "Input");
-    let test = expr::compile(&p.need("test", "There is no test. Write the condition that decides which features pass.")?, &table.field_names())?;
     let geographic = ctx.geographic(table.crs);
-    let (mut pass, mut fail) = (table.like(), table.like());
     // In a chunk of a large file, the number of a feature goes on from the chunks before.
     let before = ctx.rows_before;
+    if p.get("mode").as_deref() == Some("cases") {
+        let cases = cases_of(p.values, "cases");
+        if cases.is_empty() {
+            return err("There are no tests. Add a row for each output, with its name and the test that sends features there.");
+        }
+        let names = case_names(p);
+        let tests = cases
+            .iter()
+            .zip(&names)
+            .map(|((_, t), n)| expr::compile(t, &table.field_names()).map_err(|e| GbError(format!("The test of {}: {}", n, e.0))))
+            .collect::<Result<Vec<_>>>()?;
+        let mut outs: Vec<Table> = names.iter().map(|_| table.like()).collect();
+        let mut rest = table.like();
+        for (i, f) in table.features.iter().enumerate() {
+            let row = Row { feature: f, index: before + i, geographic };
+            let mut to = None;
+            for (k, t) in tests.iter().enumerate() {
+                if t.test(&row).map_err(|e| at_row(e, before + i))? {
+                    to = Some(k);
+                    break;
+                }
+            }
+            match to {
+                Some(k) => outs[k].features.push(f.clone()),
+                None => rest.features.push(f.clone()),
+            }
+        }
+        let rest_name = filter_rest(&names);
+        let counts: Vec<String> = names
+            .iter()
+            .zip(&outs)
+            .map(|(n, t)| format!("{} {}", n, fmt_count(t.len() as u64)))
+            .chain([format!("{} {}", rest_name, fmt_count(rest.len() as u64))])
+            .collect();
+        ctx.notes.info(counts.join(", "));
+        let mut result: Outputs = names.into_iter().map(std::borrow::Cow::Owned).zip(outs).collect();
+        result.push((rest_name.into(), rest));
+        return Ok(result);
+    }
+    let test = expr::compile(&p.need("test", "There is no test. Write the condition that decides which features pass.")?, &table.field_names())?;
+    let (mut pass, mut fail) = (table.like(), table.like());
     for (i, f) in table.features.iter().enumerate() {
         let ok = test.test(&Row { feature: f, index: before + i, geographic }).map_err(|e| at_row(e, before + i))?;
         (if ok { &mut pass } else { &mut fail }).features.push(f.clone());
@@ -235,6 +327,21 @@ pub(super) const ATTRIBUTE_CHECK_PARAMS: &[ParamSpec] = &[
         hint:
             "A row for each attribute: whether it must have a value, its type, its longest length, its smallest and largest value, and the values it may have",
     },
+    ParamSpec {
+        key: "rules",
+        label: "Rules",
+        kind: ParamKind::Cases("Input"),
+        default: "",
+        hint: "Tests every feature must meet, each with what to say when it does not, such as Done needs a date and status <> 'Done' OR finished IS NOT NULL",
+    },
+    ParamSpec {
+        key: "coded",
+        label: "Must be one of the codes",
+        kind: ParamKind::Attribute("Input"),
+        default: "",
+        hint: "An attribute whose values must be in the list connected to Codes, such as a code list from Excel",
+    },
+    ParamSpec { key: "codes", label: "Codes in", kind: ParamKind::Attribute("Codes"), default: "", hint: "The attribute of Codes that holds them" },
     ParamSpec { key: "problem", label: "Problem attribute", kind: ParamKind::Text, default: "problems", hint: "What was wrong, on Failed" },
 ];
 
@@ -250,6 +357,33 @@ pub struct Check {
     pub max: Option<f64>,
     /// The values it may have, separated by commas.
     pub values: String,
+    /// The shape the value must have: # a digit, ? a letter and * anything, the rest as it
+    /// is, such as ### ## for a postcode; or a regular expression between slashes.
+    pub pattern: String,
+    /// Whether no two features may have the same value.
+    pub unique: bool,
+}
+
+/// A pattern of Check attributes as a regular expression: one between slashes as it is,
+/// and otherwise # a digit, ? a letter, * anything and the rest as it is, the whole value.
+pub fn pattern_regex(pattern: &str) -> Result<regex::Regex> {
+    let p = pattern.trim();
+    let re = if p.len() > 2 && p.starts_with('/') && p.ends_with('/') {
+        p[1..p.len() - 1].to_string()
+    } else {
+        let mut re = String::from("^");
+        for c in p.chars() {
+            match c {
+                '#' => re.push_str(r"\d"),
+                '?' => re.push_str(r"\p{L}"),
+                '*' => re.push_str(".*"),
+                c => re.push_str(&regex::escape(&c.to_string())),
+            }
+        }
+        re.push('$');
+        re
+    };
+    regex::Regex::new(&re).map_err(|e| GbError(format!("The pattern {} cannot be read: {}", pattern, e)))
 }
 
 /// The checks as they are stored: a JSON list of objects.
@@ -272,6 +406,8 @@ pub fn checks_of(params: &Params, key: &str) -> Vec<Check> {
                 min: number(o.get("min")),
                 max: number(o.get("max")),
                 values: text(o.get("values")),
+                pattern: text(o.get("pattern")),
+                unique: o.get("unique").is_some_and(|v| v.as_bool() == Some(true) || v.as_str() == Some("true")),
             })
         })
         .filter(|c| !c.attribute.is_empty())
@@ -339,8 +475,10 @@ pub fn value_problems(c: &Check, v: &Value) -> Vec<String> {
 pub(super) fn run_attribute_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let table = input(inp, "Input");
     let checks = checks_of(p.values, "checks");
-    if checks.is_empty() {
-        return err("Add a check: choose an attribute and what it must be.");
+    let rules = cases_of(p.values, "rules");
+    let coded = p.get("coded").filter(|c| !c.trim().is_empty());
+    if checks.is_empty() && rules.is_empty() && coded.is_none() {
+        return err("Add a check: choose an attribute and what it must be, or a rule.");
     }
     let name = p.get("problem").filter(|n| !n.trim().is_empty()).unwrap_or_else(|| "problems".into());
     // An attribute that is not in the stream at all is empty in every feature.
@@ -350,17 +488,83 @@ pub(super) fn run_attribute_check(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Res
             ctx.notes.warn(format!("The stream has no attribute {}. It is taken as empty.", c.attribute));
         }
     }
+    let patterns: Vec<Option<regex::Regex>> =
+        checks.iter().map(|c| (!c.pattern.trim().is_empty()).then(|| pattern_regex(&c.pattern)).transpose()).collect::<Result<_>>()?;
+    // How many features have each value, for the attributes that must be unique.
+    let blank = |v: &Value| v.is_null() || (matches!(v, Value::Text(_)) && v.to_text().trim().is_empty());
+    let seen: Vec<HashMap<String, usize>> = checks
+        .iter()
+        .zip(&idx)
+        .map(|(c, i)| {
+            let mut m = HashMap::new();
+            if let (true, Some(i)) = (c.unique, i) {
+                for f in table.features.iter().filter(|f| !blank(&f.attrs[*i])) {
+                    *m.entry(f.attrs[*i].to_text().trim().to_string()).or_insert(0usize) += 1;
+                }
+            }
+            m
+        })
+        .collect();
+    let tests = rules
+        .iter()
+        .map(|(n, t)| expr::compile(t, &table.field_names()).map_err(|e| GbError(format!("The rule {}: {}", if n.is_empty() { t } else { n }, e.0))))
+        .collect::<Result<Vec<_>>>()?;
+    // The codes the coded attribute may have, from the stream on Codes.
+    let codes: Option<(usize, String, std::collections::HashSet<String>)> = match &coded {
+        None => None,
+        Some(c) => {
+            let at = table.need_field(c)?;
+            let list = input(inp, "Codes");
+            if list.is_empty() {
+                return err(format!("{} must be one of the codes, but nothing came in on Codes. Connect the code list, such as a sheet of Excel.", c));
+            }
+            let from = p
+                .get("codes")
+                .filter(|x| !x.trim().is_empty())
+                .map_or_else(|| list.fields.first().map(|f| f.name.clone()).ok_or_else(|| GbError("The stream on Codes has no attributes.".into())), Ok)?;
+            let k = list.need_field(&from)?;
+            let set = list.features.iter().map(|f| f.attrs[k].to_text().trim().to_string()).filter(|v| !v.is_empty()).collect();
+            Some((at, c.clone(), set))
+        }
+    };
+    let geographic = ctx.geographic(table.crs);
+    let before = ctx.rows_before;
     let mut passed = table.like();
     let mut failed = table.like();
     let at = column(&mut failed, &name, FieldType::Text);
     let mut counts: HashMap<String, usize> = HashMap::new();
-    for f in &table.features {
+    for (row, f) in table.features.iter().enumerate() {
         let mut problems = Vec::new();
-        for (c, i) in checks.iter().zip(&idx) {
+        for (k, (c, i)) in checks.iter().zip(&idx).enumerate() {
             let v = i.map_or(&Value::Null, |i| &f.attrs[i]);
-            for pr in value_problems(c, v) {
+            let mut found = value_problems(c, v);
+            if !blank(v) {
+                let text = v.to_text();
+                if patterns[k].as_ref().is_some_and(|re| !re.is_match(text.trim())) {
+                    found.push(format!("{} is {}, which does not have the shape {}", c.attribute, text.trim(), c.pattern.trim()));
+                }
+                if seen[k].get(text.trim()).is_some_and(|n| *n > 1) {
+                    found.push(format!("{} {} is not unique: {} features have it", c.attribute, text.trim(), seen[k][text.trim()]));
+                }
+            }
+            for pr in found {
                 *counts.entry(c.attribute.clone()).or_default() += 1;
                 problems.push(pr);
+            }
+        }
+        if let Some((k, attr, set)) = &codes {
+            let v = &f.attrs[*k];
+            if !blank(v) && !set.contains(v.to_text().trim()) {
+                *counts.entry(attr.clone()).or_default() += 1;
+                problems.push(format!("{} is {}, which is not among the codes", attr, v.to_text().trim()));
+            }
+        }
+        let r = Row { feature: f, index: before + row, geographic };
+        for ((n, t), test) in rules.iter().zip(&tests) {
+            if !test.test(&r).map_err(|e| at_row(e, before + row))? {
+                let what = if n.is_empty() { format!("does not meet {}", t) } else { n.clone() };
+                *counts.entry(if n.is_empty() { "rules".into() } else { n.clone() }).or_default() += 1;
+                problems.push(what);
             }
         }
         if problems.is_empty() {
@@ -432,13 +636,20 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Attributes",
-        desc: "Splits the stream by a test. Features that meet the test go to Passed, the rest to Failed. Use only Passed to filter.",
+        desc: "Splits the stream by a test. Features that meet the test go to Passed, the rest to Failed. Use only Passed to filter. Or several tests in order, each with an output of its own: a feature goes to the first whose test it meets, and to Other when it meets none.",
         inputs: &["Input"],
         outputs: &["Passed", "Failed"],
-        ports: None,
+        ports: Some(tester_ports),
         params: TESTER_PARAMS,
         run: run_tester,
-        summary: |p| p.get("test").unwrap_or_else(|| "no test".into()),
+        summary: |p| {
+            if p.get("mode").as_deref() == Some("cases") {
+                let names = case_names(p);
+                if names.is_empty() { "no tests".into() } else { names.join(" · ") }
+            } else {
+                p.get("test").unwrap_or_else(|| "no test".into())
+            }
+        },
     },
     NodeType {
         name: "DuplicateFilter",
@@ -482,15 +693,26 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Attributes",
-        desc: "Checks the values of attributes: that they are there, of a type, no longer than a length, within a range, or one of a list. Features that pass go to Passed, the others to Failed with what is wrong.",
-        inputs: &["Input"],
+        desc: "Checks the values of attributes: that they are there, of a type, no longer than a length, within a range, one of a list, of a shape such as ### ## for a postcode, or unique; that they are among the codes of a list connected to Codes; and rules that every feature must meet, such as a date when the status is Done. Features that pass go to Passed, the others to Failed with what is wrong.",
+        inputs: &["Input", "Codes"],
         outputs: &["Passed", "Failed"],
         ports: None,
         params: ATTRIBUTE_CHECK_PARAMS,
         run: run_attribute_check,
         summary: |p| {
             let n = checks_of(p.values, "checks").len();
-            if n == 1 { "1 attribute".into() } else { format!("{} attributes", n) }
+            let r = cases_of(p.values, "rules").len();
+            let mut parts = Vec::new();
+            if n > 0 || r == 0 {
+                parts.push(if n == 1 { "1 attribute".to_string() } else { format!("{} attributes", n) });
+            }
+            if r > 0 {
+                parts.push(if r == 1 { "1 rule".to_string() } else { format!("{} rules", r) });
+            }
+            if p.get("coded").is_some_and(|c| !c.trim().is_empty()) {
+                parts.push("codes".to_string());
+            }
+            parts.join(", ")
         },
     },
     NodeType {

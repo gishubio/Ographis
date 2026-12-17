@@ -250,6 +250,18 @@
         "help": "format_time(time, format, zone) writes a time from an API in Swedish time, or 'utc': ISO 8601 such as 2026-10-17T06:00:00Z, or seconds or milliseconds since 1970 as ArcGIS gives them. format_time(Changed, '%Y-%m-%d %H:%M')"
       },
       {
+        "name": "to_dms",
+        "min_args": 2,
+        "max_args": 4,
+        "help": "to_dms(degrees, 'lat' or 'lon', decimals, style) writes decimal degrees as degrees, minutes and seconds: to_dms(57.70867, 'lat') gives 57°42'31.2\"N. The decimals are of the seconds, 1 if none are given. The style is words: dm for degrees and decimal minutes, sv for Ö and V, sign for a minus sign, first for the letter first, primes for ′ and ″, comma for a decimal comma, pad for zeros before the degrees: to_dms(lat, 'lat', 3, 'dm first') gives N 57°42.520'"
+      },
+      {
+        "name": "from_dms",
+        "min_args": 1,
+        "max_args": 2,
+        "help": "from_dms(text, 'lat' or 'lon') reads degrees as people write them and gives decimal degrees: from_dms('57°42''31\"N') gives 57.70861, and so do N 57° 42.517', 57 42 31 and 57:42:31. With 'lat' or 'lon', the one of two in a text such as 57°42'31\"N 11°58'25\"E. Null for text that cannot be read"
+      },
+      {
         "name": "epoch",
         "min_args": 1,
         "max_args": 1,
@@ -5567,7 +5579,7 @@
       "title": "Test",
       "group": "tool",
       "category": "Attributes",
-      "description": "Splits the stream by a test. Features that meet the test go to Passed, the rest to Failed. Use only Passed to filter.",
+      "description": "Splits the stream by a test. Features that meet the test go to Passed, the rest to Failed. Use only Passed to filter. Or several tests in order, each with an output of its own: a feature goes to the first whose test it meets, and to Other when it meets none.",
       "inputs": [
         "Input"
       ],
@@ -5575,9 +5587,27 @@
         "Passed",
         "Failed"
       ],
-      "outputs_follow_settings": false,
+      "outputs_follow_settings": true,
       "offered": true,
       "params": [
+        {
+          "key": "mode",
+          "label": "Tests",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "one",
+              "label": "One test: Passed and Failed"
+            },
+            {
+              "value": "cases",
+              "label": "Several tests in order: an output for each"
+            }
+          ],
+          "default": "one",
+          "hint": "With several, each feature goes to the output of the first test it meets, and those that meet none to Other, as CASE WHEN"
+        },
         {
           "key": "test",
           "label": "Test",
@@ -5586,6 +5616,15 @@
           "port": "Input",
           "default": "",
           "hint": "For example: population >= 10000 AND municipality <> 'Mark'"
+        },
+        {
+          "key": "cases",
+          "label": "Tests in order",
+          "kind": "list",
+          "shape": "a list of {\"name\", \"test\": expression}, in order",
+          "port": "Input",
+          "default": "",
+          "hint": "A row for each output: its name and its test, such as Large and population >= 100000. The first that holds decides"
         }
       ]
     },
@@ -5719,9 +5758,10 @@
       "title": "Check attributes",
       "group": "tool",
       "category": "Attributes",
-      "description": "Checks the values of attributes: that they are there, of a type, no longer than a length, within a range, or one of a list. Features that pass go to Passed, the others to Failed with what is wrong.",
+      "description": "Checks the values of attributes: that they are there, of a type, no longer than a length, within a range, one of a list, of a shape such as ### ## for a postcode, or unique; that they are among the codes of a list connected to Codes; and rules that every feature must meet, such as a date when the status is Done. Features that pass go to Passed, the others to Failed with what is wrong.",
       "inputs": [
-        "Input"
+        "Input",
+        "Codes"
       ],
       "outputs": [
         "Passed",
@@ -5738,6 +5778,33 @@
           "port": "Input",
           "default": "",
           "hint": "A row for each attribute: whether it must have a value, its type, its longest length, its smallest and largest value, and the values it may have"
+        },
+        {
+          "key": "rules",
+          "label": "Rules",
+          "kind": "list",
+          "shape": "a list of {\"name\", \"test\": expression}, in order",
+          "port": "Input",
+          "default": "",
+          "hint": "Tests every feature must meet, each with what to say when it does not, such as Done needs a date and status <> 'Done' OR finished IS NOT NULL"
+        },
+        {
+          "key": "coded",
+          "label": "Must be one of the codes",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "An attribute whose values must be in the list connected to Codes, such as a code list from Excel"
+        },
+        {
+          "key": "codes",
+          "label": "Codes in",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Codes",
+          "default": "",
+          "hint": "The attribute of Codes that holds them"
         },
         {
           "key": "problem",
@@ -6436,7 +6503,7 @@
       "title": "Join by attribute",
       "group": "tool",
       "category": "Attributes",
-      "description": "Joins attributes from Supplier where the key matches, as a join in SQL: inner, only those that match; left, all of Requestor; or full, all of both. The first match, or every match as one to many. The geometry comes from Requestor, and its attributes win when names clash, unless Supplier's are given a prefix. The number 1480 and the text 1480 count as the same key.",
+      "description": "Joins attributes from Supplier where the key matches, as a join in SQL: inner, only those that match; left, all of Requestor; or full, all of both. The first match, or every match as one to many. The geometry comes from Requestor, and its attributes win when names clash, unless Supplier's are given a prefix. The number 1480 and the text 1480 count as the same key. Keys can also match when they are only similar, as names written differently in two registers.",
       "inputs": [
         "Requestor",
         "Supplier"
@@ -6446,7 +6513,7 @@
         "UnmergedRequestor",
         "UnusedSupplier"
       ],
-      "outputs_follow_settings": false,
+      "outputs_follow_settings": true,
       "offered": true,
       "params": [
         {
@@ -6527,10 +6594,46 @@
             {
               "value": "both",
               "label": "Without regard to case or spaces"
+            },
+            {
+              "value": "similar",
+              "label": "Similar: spelled differently"
             }
           ],
           "default": "exact",
-          "hint": "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so"
+          "hint": "Text keys such as names: Göteborg and GÖTEBORG, or a key with a space after it, match when told so. Similar also matches names spelled differently, as Göteborgs kommun and Göteborg"
+        },
+        {
+          "key": "similarity",
+          "label": "Least similarity",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.85",
+          "hint": "From 0 to 1, after the keys are made plain: lower case, without accents, punctuation and the words to leave out. 1 is the same. The numbers in a key must be the same, so that Storgatan 12 is never Storgatan 14"
+        },
+        {
+          "key": "sure",
+          "label": "Sure from",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.95",
+          "hint": "A match less similar than this, or with another key nearly as similar, also goes to Uncertain, to look over"
+        },
+        {
+          "key": "leave_out",
+          "label": "Words to leave out",
+          "kind": "text",
+          "shape": "a string",
+          "default": "kommun, kommuns, stad, län, region, ab, hb, kb, aktiebolag",
+          "hint": "Separated by commas: words that one register has and the other not, such as kommun or AB"
+        },
+        {
+          "key": "similarity_name",
+          "label": "Similarity attribute",
+          "kind": "optional_name",
+          "shape": "the name of an attribute to add, or empty for none",
+          "default": "similarity",
+          "hint": "How similar the keys were, from 0 to 1, on Merged and Uncertain"
         },
         {
           "key": "prefix",
@@ -7338,7 +7441,7 @@
       "title": "Buffer",
       "group": "tool",
       "category": "Geometry",
-      "description": "Replaces each geometry with the area within a distance of it. Points become discs, lines corridors, and areas grow, or shrink with a negative distance. Lines can be buffered on one side only, left or right as they are drawn, and with flat ends. Works in metres.",
+      "description": "Replaces each geometry with the area within a distance of it. Points become discs, lines corridors, and areas grow, or shrink with a negative distance. Lines can be buffered on one side only, left or right as they are drawn, and with flat ends. Works in metres. In 3D, by the heights of the geometry, points become spheres, lines tubes, and areas and 3D models grow by the distance on every side, as a closed body.",
       "inputs": [
         "Input"
       ],
@@ -7348,6 +7451,24 @@
       "outputs_follow_settings": false,
       "offered": true,
       "params": [
+        {
+          "key": "dimension",
+          "label": "Buffer",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "2d",
+              "label": "On the map, in 2D"
+            },
+            {
+              "value": "3d",
+              "label": "In 3D: spheres, tubes and thicker models"
+            }
+          ],
+          "default": "2d",
+          "hint": "In 3D, by the heights of the geometry: points become spheres, lines tubes, and areas and 3D models grow by the distance on every side, as one closed body, such as the space a pipe needs or 5 cm around a wall. The area on the map is the 2D buffer"
+        },
         {
           "key": "distance",
           "label": "Distance",
@@ -7535,7 +7656,7 @@
       "title": "Generalize",
       "group": "tool",
       "category": "Geometry",
-      "description": "Simplifies lines and area boundaries by removing vertices that change the shape by less than the tolerance (Douglas–Peucker). Points are left as they are.",
+      "description": "Simplifies lines and area boundaries by removing vertices that change the shape by less than the tolerance, by Douglas–Peucker or by Visvalingam–Whyatt, which removes the smallest bends first and gives calmer lines at small scales. Points are left as they are.",
       "inputs": [
         "Input"
       ],
@@ -7551,7 +7672,25 @@
           "kind": "text",
           "shape": "a string",
           "default": "10",
-          "hint": "In the units of the coordinate system, normally metres. Vertices closer than this to the simplified line are removed"
+          "hint": "In the units of the coordinate system, normally metres. Douglas–Peucker removes vertices closer than this to the simplified line; Visvalingam–Whyatt those whose triangle with their neighbours is smaller than this squared"
+        },
+        {
+          "key": "method",
+          "label": "Method",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "dp",
+              "label": "Douglas–Peucker: keeps the vertices that carry the shape"
+            },
+            {
+              "value": "vw",
+              "label": "Visvalingam–Whyatt: removes the smallest bends first"
+            }
+          ],
+          "default": "dp",
+          "hint": "Visvalingam–Whyatt gives calmer lines at small scales, such as coasts and municipal borders, where Douglas–Peucker keeps sharp spikes"
         },
         {
           "key": "topology",
@@ -7570,6 +7709,14 @@
           ],
           "default": "false",
           "hint": "A boundary that two areas share is simplified once, so that no gaps or overlaps arise, and no boundary crosses another"
+        },
+        {
+          "key": "min_area",
+          "label": "Smallest area to keep",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "In square metres: small islands, and holes such as lakes, smaller than this are left out, as a map at a small scale does, such as 100000 for 0.1 km². Each area keeps its largest part, and a part that touches another area stays. Empty keeps them all"
         },
         {
           "key": "shape",
@@ -8809,7 +8956,7 @@
       "title": "Check geometry",
       "group": "tool",
       "category": "Geometry",
-      "description": "Finds geometries that are not valid, such as areas whose boundary crosses itself, and says what is wrong. They can be repaired: the repaired ones go to Repaired and those that cannot be go to Invalid. Features without geometry are Invalid.",
+      "description": "Finds geometries that are not valid, such as areas whose boundary crosses itself, and says what is wrong. The objects of a 3D model, such as those of IFC, CityGML, OBJ or glTF, are checked in 3D: whether each is a closed body turned outwards, or a whole surface, with no faces that cross, by the rules of ISO 19107 with the numbers val3dity gives them. They can be repaired: the repaired ones go to Repaired and those that cannot be go to Invalid. Features without geometry are Invalid.",
       "inputs": [
         "Input"
       ],
@@ -8846,6 +8993,40 @@
           "shape": "a string",
           "default": "problem",
           "hint": "What was wrong, on Invalid and Repaired"
+        },
+        {
+          "key": "bodies",
+          "label": "3D objects are",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "solid",
+              "label": "Closed bodies, that hold a volume"
+            },
+            {
+              "value": "surface",
+              "label": "Surfaces, which need not close"
+            }
+          ],
+          "default": "solid",
+          "hint": "What the objects of a 3D model are to be, such as those of IFC, CityGML, OBJ or glTF. A body must be closed and turned outwards; surfaces, such as a terrain or roofs alone, need not close"
+        },
+        {
+          "key": "tolerance",
+          "label": "Tolerance in 3D",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.001",
+          "hint": "Corners of a 3D object closer than this are one, in the units of the coordinates: 0.001 is a millimetre in metres. Faces that only touch within it do not cross"
+        },
+        {
+          "key": "volume",
+          "label": "Volume attribute",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The volume of each closed 3D object, in cubic units of the coordinates, on every output. Empty: none"
         }
       ]
     },
@@ -8854,7 +9035,7 @@
       "title": "Extract coordinates from point",
       "group": "tool",
       "category": "Geometry",
-      "description": "Puts the x and y of each point in attributes of their own. Lines and areas give a point inside them, their centre or their first point.",
+      "description": "Puts the x and y of each point in attributes of their own: as numbers, in decimal degrees, or as text in degrees, minutes and seconds such as 57°42'31.2\"N, or degrees and decimal minutes, reprojected to WGS 84 when they are in another system. Lines and areas give a point inside them, their centre or their first point.",
       "inputs": [
         "Input"
       ],
@@ -8881,12 +9062,132 @@
           "hint": "North, or latitude in degrees"
         },
         {
+          "key": "write_as",
+          "label": "Write as",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "numbers",
+              "label": "Numbers, in the coordinate system of the data"
+            },
+            {
+              "value": "degrees",
+              "label": "Decimal degrees, WGS 84"
+            },
+            {
+              "value": "dms",
+              "label": "Degrees, minutes and seconds, WGS 84"
+            },
+            {
+              "value": "dm",
+              "label": "Degrees and decimal minutes, WGS 84"
+            }
+          ],
+          "default": "numbers",
+          "hint": "In degrees, the points are reprojected to WGS 84 first when they are in another system, such as SWEREF 99 TM. Degrees, minutes and seconds are text, such as 57°42'31.2\"N"
+        },
+        {
           "key": "decimals",
           "label": "Decimals",
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are"
+          "hint": "Rounds the coordinates, such as 0 for whole metres or 6 for degrees. Empty keeps them as they are. With minutes and seconds, the decimals of the seconds, 1 if empty, or of the minutes, 3 if empty"
+        },
+        {
+          "key": "letters",
+          "label": "Which way",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "en",
+              "label": "N, S, E, W"
+            },
+            {
+              "value": "sv",
+              "label": "N, S, Ö, V"
+            },
+            {
+              "value": "sign",
+              "label": "A minus sign for south and west"
+            }
+          ],
+          "default": "en",
+          "hint": "The letters after the degrees, or a minus sign"
+        },
+        {
+          "key": "letter_first",
+          "label": "Letter first",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "N 57°42.520' rather than 57°42.520'N"
+        },
+        {
+          "key": "primes",
+          "label": "Primes",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "′ and ″ for minutes and seconds, rather than ' and \""
+        },
+        {
+          "key": "comma",
+          "label": "Decimal comma",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "31,2\" rather than 31.2\""
+        },
+        {
+          "key": "pad",
+          "label": "Zeros before the degrees",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "false",
+              "label": "No"
+            },
+            {
+              "value": "true",
+              "label": "Yes"
+            }
+          ],
+          "default": "false",
+          "hint": "Two places for latitude and three for longitude: 011°58'25.0\"E"
         },
         {
           "key": "other",
@@ -16038,7 +16339,7 @@
       "title": "Interpolate points to raster",
       "group": "tool",
       "category": "Raster",
-      "description": "Makes a raster of values between points: heights from measured points, depths from soundings, noise or temperature from where it was measured. Linear in triangles (TIN), smooth by natural neighbours, by inverse distance, or the nearest point, at a cell size or on the cells of a raster on Like.",
+      "description": "Makes a raster of values between points: heights from measured points, depths from soundings, noise or temperature from where it was measured. Linear in triangles (TIN), smooth by natural neighbours, by inverse distance, the nearest point, a thin plate spline, or kriging, which also gives how uncertain each cell is on Variance, at a cell size or on the cells of a raster on Like.",
       "inputs": [
         "Points",
         "Like"
@@ -16046,7 +16347,7 @@
       "outputs": [
         "Raster"
       ],
-      "outputs_follow_settings": false,
+      "outputs_follow_settings": true,
       "offered": true,
       "params": [
         {
@@ -16079,6 +16380,14 @@
             {
               "value": "nearest",
               "label": "The nearest point"
+            },
+            {
+              "value": "spline",
+              "label": "Thin plate spline: smooth and bending as little as it can"
+            },
+            {
+              "value": "kriging",
+              "label": "Kriging: by how alike near points are, with how uncertain"
             }
           ],
           "default": "tin"
@@ -16097,7 +16406,41 @@
           "kind": "text",
           "shape": "a string",
           "default": "12",
-          "hint": "For inverse distance: how many of the nearest points each cell takes"
+          "hint": "For inverse distance and kriging, and a spline over more than 1 000 points: how many of the nearest points each cell takes"
+        },
+        {
+          "key": "smoothing",
+          "label": "Smoothing",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0",
+          "hint": "For the spline: 0 goes through every point; more, such as 0.01 or 0.1, lets it pass beside points measured with noise"
+        },
+        {
+          "key": "variogram",
+          "label": "Variogram",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "auto",
+              "label": "The shape that fits best"
+            },
+            {
+              "value": "spherical",
+              "label": "Spherical"
+            },
+            {
+              "value": "exponential",
+              "label": "Exponential"
+            },
+            {
+              "value": "gaussian",
+              "label": "Gaussian: smooth"
+            }
+          ],
+          "default": "auto",
+          "hint": "For kriging: how unlikeness grows with distance. It is fitted to the points, and the log says what was fitted"
         },
         {
           "key": "power",
@@ -21975,7 +22318,7 @@
       "title": "Shortest route",
       "group": "tool",
       "category": "Network",
-      "description": "Finds the shortest or quickest route along a network of lines, such as the roads of NVDB, from each feature on From to the nearest feature on To, or to every one, with Dijkstra's algorithm. The lines are joined where their ends meet. Points are put on the nearest place of the nearest line. One-way roads and speeds come from attributes of the network. The routes are lines with the attributes of both ends, the length and the time; those with no route go to Unreached.",
+      "description": "Finds the shortest or quickest route along a network of lines, such as the roads of NVDB, from each feature on From to the nearest feature on To, or to every one, with Dijkstra's algorithm. The lines are joined where their ends meet. Points are put on the nearest place of the nearest line. One-way roads and speeds come from attributes of the network. The routes are lines with the attributes of both ends, the length and the time, and how far each end was from the network; those with no route go to Unreached, and features on To too far from the network to UnreachedTo. Points can be kept off lines they cannot be reached from, such as motorways, and the lines they were put on named.",
       "inputs": [
         "Network",
         "From",
@@ -21984,7 +22327,8 @@
       ],
       "outputs": [
         "Routes",
-        "Unreached"
+        "Unreached",
+        "UnreachedTo"
       ],
       "outputs_follow_settings": false,
       "offered": true,
@@ -22185,6 +22529,24 @@
           "shape": "a string",
           "default": "500",
           "hint": "A point is put on the nearest place of the nearest line. One farther away than this is not reached"
+        },
+        {
+          "key": "attach_where",
+          "label": "Points are put only on lines where",
+          "kind": "expression",
+          "shape": "an expression over the attributes of the stream on the port; text in 'single quotes', names with spaces in \"double quotes\"",
+          "port": "Network",
+          "default": "",
+          "hint": "Such as roads that can be reached from the side: not motorways and their ramps. Empty: any line that may be travelled"
+        },
+        {
+          "key": "link_id",
+          "label": "Name the line by",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Network",
+          "default": "",
+          "hint": "An attribute of the network, such as ELEMENT_ID, written on each route as start_link and end_link: the lines its ends were put on"
         },
         {
           "key": "tolerance",
