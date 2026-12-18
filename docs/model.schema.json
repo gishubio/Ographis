@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.3. Written by og schema.",
+  "description": "A model of Ographis 0.97.4. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"

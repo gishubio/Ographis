@@ -17,14 +17,14 @@
       "type": "application",
       "bom-ref": "ographis",
       "name": "Ographis",
-      "version": "0.97.3",
+      "version": "0.97.4",
       "description": "Spatial ETL for the desktop: inputs, tools and outputs that you connect on a canvas",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:github/gishubio/Ographis@0.97.3",
+      "purl": "pkg:github/gishubio/Ographis@0.97.4",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8081,16 +8081,16 @@
     },
     {
       "type": "application",
-      "bom-ref": "og-cli@0.97.3",
+      "bom-ref": "og-cli@0.97.4",
       "name": "og-cli",
-      "version": "0.97.3",
+      "version": "0.97.4",
       "description": "Ographis – command line.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-cli@0.97.3?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-cli@0.97.4?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8100,16 +8100,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "og-engine@0.97.3",
+      "bom-ref": "og-engine@0.97.4",
       "name": "og-engine",
-      "version": "0.97.3",
+      "version": "0.97.4",
       "description": "Ographis – the engine: data model, expressions, transformers and execution. No GDAL here.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-engine@0.97.3?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-engine@0.97.4?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8119,16 +8119,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "og-gdal@0.97.3",
+      "bom-ref": "og-gdal@0.97.4",
       "name": "og-gdal",
-      "version": "0.97.3",
+      "version": "0.97.4",
       "description": "Ographis – GDAL backend: GeoPackage, Shapefile, GeoJSON, Excel, LibreOffice, GeoTIFF, files from the web, and coordinate system reprojection.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-gdal@0.97.3?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-gdal@0.97.4?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8138,16 +8138,16 @@
     },
     {
       "type": "application",
-      "bom-ref": "og-gui@0.97.3",
+      "bom-ref": "og-gui@0.97.4",
       "name": "og-gui",
-      "version": "0.97.3",
+      "version": "0.97.4",
       "description": "Ographis – graphical user interface.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-gui@0.97.3?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-gui@0.97.4?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -14966,8 +14966,8 @@
     {
       "ref": "ographis",
       "dependsOn": [
-        "og-cli@0.97.3",
-        "og-gui@0.97.3"
+        "og-cli@0.97.4",
+        "og-gui@0.97.4"
       ]
     },
     {
@@ -17209,20 +17209,20 @@
       ]
     },
     {
-      "ref": "og-cli@0.97.3",
+      "ref": "og-cli@0.97.4",
       "dependsOn": [
         "base64@0.23.1",
         "chrono@0.4.46",
         "geo@0.34.0",
-        "og-engine@0.97.3",
-        "og-gdal@0.97.3",
+        "og-engine@0.97.4",
+        "og-gdal@0.97.4",
         "serde_json@1.0.157",
         "winresource@0.1.34",
         "wkt@0.15.0"
       ]
     },
     {
-      "ref": "og-engine@0.97.3",
+      "ref": "og-engine@0.97.4",
       "dependsOn": [
         "ab_glyph@0.2.33",
         "acadrust@0.6.9",
@@ -17267,14 +17267,14 @@
       ]
     },
     {
-      "ref": "og-gdal@0.97.3",
+      "ref": "og-gdal@0.97.4",
       "dependsOn": [
         "base64@0.23.1",
         "gdal-sys@0.12.0",
         "gdal@0.19.0",
         "geo@0.34.0",
         "icu_locale_core@2.4.0",
-        "og-engine@0.97.3",
+        "og-engine@0.97.4",
         "p12-keystore@0.4.2",
         "rayon@1.12.0",
         "rustls-platform-verifier@0.7.1",
@@ -17286,7 +17286,7 @@
       ]
     },
     {
-      "ref": "og-gui@0.97.3",
+      "ref": "og-gui@0.97.4",
       "dependsOn": [
         "arboard@3.7.0",
         "chrono@0.4.46",
@@ -17295,8 +17295,8 @@
         "egui_extras@0.36.2",
         "geo@0.34.0",
         "image@0.25.10",
-        "og-engine@0.97.3",
-        "og-gdal@0.97.3",
+        "og-engine@0.97.4",
+        "og-gdal@0.97.4",
         "rayon@1.12.0",
         "rfd@0.18.0",
         "serde_json@1.0.157",

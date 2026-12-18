@@ -29,7 +29,7 @@
       "params": {
         "path": "places.geojson"
       },
-      "comment": "Health care in Skövde, as points in SWEREF 99 TM"
+      "comment": "Made-up places in Skövde, as points in SWEREF 99 TM"
     },
     {
       "id": "tool_dms",

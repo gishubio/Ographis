@@ -148,7 +148,12 @@ jobs:
             "",
             "Unpack ``$env:NAME.zip`` into a folder of its own and start ``ographis.exe``. ``SHA256SUMS`` holds the checksums,",
             "and ``gh attestation verify $env:NAME.zip --repo $env:GITHUB_REPOSITORY`` shows that the file was built here, from this tag.",
-            "The SBOM is ``$env:NAME.cdx.json``. How releases are signed: [CODE_SIGNING.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md).",
+            "The SBOM is ``$env:NAME.cdx.json``.",
+            "",
+            "The release is not signed with a code-signing certificate, so Windows SmartScreen may warn the first time ``ographis.exe`` starts;",
+            "choose *More info* and *Run anyway*. The checksums and the attestation show that the files are the ones built here, from this tag:",
+            "see [CODE_SIGNING.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/CODE_SIGNING.md).",
+            "",
             "What Ographis sends over the network: [PRIVACY.md](https://github.com/$env:GITHUB_REPOSITORY/blob/main/PRIVACY.md)."
           )
           [IO.File]::WriteAllText("$PWD\release-notes.md", (($notes -join "`n") + "`n"))

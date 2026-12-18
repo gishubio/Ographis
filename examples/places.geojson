@@ -10,7 +10,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Skaraborgs sjukhus",
+"name": "Sjukhuset",
 "amenity": "hospital",
 "visitors": 50
 },
@@ -25,7 +25,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Vårdcentralen Ryd",
+"name": "Vårdcentralen Norr",
 "amenity": "vårdcentral",
 "visitors": 800
 },
@@ -40,7 +40,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Vårdcentralen Hentorp",
+"name": "Vårdcentralen Söder",
 "amenity": "doctors",
 "visitors": 200
 },
@@ -55,7 +55,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Apoteket Kronan",
+"name": "Apotek Centrum",
 "amenity": "pharmacy",
 "visitors": 50
 },
@@ -115,7 +115,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Laddplats Arena",
+"name": "Laddplats Öster",
 "amenity": "charging_station",
 "visitors": 200
 },
@@ -130,7 +130,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Hotell Billingehus",
+"name": "Hotell Väster",
 "amenity": "hotel",
 "visitors": 800
 },
@@ -145,7 +145,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Stadshotellet",
+"name": "Hotell Centrum",
 "amenity": "hotel",
 "visitors": 800
 },
@@ -205,7 +205,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Folktandvården",
+"name": "Tandläkaren",
 "amenity": "dentist",
 "visitors": 3000
 },
@@ -280,7 +280,7 @@
 {
 "type": "Feature",
 "properties": {
-"name": "Café Lyktan",
+"name": "Kaféet",
 "amenity": "cafe",
 "visitors": 50
 },
