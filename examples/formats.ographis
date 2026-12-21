@@ -26,7 +26,7 @@
     {
       "id": "fgb",
       "type": "Writer",
-      "x": 520,
+      "x": 555,
       "y": 20,
       "params": {
         "path": "out/wells.fgb"
@@ -37,7 +37,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 239,
       "params": {
         "path": "formats/towns.parquet"
       },
@@ -47,7 +47,7 @@
       "id": "towns_xlsx",
       "type": "Writer",
       "x": 280,
-      "y": 200,
+      "y": 239,
       "params": {
         "path": "out/towns_from_parquet.xlsx"
       },
@@ -57,7 +57,7 @@
       "id": "cityjson",
       "type": "Reader",
       "x": 20,
-      "y": 340,
+      "y": 436,
       "params": {
         "path": "formats/blocks.city.json"
       },
@@ -67,7 +67,7 @@
       "id": "citygml",
       "type": "Reader",
       "x": 20,
-      "y": 480,
+      "y": 634,
       "params": {
         "path": "formats/blocks.gml",
         "city_lod": "1"
@@ -78,7 +78,7 @@
       "id": "dem",
       "type": "Reader",
       "x": 20,
-      "y": 620,
+      "y": 862,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid",
@@ -94,7 +94,7 @@
       "id": "scene",
       "type": "SceneRenderer",
       "x": 280,
-      "y": 380,
+      "y": 476,
       "params": {
         "width": "1400",
         "height": "900",
@@ -112,8 +112,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 520,
-      "y": 380,
+      "x": 555,
+      "y": 476,
       "params": {
         "path": "out/blocks_lod2.png"
       },
@@ -123,7 +123,7 @@
       "id": "glb",
       "type": "Writer",
       "x": 280,
-      "y": 560,
+      "y": 802,
       "params": {
         "path": "out/blocks_lod1.glb"
       },
@@ -133,7 +133,7 @@
       "id": "vt",
       "type": "Reader",
       "x": 20,
-      "y": 800,
+      "y": 1105,
       "params": {
         "path": "formats/subregions.pmtiles",
         "vt_zoom": "8"
@@ -144,7 +144,7 @@
       "id": "vt_sweref",
       "type": "Reprojector",
       "x": 280,
-      "y": 800,
+      "y": 1105,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -153,8 +153,8 @@
     {
       "id": "vt_out",
       "type": "Writer",
-      "x": 540,
-      "y": 800,
+      "x": 575,
+      "y": 1105,
       "params": {
         "path": "out/subregions_from_tiles.gpkg"
       },

@@ -104,3 +104,75 @@ fn the_theme_follows_the_settings() {
     h.run_steps(3);
     assert!(!h.ctx.global_style().visuals.dark_mode, "light again");
 }
+
+#[test]
+fn nothing_lies_over_anything_on_the_canvas_of_an_example() {
+    // The models the tests have their own copies of are left out: those are made to be clicked.
+    let fixtures: Vec<String> = std::fs::read_dir(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/models"))
+        .unwrap()
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    let mut names = Vec::new();
+    for dir in ["", "apis/"] {
+        for entry in std::fs::read_dir(root().join("examples").join(dir)).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.ends_with(".ographis") && !fixtures.contains(&name) {
+                names.push(format!("{}{}", dir, name));
+            }
+        }
+    }
+    assert!(names.len() > 100, "{}", names.len());
+    names.sort();
+    for name in names {
+        let mut h = harness_with(&name, egui::Theme::Light, NO_TILES);
+        h.state_mut().fit_to_view();
+        h.run_steps(8);
+        let ids: Vec<String> = h.state().workspace().nodes.iter().map(|n| n.id.clone()).collect();
+        let mut boxes = Vec::new();
+        for id in &ids {
+            boxes.push((id.clone(), h.state().node_rect(id).unwrap_or_else(|| panic!("{}: {} was not drawn", name, id))));
+            if let Some(c) = h.state().comment_rect(id) {
+                boxes.push((format!("the comment of {}", id), c));
+            }
+        }
+        for (k, (a, ra)) in boxes.iter().enumerate() {
+            for (b, rb) in &boxes[k + 1..] {
+                assert!(!ra.shrink(0.5).intersects(rb.shrink(0.5)), "in {}, {} lies over {}: {:?} {:?}", name, a, b, ra, rb);
+            }
+        }
+        if name == "bruges_live.ographis" {
+            shot(&mut h, "0975-bruges-apart");
+        }
+    }
+}
+
+#[test]
+fn a_node_is_made_wider_or_narrower_by_its_right_edge() {
+    let mut h = harness(egui::Theme::Light, NO_TILES);
+    h.run_steps(4);
+    let id = graph_id(&h, "towns");
+    let node = h.state().snarl[id].id.clone();
+    h.state_mut().snarl[id]
+        .params
+        .insert("test".into(), serde_json::Value::String("population > 10000 AND name IS NOT NULL AND kommun IN ('Borås', 'Alingsås', 'Vänersborg')".into()));
+    h.run_steps(4);
+    let before = h.state().node_rect(&node).unwrap();
+    // Dragged out to the right by 120 points on the screen, from just outside the edge.
+    let at = h.state().graph_to_screen(egui::pos2(before.right() + 3.0, before.center().y + 10.0));
+    drag(&mut h, at, at + egui::vec2(120.0, 0.0), egui::PointerButton::Primary);
+    h.run_steps(4);
+    let wider = h.state().node_rect(&node).unwrap();
+    assert!(wider.width() > before.width() + 40.0, "{:?} {:?}", before, wider);
+    shot(&mut h, "0975-wider-node");
+    // Kept in the model, and given back when it is opened.
+    let w = h.state().workspace().nodes.iter().find(|n| n.id == node).and_then(|n| n.width).unwrap();
+    assert!(w > 168.0, "{}", w);
+    // The menu of the node lets it be as wide as it needs again.
+    let at = h.state().graph_to_screen(egui::pos2(wider.left() + 30.0, wider.top() + 8.0));
+    right_click_at(&mut h, at);
+    h.run_steps(3);
+    h.get_by_label("As wide as it needs").click();
+    h.run_steps(4);
+    assert!(h.state().workspace().nodes.iter().find(|n| n.id == node).unwrap().width.is_none());
+}

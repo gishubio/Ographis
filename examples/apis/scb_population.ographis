@@ -27,7 +27,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 560,
+      "x": 575,
       "y": 40,
       "params": {
         "path": "out/population.xlsx"

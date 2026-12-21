@@ -1,0 +1,2192 @@
+{
+  "format": "ographis/1",
+  "name": "Brugge, read from Overture Maps",
+  "description": "Brugge, as bruges.ographis, with nothing of its own but the letters: the old town of Bruges read in every run from the latest release of Overture Maps, all of it from OpenStreetMap. The landmarks and churches are found by their names and kinds, each building gets a height by an expression, the towers taller than their buildings stand on their own, the streets and the canals are joined piece by piece so that their names go along them, and everything is cut to the old town and 120 m around it. The first run takes some minutes; as Overture Maps changes, so does the map a little. Map data © OpenStreetMap contributors (ODbL), through Overture Maps.",
+  "nodes": [
+    {
+      "id": "overture",
+      "type": "OvertureDownloader",
+      "name": "Overture Maps download",
+      "x": -137.0,
+      "y": 1990.0,
+      "params": {
+        "bbox": "3.200, 51.193, 3.256, 51.227",
+        "crs": "EPSG:31370",
+        "cut": "cut",
+        "kind": [
+          "divisions/division_area",
+          "buildings/building",
+          "buildings/building_part",
+          "base/water",
+          "base/land_use",
+          "base/land",
+          "base/infrastructure",
+          "transportation/segment"
+        ]
+      },
+      "comment": "The old town of Bruges and around it from Overture Maps, the latest release, in the Belgian Lambert 72; all of it from OpenStreetMap"
+    },
+    {
+      "id": "town_pick",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 310.0,
+      "params": {
+        "test": "subtype IN ('macrohood', 'microhood') AND (\"names.primary\" = 'Brugge-Centrum' OR (subtype = 'microhood' AND \"names.primary\" LIKE '%kwartier'))"
+      },
+      "comment": "Brugge-Centrum and its quarters"
+    },
+    {
+      "id": "osm",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 641.0,
+      "params": {
+        "test": "sources LIKE '%OpenStreetMap%' AND $area >= 4"
+      },
+      "comment": "The buildings of OpenStreetMap, from 4 m²"
+    },
+    {
+      "id": "p_height",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 275.0,
+      "y": 1422.0,
+      "params": {
+        "expression": "CASE WHEN height >= 3 THEN round(height, 1) WHEN num_floors > 0 THEN round(num_floors * 3.2 + 2.5, 1) ELSE NULL END",
+        "name": "height_m"
+      },
+      "comment": "The height of each part of a building, where it has one"
+    },
+    {
+      "id": "w_area",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 1687.0,
+      "params": {
+        "test": "$perimeter IS NOT NULL AND subtype IN ('canal', 'water', 'pond', 'river', 'stream', 'lake', 'reservoir') AND $area >= 20"
+      },
+      "comment": "The water as areas"
+    },
+    {
+      "id": "c_line",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 1987.0,
+      "params": {
+        "test": "$perimeter IS NULL AND \"names.primary\" IS NOT NULL AND subtype IN ('canal', 'stream', 'river')"
+      },
+      "comment": "The middle lines of the canals that have names"
+    },
+    {
+      "id": "bridge",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 2257.0,
+      "params": {
+        "test": "class = 'bridge' AND $perimeter IS NOT NULL AND $area >= 10"
+      },
+      "comment": "Bridges as areas"
+    },
+    {
+      "id": "g_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 275.0,
+      "y": 2526.0,
+      "params": {
+        "expression": "CASE WHEN subtype = 'park' AND class IN ('park', 'village_green') THEN 'park' WHEN subtype = 'managed' AND class = 'grass' THEN 'grass' WHEN subtype = 'horticulture' AND class IN ('garden', 'flowerbed', 'orchard', 'allotments') THEN 'garden' WHEN subtype = 'agriculture' AND class = 'meadow' THEN 'grass' WHEN subtype = 'recreation' AND class = 'playground' THEN 'park' ELSE '' END",
+        "name": "kind"
+      },
+      "comment": "Parks, grass and gardens by their kind"
+    },
+    {
+      "id": "l_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 275.0,
+      "y": 2947.0,
+      "params": {
+        "expression": "CASE WHEN class IN ('forest', 'wood') THEN 'wood' WHEN class IN ('grass', 'scrub', 'shrubbery') THEN 'grass' ELSE '' END",
+        "name": "kind"
+      },
+      "comment": "Woods and grass"
+    },
+    {
+      "id": "sq",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 3242.0,
+      "params": {
+        "test": "subtype = 'pedestrian' AND $perimeter IS NOT NULL AND $area >= 50"
+      },
+      "comment": "Squares and streets for those on foot"
+    },
+    {
+      "id": "road",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 3496.0,
+      "params": {
+        "test": "subtype = 'road'"
+      },
+      "comment": "The roads, streets and paths"
+    },
+    {
+      "id": "tree",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 3941.0,
+      "params": {
+        "test": "class = 'tree' AND $x IS NOT NULL"
+      },
+      "comment": "The trees, one by one"
+    },
+    {
+      "id": "row",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 4180.0,
+      "params": {
+        "test": "class = 'tree_row' AND $perimeter IS NULL"
+      },
+      "comment": "Rows of trees"
+    },
+    {
+      "id": "hedge",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 4418.0,
+      "params": {
+        "test": "class = 'hedge' AND $perimeter IS NULL"
+      },
+      "comment": "Hedges"
+    },
+    {
+      "id": "rail",
+      "type": "Tester",
+      "name": "Test",
+      "x": 275.0,
+      "y": 4656.0,
+      "params": {
+        "test": "subtype = 'rail'"
+      },
+      "comment": "The railways"
+    },
+    {
+      "id": "town_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 310.0,
+      "params": {
+        "expression": "\"names.primary\"",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "b_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 641.0,
+      "params": {
+        "expression": "trim(coalesce(\"names.primary\", ''))",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "p_of",
+      "type": "FeatureMerger",
+      "name": "Join by attribute",
+      "x": 554.0,
+      "y": 1422.0,
+      "params": {
+        "join": "inner",
+        "prefix": "b_",
+        "requestor_key": "building_id",
+        "supplier_key": "id"
+      },
+      "comment": "The building each part belongs to, and its height"
+    },
+    {
+      "id": "w_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 1687.0,
+      "params": {
+        "expression": "coalesce(\"names.primary\", '')",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "c_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 1987.0,
+      "params": {
+        "expression": "\"names.primary\"",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "g_use",
+      "type": "Tester",
+      "name": "Test",
+      "x": 554.0,
+      "y": 2526.0,
+      "params": {
+        "test": "kind <> '' AND $perimeter IS NOT NULL AND $area >= 15"
+      },
+      "comment": "The green areas"
+    },
+    {
+      "id": "l_green",
+      "type": "Tester",
+      "name": "Test",
+      "x": 554.0,
+      "y": 2947.0,
+      "params": {
+        "test": "kind <> '' AND $perimeter IS NOT NULL AND $area >= 15"
+      },
+      "comment": "The green areas of the land"
+    },
+    {
+      "id": "sq_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 3242.0,
+      "params": {
+        "expression": "coalesce(\"names.primary\", '')",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "s_kind0",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 554.0,
+      "y": 3496.0,
+      "params": {
+        "expression": "CASE WHEN class IN ('primary', 'secondary', 'tertiary', 'trunk') THEN 'main' WHEN class IN ('residential', 'unclassified', 'living_street', 'pedestrian', 'unknown') THEN 'street' WHEN class = 'service' THEN 'lane' WHEN class IN ('footway', 'cycleway', 'path', 'steps') THEN 'path' ELSE '' END",
+        "name": "kind"
+      },
+      "comment": "Main streets, streets, lanes and paths"
+    },
+    {
+      "id": "town_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 839.0,
+      "y": 310.0,
+      "params": {
+        "expression": "CASE WHEN name = 'Brugge-Centrum' THEN 'town' ELSE 'quarter' END",
+        "name": "kind"
+      },
+      "comment": "The old town as a whole, or a quarter"
+    },
+    {
+      "id": "b_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 839.0,
+      "y": 641.0,
+      "params": {
+        "expression": "CASE WHEN name IN ('Belfort', 'Stadhuis Brugge', 'Sint-Salvatorskathedraal', 'Onze-Lieve-Vrouwekerk', 'Sint-Janshospitaal', 'Poortersloge', 'Sint-Jacobskerk', 'Sint-Gilliskerk', 'Sint-Annakerk', 'Sint-Walburgakerk', 'Jeruzalemkapel', 'Begijnhofkerk Sint-Elisabeth', 'Ezelpoort', 'Smedenpoort', 'Gentpoort', 'Kruispoort', 'Sint Janshuismolen', 'Koeleweimolen', 'Provinciaal Hof', 'Gruuthusemuseum', 'Gruuthuse', 'Concertgebouw', 'Basiliek van het Heilig Bloed', 'Heilig-Bloedbasiliek', 'Engels Klooster Onze Lieve Vrouw van Nazareth', 'Groeningemuseum', 'Brugse Vrije', 'Paleis van het Brugse Vrije', 'Oud Sint-Jan', 'Sint-Magdalenakerk', 'Heilige Magdalenakerk') THEN 'landmark' WHEN class IN ('church', 'cathedral', 'chapel', 'monastery', 'religious') THEN 'church' ELSE 'building' END",
+        "name": "kind"
+      },
+      "comment": "Landmarks, named on the map; churches and chapels; the rest"
+    },
+    {
+      "id": "p_tall",
+      "type": "Tester",
+      "name": "Test",
+      "x": 839.0,
+      "y": 1422.0,
+      "params": {
+        "test": "height_m > b_height_m + 3"
+      },
+      "comment": "The parts taller than their building, such as the towers of churches"
+    },
+    {
+      "id": "w_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 839.0,
+      "y": 1687.0,
+      "params": {
+        "expression": "subtype",
+        "name": "kind"
+      },
+      "comment": "What it is"
+    },
+    {
+      "id": "c_join",
+      "type": "LineMerger",
+      "name": "Merge lines",
+      "x": 839.0,
+      "y": 1987.0,
+      "params": {
+        "group_by": [
+          "name"
+        ]
+      },
+      "comment": "Joined piece by piece"
+    },
+    {
+      "id": "s_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 839.0,
+      "y": 3496.0,
+      "params": {
+        "expression": "coalesce(\"names.primary\", '')",
+        "name": "name"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "whole",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1117.0,
+      "y": 72.0,
+      "params": {
+        "test": "kind = 'town'"
+      },
+      "comment": "The old town as a whole"
+    },
+    {
+      "id": "b_height",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1117.0,
+      "y": 641.0,
+      "params": {
+        "expression": "CASE WHEN height >= 3 THEN round(height, 1) WHEN num_floors > 0 THEN round(num_floors * 3.2 + 2.5, 1) WHEN kind = 'church' THEN 18 WHEN kind = 'landmark' THEN 14 WHEN $area < 40 THEN 6 WHEN $area < 120 THEN 9 WHEN $area < 400 THEN 10.5 ELSE 12 END",
+        "name": "height_m"
+      },
+      "comment": "Its height: of OpenStreetMap, or 3.2 m a floor and 2.5 m of roof, or by its kind and size: 6 to 12 m for a house, 18 m for a church"
+    },
+    {
+      "id": "t_kind",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1117.0,
+      "y": 1422.0,
+      "params": {
+        "expression": "'tower'",
+        "name": "kind"
+      },
+      "comment": "A tower"
+    },
+    {
+      "id": "c_long",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1117.0,
+      "y": 1987.0,
+      "params": {
+        "test": "$length > 60"
+      },
+      "comment": "The longer ones, for their names along them"
+    },
+    {
+      "id": "s_some",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1117.0,
+      "y": 3496.0,
+      "params": {
+        "test": "kind <> ''"
+      },
+      "comment": "Those drawn"
+    },
+    {
+      "id": "around",
+      "type": "Bufferer",
+      "name": "Buffer",
+      "x": 1395.0,
+      "y": 72.0,
+      "params": {
+        "distance": "120"
+      },
+      "comment": "And 120 m around it"
+    },
+    {
+      "id": "t_name",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1395.0,
+      "y": 1422.0,
+      "params": {
+        "expression": "''",
+        "name": "name"
+      },
+      "comment": "Unnamed"
+    },
+    {
+      "id": "s_join",
+      "type": "LineMerger",
+      "name": "Merge lines",
+      "x": 1395.0,
+      "y": 3496.0,
+      "params": {
+        "group_by": [
+          "kind",
+          "name"
+        ]
+      },
+      "comment": "Joined piece by piece, so that a name goes along a street"
+    },
+    {
+      "id": "b_without",
+      "type": "AreaOnAreaOverlayer",
+      "name": "Overlay areas",
+      "x": 1658.0,
+      "y": 641.0,
+      "params": {
+        "attributes": [
+          "kind"
+        ],
+        "prefix": "tower_"
+      },
+      "comment": "The buildings without the towers standing on them"
+    },
+    {
+      "id": "b_land",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1933.0,
+      "y": 641.0,
+      "params": {
+        "test": "kind = 'landmark'"
+      },
+      "comment": "The landmarks, to be made one each"
+    },
+    {
+      "id": "b_one",
+      "type": "Dissolver",
+      "name": "Dissolve",
+      "x": 1933.0,
+      "y": 909.0,
+      "params": {
+        "figures": "height_m: max",
+        "group_by": [
+          "kind",
+          "name"
+        ],
+        "parts": "together"
+      },
+      "comment": "A landmark of several parts, such as the Belfort, one feature, named once, as high as its highest part"
+    },
+    {
+      "id": "area",
+      "type": "BoundingBoxReplacer",
+      "name": "Replace with bounding box",
+      "x": 2208.0,
+      "y": 72.0,
+      "params": {
+        "for": "together"
+      },
+      "comment": "The rectangle of the map"
+    },
+    {
+      "id": "o_h",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 2208.0,
+      "y": 641.0,
+      "params": {
+        "expression": "height_m",
+        "name": "height"
+      },
+      "comment": "The height of the rest, and of the towers"
+    },
+    {
+      "id": "b_h",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 2208.0,
+      "y": 909.0,
+      "params": {
+        "expression": "height_m_max",
+        "name": "height"
+      },
+      "comment": "The height of the landmark"
+    },
+    {
+      "id": "town_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 310.0,
+      "params": {},
+      "comment": "The old town and its quarters on the map"
+    },
+    {
+      "id": "b_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 641.0,
+      "params": {},
+      "comment": "The buildings on the map"
+    },
+    {
+      "id": "w_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 1687.0,
+      "params": {},
+      "comment": "The water on the map"
+    },
+    {
+      "id": "c_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 1987.0,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "br_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 2257.0,
+      "params": {},
+      "comment": "The bridges on the map"
+    },
+    {
+      "id": "g_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 2526.0,
+      "params": {},
+      "comment": "The green on the map"
+    },
+    {
+      "id": "sq_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 3242.0,
+      "params": {},
+      "comment": "The squares on the map"
+    },
+    {
+      "id": "s_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 3496.0,
+      "params": {},
+      "comment": "The streets on the map"
+    },
+    {
+      "id": "tr_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 3941.0,
+      "params": {},
+      "comment": "The trees on the map"
+    },
+    {
+      "id": "h_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 4180.0,
+      "params": {},
+      "comment": "The hedges and rows of trees on the map"
+    },
+    {
+      "id": "r_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2492.0,
+      "y": 4656.0,
+      "params": {},
+      "comment": "The railways on the map"
+    },
+    {
+      "id": "oldtown",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 72.0,
+      "params": {
+        "test": "kind = 'town'"
+      },
+      "comment": "The old town as a whole, which the map is about"
+    },
+    {
+      "id": "quarters",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 310.0,
+      "params": {
+        "test": "kind = 'quarter'"
+      },
+      "comment": "The quarters, named across them"
+    },
+    {
+      "id": "plain",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 532.0,
+      "params": {
+        "test": "kind = 'building'"
+      },
+      "comment": "The houses and the rest"
+    },
+    {
+      "id": "churches",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 755.0,
+      "params": {
+        "test": "kind = 'church'"
+      },
+      "comment": "Churches, chapels and cloisters"
+    },
+    {
+      "id": "landmarks",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 1422.0,
+      "params": {
+        "test": "kind = 'landmark'"
+      },
+      "comment": "The landmarks, named on the map"
+    },
+    {
+      "id": "towers",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 1659.0,
+      "params": {
+        "test": "kind = 'tower'"
+      },
+      "comment": "Towers taller than their buildings, such as the Belfort's"
+    },
+    {
+      "id": "parks",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 2257.0,
+      "params": {
+        "test": "kind IN ('park', 'grass')"
+      },
+      "comment": "Parks and grass"
+    },
+    {
+      "id": "gardens",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 2526.0,
+      "params": {
+        "test": "kind = 'garden'"
+      },
+      "comment": "Gardens, often behind the houses"
+    },
+    {
+      "id": "woods",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 2947.0,
+      "params": {
+        "test": "kind = 'wood'"
+      },
+      "comment": "Woods"
+    },
+    {
+      "id": "s_main",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 3242.0,
+      "params": {
+        "test": "kind = 'main'"
+      },
+      "comment": "The main streets"
+    },
+    {
+      "id": "s_street",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 3496.0,
+      "params": {
+        "test": "kind = 'street'"
+      },
+      "comment": "The streets"
+    },
+    {
+      "id": "s_lane",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 3718.0,
+      "params": {
+        "test": "kind = 'lane'"
+      },
+      "comment": "Lanes and yards"
+    },
+    {
+      "id": "s_path",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2755.0,
+      "y": 3941.0,
+      "params": {
+        "test": "kind = 'path'"
+      },
+      "comment": "Paths"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 3030.0,
+      "y": 1987.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f6f1e7",
+        "focus": "kind = 'town'",
+        "focus_effect": "shadow",
+        "focus_fade": "45",
+        "focus_line": "#8a6a48",
+        "focus_line_width": "1.6",
+        "index_grid": "6",
+        "index_list": "beside",
+        "index_list_of": "Main streets, Streets, Squares",
+        "index_list_title": "Streets and squares",
+        "inset": "69880, 211380, 70380, 211780",
+        "inset_corner": "top-right",
+        "inset_size": "30",
+        "knockout": "yes",
+        "layers": [
+          {
+            "from": "quarters:Passed",
+            "name": "Quarters",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "replace(name, 'kwartier', '')",
+            "label_small_caps": true,
+            "label_tracking": 0.55,
+            "label_size": 22,
+            "label_colour": "#9b8466",
+            "label_rank": 5,
+            "label_curved": true
+          },
+          {
+            "from": "towers:Passed",
+            "name": "Towers",
+            "fill": "#b4613f",
+            "stroke": "#6a2c1d",
+            "width": 0.6,
+            "legend": false,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "landmarks:Passed",
+            "name": "Landmarks",
+            "fill": "#a64b33",
+            "stroke": "#6a2c1d",
+            "width": 0.7,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true,
+            "label": "name",
+            "label_size": 13,
+            "label_bold": true,
+            "label_colour": "#5c2416",
+            "label_halo": "#fffaf0",
+            "label_halo_width": 2.5,
+            "label_rank": 6,
+            "label_leaders": true
+          },
+          {
+            "from": "churches:Passed",
+            "name": "Churches and cloisters",
+            "fill": "#c47a5a",
+            "stroke": "#7d3f28",
+            "width": 0.6,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "plain:Passed",
+            "name": "Buildings",
+            "fill": "#e2c7a6",
+            "stroke": "#b0906c",
+            "width": 0.45,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "br_cut:Inside",
+            "name": "Bridges",
+            "fill": "#f1eadb",
+            "stroke": "#8a7a63",
+            "width": 0.6,
+            "legend": false
+          },
+          {
+            "from": "c_cut:Inside",
+            "name": "Canal names",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "name",
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_size": 13,
+            "label_tracking": 0.12,
+            "label_colour": "#3c6f80",
+            "label_halo": "#c4dbe0",
+            "label_halo_width": 1.5,
+            "label_rank": 4,
+            "label_repeat": 900
+          },
+          {
+            "from": "s_main:Passed",
+            "name": "Main streets",
+            "stroke": "#fffdf8",
+            "width": 6.5,
+            "casing": "#b7a283",
+            "casing_width": 0.8,
+            "smooth": true,
+            "label": "name",
+            "label_size": 11,
+            "label_colour": "#5b4a39",
+            "label_halo": "#fffdf8",
+            "label_halo_width": 2,
+            "label_repeat": 600,
+            "label_rank": 2,
+            "label_size_min": 7,
+            "label_unique": 90
+          },
+          {
+            "from": "s_street:Passed",
+            "name": "Streets",
+            "stroke": "#fffdf8",
+            "width": 4.4,
+            "casing": "#c2ae90",
+            "casing_width": 0.7,
+            "smooth": true,
+            "label": "name",
+            "label_size": 10,
+            "label_colour": "#5b4a39",
+            "label_halo": "#fffdf8",
+            "label_halo_width": 2,
+            "label_repeat": 600,
+            "label_rank": 2,
+            "label_size_min": 7,
+            "label_unique": 90
+          },
+          {
+            "from": "s_lane:Passed",
+            "name": "Lanes and yards",
+            "stroke": "#fbf6ec",
+            "width": 2.2,
+            "casing": "#cdbb9f",
+            "casing_width": 0.5,
+            "smooth": true,
+            "legend": false
+          },
+          {
+            "from": "s_path:Passed",
+            "name": "Paths",
+            "stroke": "#a8916f",
+            "width": 0.8,
+            "dash": "dot",
+            "smooth": true
+          },
+          {
+            "from": "r_cut:Inside",
+            "name": "Railways",
+            "stroke": "#7a7066",
+            "width": 1.8,
+            "dash": "rail"
+          },
+          {
+            "from": "tr_cut:Inside",
+            "name": "Trees",
+            "fill": "#9dbb86",
+            "stroke": "#6c8f58",
+            "width": 0.5,
+            "size": 5.5,
+            "opacity": 85
+          },
+          {
+            "from": "h_cut:Inside",
+            "name": "Hedges",
+            "stroke": "#93b27c",
+            "width": 1.6,
+            "legend": false
+          },
+          {
+            "from": "sq_cut:Inside",
+            "name": "Squares",
+            "fill": "#efe5d1",
+            "stroke": "#d4c3a5",
+            "width": 0.5,
+            "label": "name",
+            "label_size": 12,
+            "label_italic": true,
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_colour": "#6b5538",
+            "label_halo": "#efe5d1",
+            "label_rank": 3,
+            "label_min_px": 25,
+            "label_size_min": 7.5,
+            "label_unique": 90
+          },
+          {
+            "from": "w_cut:Inside",
+            "name": "Canals and water",
+            "fill": "#c4dbe0",
+            "stroke": "#6f9aa6",
+            "width": 0.8,
+            "waterlines_in": true,
+            "label": "name",
+            "label_curved": true,
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_size": 15,
+            "label_tracking": 0.2,
+            "label_colour": "#3c6f80",
+            "label_min_px": 30
+          },
+          {
+            "from": "woods:Passed",
+            "name": "Woods",
+            "fill": "#c5d6ab",
+            "stroke": "#a9c090",
+            "width": 0.5,
+            "pattern": "deciduous",
+            "pattern_colour": "#8aa877"
+          },
+          {
+            "from": "gardens:Passed",
+            "name": "Gardens",
+            "fill": "#e2e8cd",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "parks:Passed",
+            "name": "Parks and grass",
+            "fill": "#d4e0bc",
+            "stroke": "#bccca0",
+            "width": 0.5
+          },
+          {
+            "from": "oldtown:Passed",
+            "name": "Old town",
+            "fill": "#f6f1e7",
+            "stroke": "none",
+            "width": 0,
+            "legend": false
+          }
+        ],
+        "legend": "under",
+        "legend_columns": "5",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "legend_title": "Key",
+        "map_font": "fonts/EBGaramond-VF.ttf",
+        "map_frame": "frame",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "rose",
+        "print_check": "true",
+        "print_dpi": "200",
+        "print_mm": "400",
+        "scale_bar": "bottom-left",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "m",
+        "size_as": "print",
+        "source": "Map data © OpenStreetMap contributors (ODbL), through Overture Maps",
+        "subtitle": "The old town within its canals",
+        "subtitle_size": "24",
+        "title": "Brugge",
+        "title_bold": "no",
+        "title_border": "double",
+        "title_colour": "#3b2a1a",
+        "title_fill": "#f6f1e7f2",
+        "title_font": "fonts/EBGaramond-VF.ttf",
+        "title_line": "#7b6650",
+        "title_place": "top-left",
+        "title_size": "110"
+      },
+      "comment": "The map, its layers from the top down"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3291.0,
+      "y": 1687.0,
+      "params": {
+        "path": "out/bruges_live.png"
+      },
+      "comment": "The map as a picture"
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3291.0,
+      "y": 1987.0,
+      "params": {
+        "path": "out/bruges_live.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a1",
+        "pdf_title": "Brugge"
+      },
+      "comment": "The map as a PDF of lines, areas and text, for print on A1"
+    },
+    {
+      "id": "index",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3291.0,
+      "y": 2257.0,
+      "params": {
+        "path": "out/bruges_live_index.csv"
+      },
+      "comment": "The index of names: each street, square and landmark with its square on the map"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "b_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "br_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "c_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "g_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "h_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "r_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "s_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "sq_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "town_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "tr_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "w_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "around",
+        "Buffered"
+      ],
+      "to": [
+        "area",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_cut",
+        "Inside"
+      ],
+      "to": [
+        "churches",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_cut",
+        "Inside"
+      ],
+      "to": [
+        "landmarks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_cut",
+        "Inside"
+      ],
+      "to": [
+        "plain",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_cut",
+        "Inside"
+      ],
+      "to": [
+        "towers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_h",
+        "Output"
+      ],
+      "to": [
+        "b_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "b_height",
+        "Output"
+      ],
+      "to": [
+        "b_without",
+        "Areas"
+      ]
+    },
+    {
+      "from": [
+        "b_height",
+        "Output"
+      ],
+      "to": [
+        "p_of",
+        "Supplier"
+      ]
+    },
+    {
+      "from": [
+        "b_kind",
+        "Output"
+      ],
+      "to": [
+        "b_height",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_land",
+        "Failed"
+      ],
+      "to": [
+        "o_h",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_land",
+        "Passed"
+      ],
+      "to": [
+        "b_one",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_name",
+        "Output"
+      ],
+      "to": [
+        "b_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_one",
+        "Dissolved"
+      ],
+      "to": [
+        "b_h",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "b_without",
+        "Areas only"
+      ],
+      "to": [
+        "b_land",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "br_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "bridge",
+        "Passed"
+      ],
+      "to": [
+        "br_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "c_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "c_join",
+        "Merged"
+      ],
+      "to": [
+        "c_long",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "c_line",
+        "Passed"
+      ],
+      "to": [
+        "c_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "c_long",
+        "Passed"
+      ],
+      "to": [
+        "c_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "c_name",
+        "Output"
+      ],
+      "to": [
+        "c_join",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "churches",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "g_cut",
+        "Inside"
+      ],
+      "to": [
+        "gardens",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "g_cut",
+        "Inside"
+      ],
+      "to": [
+        "parks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "g_cut",
+        "Inside"
+      ],
+      "to": [
+        "woods",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "g_kind",
+        "Output"
+      ],
+      "to": [
+        "g_use",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "g_use",
+        "Passed"
+      ],
+      "to": [
+        "g_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "gardens",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "h_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "hedge",
+        "Passed"
+      ],
+      "to": [
+        "h_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "l_green",
+        "Passed"
+      ],
+      "to": [
+        "g_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "l_kind",
+        "Output"
+      ],
+      "to": [
+        "l_green",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "landmarks",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Register"
+      ],
+      "to": [
+        "index",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "o_h",
+        "Output"
+      ],
+      "to": [
+        "b_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "oldtown",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "osm",
+        "Passed"
+      ],
+      "to": [
+        "b_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "building"
+      ],
+      "to": [
+        "osm",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "building_part"
+      ],
+      "to": [
+        "p_height",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "division_area"
+      ],
+      "to": [
+        "town_pick",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "infrastructure"
+      ],
+      "to": [
+        "bridge",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "infrastructure"
+      ],
+      "to": [
+        "hedge",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land"
+      ],
+      "to": [
+        "l_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land"
+      ],
+      "to": [
+        "row",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land"
+      ],
+      "to": [
+        "tree",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land_use"
+      ],
+      "to": [
+        "g_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land_use"
+      ],
+      "to": [
+        "sq",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "segment"
+      ],
+      "to": [
+        "rail",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "segment"
+      ],
+      "to": [
+        "road",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "water"
+      ],
+      "to": [
+        "c_line",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "water"
+      ],
+      "to": [
+        "w_area",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "p_height",
+        "Output"
+      ],
+      "to": [
+        "p_of",
+        "Requestor"
+      ]
+    },
+    {
+      "from": [
+        "p_of",
+        "Merged"
+      ],
+      "to": [
+        "p_tall",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "p_tall",
+        "Passed"
+      ],
+      "to": [
+        "t_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "parks",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "plain",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "quarters",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rail",
+        "Passed"
+      ],
+      "to": [
+        "r_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "road",
+        "Passed"
+      ],
+      "to": [
+        "s_kind0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "row",
+        "Passed"
+      ],
+      "to": [
+        "h_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "s_cut",
+        "Inside"
+      ],
+      "to": [
+        "s_lane",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_cut",
+        "Inside"
+      ],
+      "to": [
+        "s_main",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_cut",
+        "Inside"
+      ],
+      "to": [
+        "s_path",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_cut",
+        "Inside"
+      ],
+      "to": [
+        "s_street",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_join",
+        "Merged"
+      ],
+      "to": [
+        "s_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "s_kind0",
+        "Output"
+      ],
+      "to": [
+        "s_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_lane",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_main",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_name",
+        "Output"
+      ],
+      "to": [
+        "s_some",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "s_path",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_some",
+        "Passed"
+      ],
+      "to": [
+        "s_join",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "s_street",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sq",
+        "Passed"
+      ],
+      "to": [
+        "sq_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sq_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sq_name",
+        "Output"
+      ],
+      "to": [
+        "sq_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "t_kind",
+        "Output"
+      ],
+      "to": [
+        "t_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "t_name",
+        "Output"
+      ],
+      "to": [
+        "b_without",
+        "Overlay"
+      ]
+    },
+    {
+      "from": [
+        "t_name",
+        "Output"
+      ],
+      "to": [
+        "o_h",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towers",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "town_cut",
+        "Inside"
+      ],
+      "to": [
+        "oldtown",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town_cut",
+        "Inside"
+      ],
+      "to": [
+        "quarters",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town_kind",
+        "Output"
+      ],
+      "to": [
+        "town_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "town_kind",
+        "Output"
+      ],
+      "to": [
+        "whole",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town_name",
+        "Output"
+      ],
+      "to": [
+        "town_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town_pick",
+        "Passed"
+      ],
+      "to": [
+        "town_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "tr_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "tree",
+        "Passed"
+      ],
+      "to": [
+        "tr_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "w_area",
+        "Passed"
+      ],
+      "to": [
+        "w_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "w_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "w_kind",
+        "Output"
+      ],
+      "to": [
+        "w_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "w_name",
+        "Output"
+      ],
+      "to": [
+        "w_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "whole",
+        "Passed"
+      ],
+      "to": [
+        "around",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "woods",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 3271.0,
+      "y": 1599.0,
+      "w": 203.0,
+      "h": 752.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -157.0,
+      "y": 1854.0,
+      "w": 245.0,
+      "h": 473.0,
+      "locked": true
+    }
+  ]
+}

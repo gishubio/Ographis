@@ -37,7 +37,7 @@
       "type": "Writer",
       "comment": "Footprints as OpenUSD",
       "x": 580,
-      "y": 160,
+      "y": 217,
       "params": {
         "path": "out/footprints.usda",
         "usd_layers": "roof"
@@ -48,7 +48,7 @@
       "type": "Reader",
       "comment": "Footprints",
       "x": 300,
-      "y": 160,
+      "y": 217,
       "params": {
         "path": "pointcloud/footprints.geojson"
       }

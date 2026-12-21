@@ -5,102 +5,106 @@
     {
       "id": "areas",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
         "path": "subregions.gpkg"
       },
       "comment": "Subregions"
     },
     {
-      "id": "areas_sweref",
-      "type": "Reprojector",
-      "x": 240,
-      "y": 20,
-      "params": {
-        "crs": "EPSG:3006"
-      },
-      "comment": "Subregions in metres"
-    },
-    {
-      "id": "area",
-      "type": "AreaCalculator",
-      "x": 460,
-      "y": 20,
-      "params": {
-        "name": "area_km2",
-        "unit": "km2",
-        "decimals": "0"
-      },
-      "comment": "Area of each subregion in km²"
-    },
-    {
       "id": "towns",
       "type": "Reader",
-      "x": 20,
-      "y": 200,
+      "name": "Input",
+      "x": 20.0,
+      "y": 217.0,
       "params": {
-        "path": "towns.csv",
-        "crs": "EPSG:4326"
+        "crs": "EPSG:4326",
+        "path": "towns.csv"
       },
       "comment": "Towns with their population"
     },
     {
-      "id": "towns_sweref",
-      "type": "Reprojector",
-      "x": 240,
-      "y": 200,
-      "params": {
-        "crs": "EPSG:3006"
-      },
-      "comment": "Towns in metres"
-    },
-    {
       "id": "commuting",
       "type": "Reader",
-      "x": 20,
-      "y": 380,
+      "name": "Input",
+      "x": 20.0,
+      "y": 436.0,
       "params": {
         "path": "commuting.csv"
       },
       "comment": "Commuters between towns (made-up example numbers)"
     },
     {
+      "id": "areas_sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 20.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "Subregions in metres"
+    },
+    {
+      "id": "towns_sweref",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 217.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "Towns in metres"
+    },
+    {
+      "id": "area",
+      "type": "AreaCalculator",
+      "name": "Calculate area and length",
+      "x": 544.0,
+      "y": 20.0,
+      "params": {
+        "decimals": "0",
+        "name": "area_km2",
+        "unit": "km2"
+      },
+      "comment": "Area of each subregion in km²"
+    },
+    {
       "id": "flows",
       "type": "FlowLines",
-      "x": 460,
-      "y": 300,
+      "name": "Flow lines",
+      "x": 544.0,
+      "y": 356.0,
       "params": {
+        "_port_order": {
+          "in": [
+            "Places",
+            "Flows"
+          ]
+        },
+        "bend": "18",
         "from": "from",
-        "to": "to",
-        "value": "people",
         "id": "name",
-        "bend": "18"
+        "to": "to",
+        "value": "people"
       },
       "comment": "A curved line for each flow"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 700,
-      "y": 160,
+      "name": "Draw map",
+      "x": 819.0,
+      "y": 160.0,
       "params": {
-        "size_as": "scale",
-        "map_scale": "1300000",
-        "paper": "a4l",
-        "print_dpi": "150",
         "crs": "EPSG:3006",
-        "title": "Commuting in Västra Götaland",
-        "subtitle": "People who commute between the larger towns (made-up example numbers)",
+        "grid": "degrees",
         "inset": "name = 'Göteborg'",
         "inset_corner": "bottom-left",
         "inset_size": "22",
         "knockout": "yes",
-        "simplify": "yes",
-        "legend": "top-right",
-        "scale_bar": "bottom-right",
-        "grid": "degrees",
-        "source": "Example data in Ographis",
         "layers": [
           {
             "from": "flows:Lines",
@@ -142,15 +146,26 @@
             "label_colour": "#5a6470",
             "label_spaced": false
           }
-        ]
+        ],
+        "legend": "top-right",
+        "map_scale": "1300000",
+        "paper": "a4l",
+        "print_dpi": "150",
+        "scale_bar": "bottom-right",
+        "simplify": "yes",
+        "size_as": "scale",
+        "source": "Example data in Ographis",
+        "subtitle": "People who commute between the larger towns (made-up example numbers)",
+        "title": "Commuting in Västra Götaland"
       },
       "comment": "Flow map at 1:1 300 000 on A4, with an inset of Göteborg"
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 960,
-      "y": 100,
+      "name": "Output",
+      "x": 1094.0,
+      "y": 100.0,
       "params": {
         "path": "out/commuting.png"
       },
@@ -159,8 +174,9 @@
     {
       "id": "pdf",
       "type": "Writer",
-      "x": 960,
-      "y": 220,
+      "name": "Output",
+      "x": 1094.0,
+      "y": 276.0,
       "params": {
         "path": "out/commuting.pdf"
       },
@@ -168,6 +184,16 @@
     }
   ],
   "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
     {
       "from": [
         "areas",
@@ -190,32 +216,12 @@
     },
     {
       "from": [
-        "towns",
-        "Output"
-      ],
-      "to": [
-        "towns_sweref",
-        "Input"
-      ]
-    },
-    {
-      "from": [
         "commuting",
         "Output"
       ],
       "to": [
         "flows",
         "Flows"
-      ]
-    },
-    {
-      "from": [
-        "towns_sweref",
-        "Reprojected"
-      ],
-      "to": [
-        "flows",
-        "Places"
       ]
     },
     {
@@ -230,22 +236,12 @@
     },
     {
       "from": [
-        "towns_sweref",
-        "Reprojected"
+        "map",
+        "Map"
       ],
       "to": [
-        "map",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "area",
-        "Output"
-      ],
-      "to": [
-        "map",
-        "Layers"
+        "pdf",
+        "Input"
       ]
     },
     {
@@ -260,13 +256,70 @@
     },
     {
       "from": [
-        "map",
-        "Map"
+        "towns",
+        "Output"
       ],
       "to": [
-        "pdf",
+        "towns_sweref",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "towns_sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "flows",
+        "Places"
+      ]
+    },
+    {
+      "from": [
+        "towns_sweref",
+        "Reprojected"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -68.0,
+      "w": 206.0,
+      "h": 611.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1074.0,
+      "y": 12.0,
+      "w": 163.0,
+      "h": 358.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Process data",
+      "x": 249.0,
+      "y": -68.0,
+      "w": 506.0,
+      "h": 550.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 799.0,
+      "y": 56.0,
+      "w": 207.0,
+      "h": 230.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

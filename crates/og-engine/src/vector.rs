@@ -5,6 +5,33 @@
 
 use tiny_skia::{FillRule, Paint, Path, PathSegment, Pixmap, PixmapPaint, PixmapRef, Rect, Stroke, Transform};
 
+/// Boxes that strokes leave out, shared by the strokes drawn while they were the same.
+type Holes = std::sync::Arc<Vec<[f32; 4]>>;
+
+/// The box around the points of segments: left, top, right, bottom.
+fn bounds(segs: &[Seg]) -> [f32; 4] {
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    let mut add = |x: f32, y: f32| {
+        b = [b[0].min(x), b[1].min(y), b[2].max(x), b[3].max(y)];
+    };
+    for s in segs {
+        match *s {
+            Seg::Move(x, y) | Seg::Line(x, y) => add(x, y),
+            Seg::Quad(a, b, c, d) => {
+                add(a, b);
+                add(c, d);
+            }
+            Seg::Cubic(a, b, c, d, e, f) => {
+                add(a, b);
+                add(c, d);
+                add(e, f);
+            }
+            Seg::Close => {}
+        }
+    }
+    b
+}
+
 /// A piece of a path, in pixels of the picture, y downwards.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Seg {
@@ -30,8 +57,9 @@ pub enum Op {
         dash: Vec<f32>,
         round_cap: bool,
         round_join: bool,
-        /// Boxes the stroke is not drawn in, such as under the labels of a map.
-        holes: Vec<[f32; 4]>,
+        /// Boxes the stroke is not drawn in, such as under the labels of a map: shared by
+        /// the strokes drawn while they were the same.
+        holes: std::sync::Arc<Vec<[f32; 4]>>,
     },
     /// A picture, not premultiplied, laid at x, y in pixels.
     Image {
@@ -84,7 +112,7 @@ pub struct Canvas {
     size: usize,
     /// Boxes that strokes leave out, such as where the labels of a map go, and the mask that
     /// does it on the picture.
-    holes: Vec<[f32; 4]>,
+    holes: std::sync::Arc<Vec<[f32; 4]>>,
     hole_mask: Option<tiny_skia::Mask>,
     /// The shape that what is drawn is clipped to, as a mask, and how it is laid on.
     clip: Option<(Path, bool)>,
@@ -144,7 +172,7 @@ impl Canvas {
             starts: Vec::new(),
             opacity: 1.0,
             size: 0,
-            holes: Vec::new(),
+            holes: Default::default(),
             hole_mask: None,
             clip: None,
             clip_mask: None,
@@ -168,7 +196,7 @@ impl Canvas {
         }
         // The holes for labels are within the clip too.
         if !self.holes.is_empty() {
-            self.set_holes(self.holes.clone());
+            self.set_holes(self.holes.to_vec());
         }
     }
 
@@ -224,7 +252,12 @@ impl Canvas {
             }
             m
         };
-        self.holes = holes;
+        self.holes = std::sync::Arc::new(holes);
+    }
+
+    /// The boxes strokes leave out now, as `set_holes` gave them.
+    pub fn holes(&self) -> Vec<[f32; 4]> {
+        self.holes.to_vec()
     }
 
     pub fn width(&self) -> u32 {
@@ -328,6 +361,24 @@ impl Canvas {
         if let (true, Some(rgba)) = (self.kept.is_some(), colour_of(paint)) {
             let segs = segments(path, ts);
             let n = segs.len();
+            // Only the holes the stroke reaches: a short stroke among many labels carries few.
+            let holes = if self.holes.is_empty() {
+                self.holes.clone()
+            } else {
+                let reach = stroke.width.max(1.0);
+                let b = bounds(&segs);
+                let near: Vec<[f32; 4]> = self
+                    .holes
+                    .iter()
+                    .filter(|h| h[0] <= b[2] + reach && h[2] >= b[0] - reach && h[1] <= b[3] + reach && h[3] >= b[1] - reach)
+                    .copied()
+                    .collect();
+                if near.len() == self.holes.len() {
+                    self.holes.clone()
+                } else {
+                    std::sync::Arc::new(near)
+                }
+            };
             let op = Op::Stroke {
                 path: segs,
                 rgba,
@@ -335,7 +386,7 @@ impl Canvas {
                 dash: stroke.dash.as_ref().map(dash_of).unwrap_or_default(),
                 round_cap: stroke.line_cap == tiny_skia::LineCap::Round,
                 round_join: stroke.line_join == tiny_skia::LineJoin::Round,
-                holes: self.holes.clone(),
+                holes,
             };
             self.keep(op, n);
         }
@@ -393,6 +444,7 @@ impl Canvas {
         // Within the rectangle of the picture, as it was on its own canvas.
         let frame = vec![Seg::Move(x, y), Seg::Line(x + pic.width, y), Seg::Line(x + pic.width, y + pic.height), Seg::Line(x, y + pic.height), Seg::Close];
         self.keep(Op::Clip { path: frame.clone(), even_odd: false }, 5);
+        let mut moved_holes: Option<(Holes, Holes)> = None;
         for (i, op) in pic.ops.iter().enumerate() {
             if let Some(&(_, k)) = pic.starts.iter().find(|s| s.0 == i) {
                 if let Some(name) = pic.layers.get(k).cloned() {
@@ -408,7 +460,15 @@ impl Canvas {
                     dash: dash.clone(),
                     round_cap: *round_cap,
                     round_join: *round_join,
-                    holes: holes.iter().map(|h| [h[0] + x, h[1] + y, h[2] + x, h[3] + y]).collect(),
+                    holes: match &moved_holes {
+                        // The strokes that shared their holes share them moved, too.
+                        Some((from, to)) if std::sync::Arc::ptr_eq(from, holes) => to.clone(),
+                        _ => {
+                            let to = std::sync::Arc::new(holes.iter().map(|h| [h[0] + x, h[1] + y, h[2] + x, h[3] + y]).collect::<Vec<_>>());
+                            moved_holes = Some((holes.clone(), to.clone()));
+                            to
+                        }
+                    },
                 },
                 Op::Image { x: ix, y: iy, width, height, rgba, opacity } => {
                     Op::Image { x: ix + x, y: iy + y, width: *width, height: *height, rgba: rgba.clone(), opacity: *opacity }

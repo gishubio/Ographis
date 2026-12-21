@@ -26,7 +26,7 @@
       "type": "Reader",
       "name": "Input",
       "x": 20.0,
-      "y": 299.0,
+      "y": 301.0,
       "params": {
         "keep_download": "true",
         "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
@@ -56,7 +56,7 @@
       "type": "Tester",
       "name": "Test",
       "x": 305.0,
-      "y": 301.0,
+      "y": 303.0,
       "params": {
         "test": "ADM0_A3 = 'SWE'"
       },
@@ -72,7 +72,7 @@
       "id": "points",
       "type": "PointCreator",
       "name": "Create points from x and y",
-      "x": 505.0,
+      "x": 579.0,
       "y": 23.0,
       "params": {
         "crs": "EPSG:4326",
@@ -91,8 +91,8 @@
       "id": "sweden_sweref",
       "type": "Reprojector",
       "name": "Reproject",
-      "x": 525.0,
-      "y": 301.0,
+      "x": 599.0,
+      "y": 303.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -108,7 +108,7 @@
       "id": "sweref",
       "type": "Reprojector",
       "name": "Reproject",
-      "x": 758.0,
+      "x": 874.0,
       "y": 22.0,
       "params": {
         "crs": "EPSG:3006"
@@ -125,7 +125,7 @@
       "id": "hexagons",
       "type": "GridCreator",
       "name": "Create grid",
-      "x": 782.0,
+      "x": 898.0,
       "y": 263.0,
       "params": {
         "keep": "touching",
@@ -144,7 +144,7 @@
       "id": "counted",
       "type": "SpatialJoiner",
       "name": "Join by location",
-      "x": 1025.0,
+      "x": 1151.0,
       "y": 162.0,
       "params": {
         "_port_order": {
@@ -163,7 +163,7 @@
       "id": "some",
       "type": "Tester",
       "name": "Test",
-      "x": 1245.0,
+      "x": 1426.0,
       "y": 162.0,
       "params": {
         "test": "observations > 0"
@@ -180,8 +180,8 @@
       "id": "map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 1469.0,
-      "y": 373.0,
+      "x": 1703.0,
+      "y": 375.0,
       "params": {
         "background": "#ffffff",
         "crs": "EPSG:3006",
@@ -225,16 +225,16 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 1668.0,
-      "y": 371.0,
+      "x": 1924.0,
+      "y": 373.0,
       "params": {
         "path": "out/lynx_sweden.png"
       },
-      "comment": "Map as PNG",
+      "comment": "PNG",
       "comment_box": [
-        12.0,
-        -43.0,
-        83.0,
+        35.0,
+        -42.0,
+        40.0,
         26.0
       ]
     }
@@ -366,34 +366,34 @@
       "name": "Input",
       "x": 0.0,
       "y": -116.0,
-      "w": 219.0,
-      "h": 561.0,
+      "w": 247.0,
+      "h": 571.0,
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1648.0,
-      "y": 284.0,
-      "w": 147.0,
-      "h": 181.0,
+      "x": 1904.0,
+      "y": 282.0,
+      "w": 162.0,
+      "h": 192.0,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Prepare data for map",
       "x": 272.0,
-      "y": -66.0,
-      "w": 1109.0,
-      "h": 500.0,
+      "y": -79.0,
+      "w": 1355.0,
+      "h": 526.0,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Create map",
-      "x": 1426.0,
-      "y": 268.0,
-      "w": 185.0,
-      "h": 230.0,
+      "x": 1660.0,
+      "y": 267.0,
+      "w": 196.0,
+      "h": 252.0,
       "color": "orange",
       "locked": true
     }

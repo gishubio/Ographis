@@ -218,12 +218,15 @@ const COST_PARAMS: &[ParamSpec] = &[ParamSpec {
 /// The least cost of going from the cells that are set to every other, over a raster of the
 /// cost of crossing each cell per unit of distance (Dijkstra on the eight neighbours). Empty
 /// cells cannot be crossed.
-pub fn cost_distance(cost: &Grid, sources: &[usize], reach: Option<f64>) -> Vec<f64> {
+/// With the costs, for each cell the cell it is best reached from, so that the way there
+/// can be followed back; u32::MAX for none.
+pub fn cost_distance_from(cost: &Grid, sources: &[usize], reach: Option<f64>) -> (Vec<f64>, Vec<u32>) {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
     let (w, h) = (cost.width, cost.height);
     let (cw, ch) = (cost.geotransform[1].abs(), cost.geotransform[5].abs());
     let mut best = vec![f64::INFINITY; w * h];
+    let mut from = vec![u32::MAX; w * h];
     let mut heap: BinaryHeap<Reverse<(u64, u32)>> = BinaryHeap::new();
     for &s in sources {
         if !cost.values[s].is_nan() {
@@ -258,11 +261,64 @@ pub fn cost_distance(cost: &Grid, sources: &[usize], reach: Option<f64>) -> Vec<
             let nd = d + len * (here + there as f64) / 2.0;
             if nd < best[j] {
                 best[j] = nd;
+                from[j] = i as u32;
                 heap.push(Reverse((nd.to_bits(), j as u32)));
             }
         }
     }
-    best
+    (best, from)
+}
+
+/// The cell itself when it has a value, or else the nearest that has, within three cells.
+fn nearest_open(cost: &Grid, i: usize) -> usize {
+    let open = |j: usize| cost.values[j].is_finite() && cost.values[j] >= 0.0;
+    if open(i) {
+        return i;
+    }
+    let (w, h) = (cost.width as isize, cost.height as isize);
+    let (c, r) = ((i % cost.width) as isize, (i / cost.width) as isize);
+    let mut best: Option<(isize, usize)> = None;
+    for dr in -3..=3isize {
+        for dc in -3..=3isize {
+            let (cc, rr) = (c + dc, r + dr);
+            if cc < 0 || rr < 0 || cc >= w || rr >= h {
+                continue;
+            }
+            let j = (rr * w + cc) as usize;
+            let d = dc * dc + dr * dr;
+            if open(j) && best.is_none_or(|(bd, _)| d < bd) {
+                best = Some((d, j));
+            }
+        }
+    }
+    best.map_or(i, |(_, j)| j)
+}
+
+/// The way back from a cell to where it was reached from, as the middles of the cells from
+/// the start to the cell, with the points along straight runs left out.
+fn way_back(cost: &Grid, from: &[u32], end: usize) -> Vec<(f64, f64)> {
+    let gt = cost.geotransform;
+    let w = cost.width;
+    let mut cells = vec![end];
+    let mut at = end;
+    while from[at] != u32::MAX && cells.len() <= from.len() {
+        at = from[at] as usize;
+        cells.push(at);
+    }
+    cells.reverse();
+    let middle = |i: usize| (gt[0] + ((i % w) as f64 + 0.5) * gt[1], gt[3] + ((i / w) as f64 + 0.5) * gt[5]);
+    let mut out: Vec<(f64, f64)> = Vec::with_capacity(cells.len());
+    for (k, &i) in cells.iter().enumerate() {
+        // A cell on the line from the one before to the one after adds nothing.
+        if k > 0 && k + 1 < cells.len() {
+            let (a, b, c) = (cells[k - 1] as isize, i as isize, cells[k + 1] as isize);
+            if b - a == c - b {
+                continue;
+            }
+        }
+        out.push(middle(i));
+    }
+    out
 }
 
 fn run_cost(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -280,6 +336,11 @@ fn run_cost(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     for g in geoms.iter().flatten() {
         cells.of_geometry(g, &mut sources);
     }
+    // A place on an empty cell, such as a town on the coast of a raster cut to the land,
+    // starts from the nearest cell that is not.
+    for s in sources.iter_mut() {
+        *s = nearest_open(cost, *s);
+    }
     if sources.is_empty() {
         return err("No feature on From lies on the cost raster. Connect the places to start from, within the raster.");
     }
@@ -287,11 +348,50 @@ fn run_cost(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         ctx.notes.warn("Cells with a cost below 0 cannot be crossed, as empty cells.");
     }
     let reach = number_param(p, "reach", "As far as")?.filter(|r| *r > 0.0);
-    let d = cost_distance(cost, &sources, reach);
+    let (d, came) = cost_distance_from(cost, &sources, reach);
+    // The ways of least cost to the places on To, each from the nearest place on From.
+    let to = input(inp, "To");
+    let mut paths = Table { fields: to.fields.clone(), crs: cost.crs.or(to.crs), ..Default::default() };
+    paths.fields.push(Field::new("cost", FieldType::Real));
+    if !to.features.is_empty() {
+        let mut goals: Vec<Option<Geometry<f64>>> = to.features.iter().map(|f| f.geom.clone()).collect();
+        if let (Some(a), Some(b)) = (to.crs, cost.crs) {
+            if a != b {
+                let be = ctx.backend("Reprojecting to the raster")?;
+                geom::transform_all(goals.iter_mut().flatten(), |xs, ys| be.transform(a, b, xs, ys))?;
+            }
+        }
+        let mut missed = 0;
+        for (f, g) in to.features.iter().zip(&goals) {
+            let mut here = Vec::new();
+            if let Some(g) = g {
+                cells.of_geometry(g, &mut here);
+            }
+            for c in here.iter_mut() {
+                *c = nearest_open(cost, *c);
+            }
+            // Of the cells of an area or a line, the one that is cheapest to reach.
+            let end = here.into_iter().filter(|i| d[*i].is_finite() && reach.is_none_or(|r| d[*i] <= r)).min_by(|a, b| d[*a].total_cmp(&d[*b]));
+            let Some(end) = end else {
+                missed += 1;
+                continue;
+            };
+            let mut pts = way_back(cost, &came, end);
+            if pts.len() == 1 {
+                pts.push(pts[0]);
+            }
+            let mut attrs = f.attrs.clone();
+            attrs.push(Value::Real(d[end]));
+            paths.features.push(Feature { attrs, geom: Some(Geometry::LineString(geo::LineString::from(pts))), z: None });
+        }
+        if missed > 0 {
+            ctx.notes.warn(format!("{} of the places on To cannot be reached from From, or lie off the raster: they have no way.", missed));
+        }
+    }
     let values = d.into_iter().map(|x| if x.is_finite() && reach.is_none_or(|r| x <= r) { x as f32 } else { f32::NAN }).collect();
     let out = Grid { values, bands: Vec::new(), meta: Default::default(), ..cost.clone() };
     note_grid(&out, ctx);
-    Ok(vec![("Raster".into(), out.into_table())])
+    Ok(vec![("Raster".into(), out.into_table()), ("Paths".into(), paths)])
 }
 
 // ---------- Thin point cloud (PointThinner) ----------
@@ -700,9 +800,9 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Raster",
-        desc: "The least cost of getting from the places on From to every cell, over a raster of what it costs to cross each cell, such as minutes per metre through forest, bog and fields. Empty cells cannot be crossed. Where there are no roads, how far one comes on foot or in a forest machine.",
-        inputs: &["Cost", "From"],
-        outputs: &["Raster"],
+        desc: "The least cost of getting from the places on From to every cell, over a raster of what it costs to cross each cell, such as minutes per metre through forest, bog and fields. Empty cells cannot be crossed. Where there are no roads, how far one comes on foot or in a forest machine. Places on To get the way of least cost there on Paths, from the nearest place on From, with what it costs.",
+        inputs: &["Cost", "From", "To"],
+        outputs: &["Raster", "Paths"],
         ports: None,
         params: COST_PARAMS,
         run: run_cost,
@@ -762,7 +862,7 @@ mod tests {
         for r in 0..9 {
             cost.values[r * 10 + 5] = 100.0;
         }
-        let d = cost_distance(&cost, &[0], None);
+        let d = cost_distance_from(&cost, &[0], None).0;
         assert_eq!(d[4], 4.0);
         assert!(d[6] < 100.0 && d[6] > 15.0, "round the wall rather than through it: {}", d[6]);
     }

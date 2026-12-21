@@ -6,8 +6,8 @@
       "id": "afr",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -12.0,
-      "y": 94.0,
+      "x": -12,
+      "y": 94,
       "params": {
         "cache": "disk",
         "connection": "SCB företagsregister",
@@ -26,8 +26,8 @@
       "id": "items",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 280.0,
-      "y": 40.0,
+      "x": 280,
+      "y": 40,
       "params": {
         "attribute": "_response",
         "path": "arbetsstallen"
@@ -38,8 +38,8 @@
       "id": "municipality",
       "type": "Tester",
       "name": "Test",
-      "x": 540.0,
-      "y": 40.0,
+      "x": 555,
+      "y": 40,
       "params": {
         "test": "\"belagenhetsadress.kommun\" = '$(municipality)' OR upper(\"belagenhetsadress.kommun\") = upper('$(municipality_name)')"
       },
@@ -49,8 +49,8 @@
       "id": "points",
       "type": "PointCreator",
       "name": "Create points from x and y",
-      "x": 835.0,
-      "y": 58.0,
+      "x": 850,
+      "y": 58,
       "params": {
         "crs": "EPSG:3006",
         "x": "geografiskInformation.ostKoordinatAdressSW",
@@ -62,8 +62,8 @@
       "id": "out",
       "type": "Writer",
       "name": "Output",
-      "x": 1135.0,
-      "y": -3.0,
+      "x": 1150,
+      "y": -3,
       "params": {
         "path": "out/workplaces_$(municipality).gpkg"
       },
@@ -79,8 +79,8 @@
       "id": "no_xy",
       "type": "Writer",
       "name": "Output",
-      "x": 1136.0,
-      "y": 191.0,
+      "x": 1151,
+      "y": 209,
       "params": {
         "path": "out/workplaces_$(municipality)_without_coordinates.csv"
       },
@@ -148,36 +148,36 @@
   "groups": [
     {
       "name": "Input",
-      "x": -42.0,
-      "y": -68.0,
-      "w": 223.0,
-      "h": 304.0,
+      "x": -42,
+      "y": -72,
+      "w": 257,
+      "h": 325,
       "locked": true
     },
     {
       "name": "Manage JSON and filter by municipality",
-      "x": 254.0,
-      "y": -72.0,
-      "w": 491.0,
-      "h": 311.0,
+      "x": 254,
+      "y": -81,
+      "w": 528,
+      "h": 327,
       "color": "orange",
       "locked": true
     },
     {
       "name": "Geometry",
-      "x": 810.0,
-      "y": -88.0,
-      "w": 244.0,
-      "h": 330.0,
+      "x": 825,
+      "y": -93,
+      "w": 252,
+      "h": 342,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1117.0,
-      "y": -85.0,
-      "w": 219.0,
-      "h": 397.0,
+      "x": 1132,
+      "y": -103,
+      "w": 247,
+      "h": 433,
       "color": "pink",
       "locked": true
     }
@@ -185,8 +185,8 @@
   "notes": [
     {
       "text": "Task\nDownload data for workplaces from Statistics Sweden´s Business Register, https://www.scb.se/en/services/ordering-data-and-statistics/statistics-swedens-business-register/.\n\nAPI documentation, https://www.scb.se/vara-tjanster/bestall-data-och-statistik/foretagsregistret/avgiftsfria-uppgifter-i-foretagsregistret/",
-      "x": 191.0,
-      "y": -274.0,
+      "x": 191,
+      "y": -274,
       "w": 851.0,
       "h": 89.0
     }

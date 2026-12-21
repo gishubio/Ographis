@@ -29,6 +29,19 @@ pub(super) const LEGEND_PLACES: &[(&str, &str)] = &[
     ("top-right", "Upper right"),
 ];
 
+/// Where the legend goes: in a corner or the middle of an edge of the map, or outside it.
+const LEGEND_WHERE: &[(&str, &str)] = &[
+    ("none", "None"),
+    ("bottom-left", "Lower left"),
+    ("bottom-center", "Lower middle"),
+    ("bottom-right", "Lower right"),
+    ("top-left", "Upper left"),
+    ("top-center", "Upper middle"),
+    ("top-right", "Upper right"),
+    ("beside", "Beside the map, on the right"),
+    ("under", "Under the map, across it"),
+];
+
 const CORNERS: &[(&str, &str)] = &[
     ("bottom-left", "Lower left"),
     ("bottom-center", "Lower middle"),
@@ -143,12 +156,19 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "legend",
         label: "Legend",
-        kind: ParamKind::Choice(LEGEND_PLACES),
+        kind: ParamKind::Choice(LEGEND_WHERE),
         default: "none",
-        hint: "A box with the layers and what their colours and sizes stand for",
+        hint: "A box with the layers and what their colours and sizes stand for. Beside or under the map it has a space of its own and covers none of the map: the map keeps its size and the picture grows by the space of the legend",
     },
     ParamSpec { key: "legend_title", label: "Title of the legend", kind: ParamKind::Text, default: "", hint: "" },
     ParamSpec { key: "legend_columns", label: "Legend columns", kind: ParamKind::Text, default: "1", hint: "Its rows in this many columns, for a long legend" },
+    ParamSpec {
+        key: "legend_size",
+        label: "Legend size in %",
+        kind: ParamKind::Text,
+        default: "100",
+        hint: "Its text and symbols larger or smaller than they are of themselves, such as 150 for a legend read from further away on a poster",
+    },
     ParamSpec { key: "legend_fill", label: "Legend box", kind: ParamKind::Text, default: "", hint: "The colour of its box, such as #ffffffe6, or none. Empty: white, a little see-through" },
     ParamSpec { key: "legend_line", label: "Legend edge", kind: ParamKind::Text, default: "", hint: "The colour of the edge of its box, or none. Empty: light grey" },
     ParamSpec {
@@ -178,7 +198,7 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "north_style",
         label: "North arrow as",
-        kind: ParamKind::Choice(&[("arrow", "An arrow, half dark"), ("simple", "A thin arrow"), ("star", "A compass star")]),
+        kind: ParamKind::Choice(&[("arrow", "An arrow, half dark"), ("simple", "A thin arrow"), ("star", "A compass star"), ("rose", "A compass rose")]),
         default: "arrow",
         hint: "",
     },
@@ -204,11 +224,39 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         hint: "In the units of the map, such as 1000 for every km in SWEREF 99 TM, or in degrees for a grid of degrees. Empty gives a round number by the size",
     },
     ParamSpec {
+        key: "grid_degrees_as",
+        label: "Degrees written as",
+        kind: ParamKind::Choice(&[("", "Decimals: 5,25°E"), ("minutes", "Degrees and minutes: 5°15′E")]),
+        default: "",
+        hint: "How the lines of a grid of degrees are named in the edge. With minutes, seconds are added where the lines need them",
+    },
+    ParamSpec {
         key: "index_grid",
         label: "Index squares across",
         kind: ParamKind::Text,
         default: "",
         hint: "Squares named A, B, C across and 1, 2, 3 down, as on a town map, this many across; Register then gives the square of each name. Empty: none",
+    },
+    ParamSpec {
+        key: "index_list",
+        label: "Index printed",
+        kind: ParamKind::Choice(&[("none", "Not on the map"), ("beside", "Beside the map"), ("under", "Under the map")]),
+        default: "none",
+        hint: "The names and their squares printed in columns in a space of their own, as on a town map; the picture grows by it. Needs index squares",
+    },
+    ParamSpec {
+        key: "index_list_of",
+        label: "Index of the layers",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The layers whose names are printed in the index, by their names separated by commas, such as streets, squares. Empty: all that have labels",
+    },
+    ParamSpec {
+        key: "index_list_title",
+        label: "Index heading",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The heading over the index, such as Streets and squares. Empty: Index",
     },
     ParamSpec {
         key: "vision",
@@ -240,7 +288,11 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
     ParamSpec {
         key: "map_frame",
         label: "Frame",
-        kind: ParamKind::Choice(&[("none", "None"), ("frame", "A frame, with the coordinates outside it")]),
+        kind: ParamKind::Choice(&[
+            ("none", "None"),
+            ("frame", "A frame, with the coordinates outside it"),
+            ("fields", "A frame with dark and light fields between the lines of the grid, as on an old map"),
+        ]),
         default: "none",
         hint: "A line around the map with a white margin, where the coordinates of the grid are written, as on a printed map",
     },
@@ -281,6 +333,27 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         hint: "A colour for a box behind the title and the subtitle, such as #ffffff, or #ffffffcc to let a little show through. Empty: no box",
     },
     ParamSpec { key: "title_line", label: "Edge of the box", kind: ParamKind::Text, default: "", hint: "A colour for the edge of the box, such as #888888. Empty: no edge" },
+    ParamSpec {
+        key: "overview_focus",
+        label: "Overview stands out",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "An expression for the areas on Overview that stand out in a colour of their own, such as name = 'Switzerland'. Empty: none",
+    },
+    ParamSpec {
+        key: "overview_focus_fill",
+        label: "Overview, those that stand out",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "Their colour, such as #f3d9a4. Empty: a light ochre",
+    },
+    ParamSpec {
+        key: "title_border",
+        label: "Edge as",
+        kind: ParamKind::Choice(&[("single", "One line"), ("double", "Two lines, as a cartouche")]),
+        default: "single",
+        hint: "With an edge colour: one line around the box, or a heavier line with a thin one inside it",
+    },
     ParamSpec { key: "title_font", label: "Font", kind: ParamKind::FileOpen, default: "", hint: "A font file, such as a TTF or an OTF from C:\\Windows\\Fonts. Empty: the built-in one" },
     ParamSpec { key: "title_size", label: "Title size", kind: ParamKind::Text, default: "26", hint: "In pixels on a map 800 pixels high: larger maps have it larger" },
     ParamSpec { key: "title_colour", label: "Title colour", kind: ParamKind::Text, default: "#111111", hint: "" },
@@ -300,7 +373,7 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         label: "Inset of",
         kind: ParamKind::Text,
         default: "",
-        hint: "An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', with a frame on the map where it is. Empty: none",
+        hint: "An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', or of a rectangle west, south, east, north in the coordinates of the map, such as 2633000, 1154500, 2637500, 1158500, with a frame on the map where it is. Empty: none",
     },
     ParamSpec { key: "inset_corner", label: "Inset in the corner", kind: ParamKind::Choice(CORNERS), default: "top-right", hint: "" },
     ParamSpec {
@@ -351,6 +424,13 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "The name of a layer of points, such as basins and straits: those near the line are written over the profile where they are along it, by their attribute name or the first with text",
     },
+    ParamSpec {
+        key: "profile_rocks",
+        label: "Profile coloured by",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The name of a layer of areas, such as the rocks of a geological map: the ground of the profile is coloured as the areas the line crosses, as the map colours them, as a simple section. Empty: one colour",
+    },
     ParamSpec { key: "profile_size", label: "Profile width in %", kind: ParamKind::Text, default: "34", hint: "Of the width of the map" },
     ParamSpec { key: "inset_size", label: "Inset width in %", kind: ParamKind::Text, default: "30", hint: "Of the width of the map" },
     ParamSpec {
@@ -372,7 +452,14 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         label: "Notes on the map",
         kind: ParamKind::Text,
         default: "",
-        hint: "One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line",
+        hint: "One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line. A long note is wrapped, the words before its first colon in bold as its heading",
+    },
+    ParamSpec {
+        key: "notes_size",
+        label: "Notes size in %",
+        kind: ParamKind::Text,
+        default: "100",
+        hint: "The text of the notes larger or smaller than it is of itself, such as 150 on a poster",
     },
     ParamSpec {
         key: "map_font",
@@ -430,7 +517,21 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         label: "Around the areas",
         kind: ParamKind::Choice(&[("none", "Nothing"), ("shadow", "A soft shadow"), ("waterlines", "Lines along the coast")]),
         default: "none",
-        hint: "Under the layers, around the areas the map is about",
+        hint: "Around the areas the map is about: a soft shadow that falls outwards from them, or lines along their coast under the layers",
+    },
+    ParamSpec {
+        key: "focus_line",
+        label: "Line around the areas",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "The colour of the line around the areas the map is about, such as #7a5a3a, or none for no line. Empty: dark grey",
+    },
+    ParamSpec {
+        key: "focus_line_width",
+        label: "Its width",
+        kind: ParamKind::Text,
+        default: "1.3",
+        hint: "The width of the line around the areas, in pixels as on a screen; for print as wide on paper",
     },
     ParamSpec {
         key: "simplify",
@@ -542,6 +643,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "classes",
     "cluster",
     "color_by",
+    "color_values",
     "color_by2",
     "bivariate",
     "dash",
@@ -557,6 +659,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "histogram",
     "icon",
     "icon_by",
+    "icon_names",
     "icon_style",
     "index_by",
     "index_every",
@@ -573,6 +676,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "label_halo",
     "label_halo_width",
     "label_italic",
+    "label_font",
     "label_leaders",
     "label_make_way",
     "label_min_px",
@@ -584,12 +688,15 @@ pub const LAYER_KEYS: &[&str] = &[
     "label_size",
     "label_size_by",
     "label_size_max",
+    "label_size_min",
     "label_small_caps",
     "label_spaced",
     "label_tracking",
+    "label_unique",
     "label_uphill",
     "label_upper",
     "label_upper_where",
+    "label_weight",
     "label_x",
     "label_y",
     "legend",
@@ -606,6 +713,8 @@ pub const LAYER_KEYS: &[&str] = &[
     "qml",
     "ramp",
     "raster",
+    "raster_above",
+    "raster_smooth",
     "raster_cliffs",
     "raster_colors",
     "raster_max",
@@ -628,8 +737,14 @@ pub const LAYER_KEYS: &[&str] = &[
     "stroke",
     "tanaka",
     "taper",
+    "compass",
+    "compass_lines",
     "tunnel_where",
     "waterlines",
+    "waterlines_in",
+    "extrude_by",
+    "extrude_scale",
+    "extrude_shadow",
     "width",
     "width_by",
 ];
@@ -700,8 +815,14 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
             style.index_every = r.get("index_every").and_then(|v| v.as_f64()).unwrap_or(0.0).max(0.0);
             style.band = r.get("band").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 60.0) as f32;
             style.waterlines = r.get("waterlines").and_then(|v| v.as_bool()).unwrap_or(false);
+            style.waterlines_in = r.get("waterlines_in").and_then(|v| v.as_bool()).unwrap_or(false);
+            style.extrude_by = r.get("extrude_by").and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            style.extrude_scale = r.get("extrude_scale").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 10.0) as f32;
+            style.extrude_shadow = r.get("extrude_shadow").and_then(|v| v.as_bool()).unwrap_or(false);
             style.tanaka = r.get("tanaka").and_then(|v| v.as_bool()).unwrap_or(false);
             style.taper = r.get("taper").and_then(|v| v.as_bool()).unwrap_or(false);
+            style.compass = r.get("compass").and_then(|v| v.as_str()).map(str::to_string).unwrap_or_default();
+            style.compass_lines = r.get("compass_lines").and_then(|v| v.as_f64()).unwrap_or(0.0).clamp(0.0, 128.0) as u32;
             let word = |k: &str| r.get(k).and_then(|v| v.as_str()).map(str::to_string).unwrap_or_default();
             style.width_by = word("width_by");
             style.alpha_by = word("alpha_by");
@@ -750,7 +871,29 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 dots_per: num("dots_per", 0.0).max(0.0),
                 nested: flag_of("nested"),
                 histogram: flag_of("histogram"),
-                own: Vec::new(),
+                // Colours of one's own: a value, its colour and its name in the legend, in the
+                // order of the legend; other for the values none of them has.
+                own: r
+                    .get("color_values")
+                    .and_then(|v| v.as_array())
+                    .map(|rows| {
+                        rows.iter()
+                            .filter_map(|row| {
+                                let a = row.as_array()?;
+                                let s = |v: &serde_json::Value| v.as_str().map(str::to_string).or_else(|| v.as_f64().map(crate::rasterlook::value_text));
+                                let value = s(a.first()?)?;
+                                // No colour: a heading in the legend over the rows under it.
+                                let colour = crate::mapdraw::parse_color(&s(a.get(1)?)?).ok()?.unwrap_or([0, 0, 0, 0]);
+                                let key = if value.eq_ignore_ascii_case(OTHER_VALUES) {
+                                    crate::thematic::ClassKey::Other
+                                } else {
+                                    crate::thematic::ClassKey::Value(value)
+                                };
+                                Some(crate::thematic::OwnClass { key, colour, label: a.get(2).and_then(s).unwrap_or_default() })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default(),
             };
             let d = crate::mapdraw::LabelSpec::default();
             let flag = |k: &str| r.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
@@ -786,6 +929,7 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 detail: flag("label_detail"),
                 tracking: num("label_tracking", 0.0).clamp(0.0, 2.0) as f32,
                 italic: flag("label_italic"),
+                font: text("label_font"),
                 bold_where: text("label_bold_where"),
                 min_px: num("label_min_px", 0.0).clamp(0.0, 2000.0) as f32,
                 repeat: num("label_repeat", 0.0).clamp(0.0, 20000.0) as f32,
@@ -796,8 +940,11 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 make_way: flag("label_make_way"),
                 abbreviations: text("label_abbreviations"),
                 border: flag("label_border"),
+                size_min: num("label_size_min", 0.0).clamp(0.0, 200.0) as f32,
+                unique: num("label_unique", 0.0).clamp(0.0, 5000.0) as f32,
+                weight: num("label_weight", 0.0).clamp(0.0, 1000.0) as f32,
             };
-            let icon = crate::mapdraw::IconSpec { name: text("icon"), by: text("icon_by"), style: text("icon_style") };
+            let icon = crate::mapdraw::IconSpec { name: text("icon"), by: text("icon_by"), style: text("icon_style"), names: text("icon_names") };
             let chart = crate::mapdraw::ChartSpec {
                 kind: text("chart"),
                 of: match r.get("chart_of") {
@@ -828,6 +975,8 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                     })
                     .unwrap_or_default(),
                 opacity: (num("opacity", 100.0) / 100.0).clamp(0.0, 1.0) as f32,
+                above: given("raster_above"),
+                smooth: flag("raster_smooth"),
                 marks: crate::rasterlook::Marks {
                     cliffs: num("raster_cliffs", 0.0).clamp(0.0, 89.0) as f32,
                     spot_heights: num("raster_spot_heights", 0.0).clamp(0.0, 1000.0) as usize,
@@ -897,8 +1046,26 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                 if r.style.waterlines {
                     o["waterlines"] = serde_json::json!(true);
                 }
+                if r.style.waterlines_in {
+                    o["waterlines_in"] = serde_json::json!(true);
+                }
+                if !r.style.extrude_by.is_empty() {
+                    o["extrude_by"] = serde_json::json!(r.style.extrude_by);
+                }
+                if r.style.extrude_scale > 0.0 {
+                    o["extrude_scale"] = serde_json::json!(r.style.extrude_scale);
+                }
+                if r.style.extrude_shadow {
+                    o["extrude_shadow"] = serde_json::json!(true);
+                }
                 if r.style.tanaka {
                     o["tanaka"] = serde_json::json!(true);
+                }
+                if !r.style.compass.is_empty() {
+                    o["compass"] = serde_json::json!(r.style.compass);
+                    if r.style.compass_lines > 0 {
+                        o["compass_lines"] = serde_json::json!(r.style.compass_lines);
+                    }
                 }
                 if r.style.taper {
                     o["taper"] = serde_json::json!(true);
@@ -935,6 +1102,22 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                 let mut put = |k: &str, v: serde_json::Value| {
                     o[k] = v;
                 };
+                if !t.own.is_empty() {
+                    let rows: Vec<serde_json::Value> = t
+                        .own
+                        .iter()
+                        .filter_map(|c| {
+                            let value = match &c.key {
+                                crate::thematic::ClassKey::Value(v) => v.clone(),
+                                crate::thematic::ClassKey::Other => OTHER_VALUES.to_string(),
+                                _ => return None,
+                            };
+                            let colour = if c.colour[3] == 0 { "none".to_string() } else { crate::mapdraw::color_text(Some(c.colour)) };
+                            Some(if c.label.is_empty() { serde_json::json!([value, colour]) } else { serde_json::json!([value, colour, c.label]) })
+                        })
+                        .collect();
+                    put("color_values", serde_json::Value::Array(rows));
+                }
                 for (k, v) in [
                     ("size_by", &t.size_by),
                     ("color_by", &t.color_by),
@@ -1005,6 +1188,7 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         ("label_bold_where", &l.bold_where, &d.bold_where),
                         ("label_upper_where", &l.upper_where, &d.upper_where),
                         ("label_abbreviations", &l.abbreviations, &d.abbreviations),
+                        ("label_font", &l.font, &d.font),
                     ] {
                         if v != dv {
                             put(k, serde_json::json!(v));
@@ -1036,6 +1220,9 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         ("label_min_px", l.min_px, d.min_px),
                         ("label_repeat", l.repeat, d.repeat),
                         ("label_tracking", l.tracking, d.tracking),
+                        ("label_size_min", l.size_min, d.size_min),
+                        ("label_unique", l.unique, d.unique),
+                        ("label_weight", l.weight, d.weight),
                     ] {
                         if v != dv {
                             put(k, serde_json::json!(v));
@@ -1054,7 +1241,7 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         put("label_halo", serde_json::json!(crate::mapdraw::color_text(l.halo)));
                     }
                 }
-                for (k, v) in [("icon", &r.icon.name), ("icon_by", &r.icon.by), ("icon_style", &r.icon.style)] {
+                for (k, v) in [("icon", &r.icon.name), ("icon_by", &r.icon.by), ("icon_style", &r.icon.style), ("icon_names", &r.icon.names)] {
                     if !v.is_empty() {
                         o[k] = serde_json::json!(v);
                     }
@@ -1074,10 +1261,13 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                         o[k] = serde_json::json!(v);
                     }
                 }
-                for (k, v) in [("raster_min", ra.min), ("raster_max", ra.max)] {
+                for (k, v) in [("raster_min", ra.min), ("raster_max", ra.max), ("raster_above", ra.above)] {
                     if let Some(v) = v {
                         o[k] = serde_json::json!(v);
                     }
+                }
+                if ra.smooth {
+                    o["raster_smooth"] = serde_json::json!(true);
                 }
                 for (k, v) in [
                     ("raster_cliffs", ra.marks.cliffs as f64),
@@ -1424,6 +1614,18 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         }
         rows_drawn.push((part, row));
     }
+    // Rasters drawn only above a value, such as the land of a grid of heights that is 0 at sea.
+    // The heights as they are stay for the profile, which crosses the sea too.
+    let whole_grids: Vec<Option<std::sync::Arc<crate::model::Grid>>> = tables.iter().map(|(t, _)| t.grid.clone()).collect();
+    for ((t, _), (_, row)) in tables.iter_mut().zip(&rows_drawn) {
+        if let (Some(above), Some(g)) = (row.raster.above, t.grid.as_ref()) {
+            let mut g = (**g).clone();
+            for v in g.values.iter_mut().filter(|v| (**v as f64) <= above) {
+                *v = f32::NAN;
+            }
+            t.to_mut().grid = Some(std::sync::Arc::new(g));
+        }
+    }
     let sphere = if p.get("projection").as_deref() == Some("globe") {
         let names: Vec<String> = rows_drawn.iter().map(|(part, _)| part.label.clone()).collect();
         Some(onto_globe(p, &mut tables, &names, ctx)?)
@@ -1580,6 +1782,10 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let mut icons = Vec::new();
     for ((t, style), (part, row)) in tables.iter().zip(&rows_drawn) {
         let mut l = prepare_labels(t, &row.labels, ctx).map_err(|e| GbError(format!("{}: labels: {}", part.label, e.0)))?;
+        // A font of its own, found beside the model as the font of the map is.
+        if let Some(l) = l.as_mut().filter(|l| !l.spec.font.trim().is_empty()) {
+            l.spec.font = ctx.resolve(l.spec.font.trim()).to_string_lossy().into_owned();
+        }
         // Contours: only the index contours are named.
         if let (Some(l), Some(k)) = (l.as_mut(), t.field_index(&style.index_by)) {
             if style.index_every > 0.0 {
@@ -1624,6 +1830,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             fill: box_colour(p, "legend_fill", "Legend box")?,
             line: box_colour(p, "legend_line", "Legend edge")?,
             columns: number_param(p, "legend_columns", "Legend columns")?.map_or(1, |c| c.clamp(1.0, 6.0) as usize),
+            size: (number_param(p, "legend_size", "Legend size in %")?.unwrap_or(100.0).clamp(30.0, 400.0) / 100.0) as f32,
             items: tables
                 .iter()
                 .zip(&rows_drawn)
@@ -1708,6 +1915,8 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             l.spec.size *= scale;
             l.spec.size_max *= scale;
             l.spec.halo_width *= scale;
+            l.spec.size_min *= scale;
+            l.spec.unique *= scale;
             l.items.iter_mut().for_each(|i| i.size *= scale);
         }
     }
@@ -1768,12 +1977,14 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if dpi.is_some() {
         let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
         let frame = crate::mapdraw::frame_in(&layers, width, margin, fixed)?;
-        for ((t, style), (part, _)) in tables.iter().zip(&rows_drawn) {
+        for ((t, style), (part, row)) in tables.iter().zip(&rows_drawn) {
+            // The layer by its name in the legend, when it has one, as it is known on the map.
+            let label = if row.name.trim().is_empty() { part.label.clone() } else { row.name.trim().to_string() };
             let cell = t.image.as_ref().map(|i| i.geotransform[1]).or_else(|| t.grid.as_ref().map(|g| g.geotransform[1])).unwrap_or(0.0).abs();
             if cell > 0.0 && cell / frame.px > 2.5 {
                 ctx.notes.warn(format!(
                     "{}: each cell becomes {} pixels on paper, so it looks blocky in print. A finer raster, a smaller map or a lower resolution shows it as it is.",
-                    part.label,
+                    label,
                     (cell / frame.px).round()
                 ));
             }
@@ -1783,7 +1994,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             if style.stroke.is_some() && style.width > 0.0 && mm < 0.1 {
                 ctx.notes.warn(format!(
                     "{}: lines {} mm wide are hard to see on paper. Make them at least 0.1 mm, 0.4 pixels on the screen.",
-                    part.label,
+                    label,
                     crate::model::fmt_real((mm * 100.0).round() / 100.0)
                 ));
             }
@@ -1799,7 +2010,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         graticule: if p.get("grid").as_deref() == Some("degrees") {
             let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
             let frame = crate::mapdraw::frame_in(&layers, width, margin, fixed)?;
-            graticule(&frame, crs, number_param(p, "grid_every", "Grid every")?, ctx)?
+            graticule(&frame, crs, number_param(p, "grid_every", "Grid every")?, p.get("grid_degrees_as").as_deref() == Some("minutes"), ctx)?
         } else {
             Vec::new()
         },
@@ -1826,7 +2037,10 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         logo_corner: p.get("logo_corner").unwrap_or_else(|| "bottom-right".into()),
         inset: match p.get("inset").filter(|e| !e.trim().is_empty()) {
             Some(e) => Some(crate::mapdraw::Inset {
-                area: inset_area(&tables, &e, ctx)?,
+                area: match rectangle_of(&e) {
+                    Some(r) => r,
+                    None => inset_area(&tables, &e, ctx)?,
+                },
                 corner: p.get("inset_corner").unwrap_or_else(|| "top-right".into()),
                 share: (number_param(p, "inset_size", "Inset width")?.unwrap_or(30.0) / 100.0) as f32,
             }),
@@ -1854,15 +2068,30 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             None => None,
         },
         focus_only: p.get("focus_rest").as_deref() == Some("hide"),
-        frame: p.get("map_frame").as_deref() == Some("frame"),
+        focus_line: match p.get("focus_line").map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) {
+            Some(c) if c == "none" => Some([0, 0, 0, 0]),
+            Some(c) => match crate::mapdraw::parse_color(&c) {
+                Ok(c) => c,
+                Err(e) => return err(format!("Line around the areas: {}", e)),
+            },
+            None => None,
+        },
+        focus_line_width: number_param(p, "focus_line_width", "Its width")?.unwrap_or(1.3).clamp(0.0, 50.0) as f32,
+        frame: matches!(p.get("map_frame").as_deref(), Some("frame" | "fields")),
+        frame_fields: p.get("map_frame").as_deref() == Some("fields"),
+        title_double: p.get("title_border").as_deref() == Some("double"),
         map_font: p.get("map_font").filter(|f| !f.trim().is_empty()).map(|f| ctx.resolve(&f).to_string_lossy().into_owned()).unwrap_or_default(),
         notes: notes_of(&p.exact("notes"))?,
+        notes_size: (number_param(p, "notes_size", "Notes size in %")?.unwrap_or(100.0).clamp(30.0, 400.0) / 100.0) as f32,
         scale_style: p.get("scale_style").unwrap_or_default(),
         scale_parts: number_param(p, "scale_parts", "Fields of the scale bar")?.map_or(4, |n| n.clamp(1.0, 10.0) as usize),
         scale_unit: p.get("scale_unit").unwrap_or_default(),
         north_style: p.get("north_style").unwrap_or_default(),
         scale_number: p.get("scale_number").unwrap_or_default(),
         index_grid: number_param(p, "index_grid", "Index squares across")?.map_or(0, |n| n.clamp(0.0, 52.0) as usize),
+        index_list: Vec::new(),
+        index_list_at: String::new(),
+        index_list_title: String::new(),
         vision: p.get("vision").unwrap_or_default(),
         profile: None,
         globe: None,
@@ -1932,8 +2161,14 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                     _ => None,
                 })
             });
-            let at = tables.iter().position(|(t, _)| t.grid.is_some());
-            let grid = at.and_then(|i| tables[i].0.grid.clone());
+            // The heights: the first grid that is not drawn as classes, such as slopes in bands,
+            // so that a grid of classes above the heights does not become the profile.
+            let at = tables
+                .iter()
+                .zip(&rows_drawn)
+                .position(|((t, _), (_, row))| t.grid.is_some() && row.raster.mode != "classes")
+                .or_else(|| tables.iter().position(|(t, _)| t.grid.is_some()));
+            let grid = at.and_then(|i| whole_grids.get(i).cloned().flatten().or_else(|| tables[i].0.grid.clone()));
             match (line, grid) {
                 (Some(l), Some(g)) => {
                     let points = profile_of(&l, &g, ctx.geographic(Some(crs)).unwrap_or(false));
@@ -1946,7 +2181,16 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                             Some(((t, _), _)) => places = places_along(t, &l, total),
                         }
                     }
+                    // The ground coloured as the areas of a layer it crosses, such as the rocks.
+                    let mut bands = Vec::new();
+                    if let Some(of) = p.get("profile_rocks").filter(|v| !v.trim().is_empty()) {
+                        match tables.iter().zip(&names).position(|(_, n)| n.eq_ignore_ascii_case(of.trim())) {
+                            None => ctx.notes.warn(format!("No layer named {} to colour the ground of the profile.", of.trim())),
+                            Some(i) => bands = bands_along(&tables[i].0, &tables[i].1, themes.get(i), &l, total),
+                        }
+                    }
                     furniture.profile = Some(crate::mapdraw::Profile {
+                        bands,
                         corner: p.get("profile_corner").unwrap_or_else(|| "bottom-left".into()),
                         points,
                         title: p.get("profile_title").map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).unwrap_or_else(|| from.to_string()),
@@ -1998,7 +2242,26 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 line: colour("overview_line", "Overview lines")?,
                 frame: colour("overview_frame", "Overview frame")?,
                 mark: colour("overview_mark", "Where the map is")?,
+                focus: Vec::new(),
+                focus_fill: colour("overview_focus_fill", "Overview areas that stand out")?,
             };
+            // Areas of its own that stand out, such as the country the map is in.
+            if let Some(e) = p.get("overview_focus").filter(|e| !e.trim().is_empty()) {
+                for (t, _) in &ov.layers {
+                    let compiled = crate::expr::compile(&e, &t.field_names()).map_err(|er| GbError(format!("Overview stands out: {}", er.0)))?;
+                    let geographic = ctx.geographic(t.crs);
+                    ov.focus.push(
+                        t.features
+                            .iter()
+                            .enumerate()
+                            .map(|(i, f)| compiled.test(&crate::expr::Row { feature: f, index: i, geographic }).unwrap_or(false))
+                            .collect(),
+                    );
+                }
+                if ov.layers.is_empty() {
+                    ctx.notes.warn("Only an overview with a layer of its own on Overview has areas that stand out.");
+                }
+            }
             // The background map of the map, fetched for the overview too.
             if chosen == "map" && ov.layers.is_empty() {
                 let drawn: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
@@ -2041,6 +2304,28 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         rasters,
         legend,
     };
+    // The index of names printed with the map, from the register of its squares.
+    let mut req = req;
+    let index_at = p.get("index_list").unwrap_or_default();
+    if matches!(index_at.as_str(), "beside" | "under") {
+        if req.furniture.index_grid == 0 {
+            ctx.notes.warn("An index printed with the map needs index squares: set Index squares across.".to_string());
+        } else {
+            let of: Vec<String> = p.get("index_list_of").unwrap_or_default().split(',').map(|x| x.trim().to_lowercase()).filter(|x| !x.is_empty()).collect();
+            let reg = register(&req)?;
+            let rows: Vec<(String, String)> = reg
+                .features
+                .iter()
+                .filter(|f| of.is_empty() || f.attrs.get(2).is_some_and(|l| of.contains(&l.to_text().to_lowercase())))
+                .map(|f| (f.attrs[0].to_text(), f.attrs[1].to_text()))
+                .collect();
+            req.furniture.index_list = crate::mapdraw::index_rows(&rows);
+            req.furniture.index_list_at = index_at;
+            req.furniture.index_list_title = p.get("index_list_title").unwrap_or_default();
+            ctx.notes.info(format!("{} names in the index printed with the map", fmt_count(req.furniture.index_list.len() as u64)));
+        }
+    }
+    let req = req;
     let gate = ctx.gate;
     let multiples = p.get("multiples_by").map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
     let atlas = p.get("atlas_by").map(|a| a.trim().to_string()).filter(|a| !a.is_empty());
@@ -2192,7 +2477,11 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if let Some(d) = dpi {
         out.fields.push(crate::model::Field::new("dpi", crate::model::FieldType::Real));
         out.features.iter_mut().for_each(|f| f.attrs.push(Value::Real(d)));
-        ctx.notes.info(format!("{} mm wide at {} pixels to the inch", crate::model::fmt_real(width as f64 / d * 25.4), crate::model::fmt_real(d)));
+        ctx.notes.info(format!(
+            "{} mm wide at {} pixels to the inch",
+            crate::model::fmt_real((width as f64 / d * 25.4 * 10.0).round() / 10.0),
+            crate::model::fmt_real(d)
+        ));
     }
     // The index of names: the square each label is in.
     let mut out_all = vec![("Map".into(), out)];
@@ -2381,7 +2670,7 @@ pub(in crate::nodes) fn prepare_labels(t: &Table, spec: &crate::mapdraw::LabelSp
 
 /// The lines of latitude and longitude over a map, in its coordinates: every `every` degrees,
 /// or a round number of them by the size of the map.
-fn graticule(frame: &crate::mapdraw::Frame, crs: u32, every: Option<f64>, ctx: &mut NodeCtx) -> Result<Vec<crate::mapdraw::GratLine>> {
+fn graticule(frame: &crate::mapdraw::Frame, crs: u32, every: Option<f64>, minutes: bool, ctx: &mut NodeCtx) -> Result<Vec<crate::mapdraw::GratLine>> {
     let b = frame.b;
     let (w, h) = (frame.width as f64 * frame.px, frame.height as f64 * frame.px);
     let b = [b[0], b[1], b[0] + w, b[1] + h];
@@ -2415,8 +2704,12 @@ fn graticule(frame: &crate::mapdraw::Frame, crs: u32, every: Option<f64>, ctx: &
         if v.abs() < step * 1e-6 {
             return "0°".to_string();
         }
+        let side = if v < 0.0 { neg } else { pos };
+        if minutes {
+            return format!("{}{}", minutes_text(v.abs(), step), side);
+        }
         let decimals = if step >= 1.0 { 0 } else { (-step.log10()).ceil() as usize };
-        let s = format!("{:.*}°{}", decimals, v.abs(), if v < 0.0 { neg } else { pos });
+        let s = format!("{:.*}°{}", decimals, v.abs(), side);
         s.replace('.', ",")
     };
     let mut lines = Vec::new();
@@ -2481,6 +2774,58 @@ fn places_along(t: &Table, l: &geo::LineString<f64>, total: f64) -> Vec<(f64, St
         })
         .collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
+    out
+}
+
+/// The stretches of a line through the areas of a layer, each from and to its distance along
+/// the line, with the colour of the area as the map draws it and its value of the attribute
+/// the colours go by, such as the unit of a rock: in 800 steps, the same area one stretch.
+/// The value of a row of colours of one's own that holds the values no other row has.
+const OTHER_VALUES: &str = "other";
+
+pub(super) fn bands_along(
+    t: &Table,
+    style: &crate::mapdraw::LayerStyle,
+    theme: Option<&crate::thematic::Theme>,
+    l: &geo::LineString<f64>,
+    total: f64,
+) -> Vec<(f64, f64, [u8; 4], String)> {
+    use geo::{BoundingRect, Contains, Euclidean, InterpolatableLine, Length};
+    // The attribute the colours go by, as the legend names it.
+    let label_at = theme.and_then(|th| t.field_index(&th.heading));
+    let areas: Vec<(usize, geo::Rect<f64>)> = t
+        .features
+        .iter()
+        .enumerate()
+        .filter_map(|(k, f)| match &f.geom {
+            Some(g @ (geo::Geometry::Polygon(_) | geo::Geometry::MultiPolygon(_))) => g.bounding_rect().map(|r| (k, r)),
+            _ => None,
+        })
+        .collect();
+    if Euclidean.length(l) <= 0.0 || areas.is_empty() {
+        return Vec::new();
+    }
+    let steps = 800;
+    let mut out: Vec<(f64, f64, [u8; 4], String)> = Vec::new();
+    for i in 0..steps {
+        let frac = (i as f64 + 0.5) / steps as f64;
+        let Some(pt) = l.point_at_ratio_from_start(&Euclidean, frac) else { continue };
+        let hit = areas.iter().find(|(k, r)| {
+            r.min().x <= pt.x()
+                && pt.x() <= r.max().x
+                && r.min().y <= pt.y()
+                && pt.y() <= r.max().y
+                && t.features[*k].geom.as_ref().is_some_and(|g| g.contains(&pt))
+        });
+        let (d0, d1) = (total * i as f64 / steps as f64, total * (i + 1) as f64 / steps as f64);
+        let Some((k, _)) = hit else { continue };
+        let colour = theme.and_then(|th| th.looks.as_ref()).and_then(|ls| ls.get(*k)).and_then(|l| l.fill).or(style.fill).unwrap_or([0xd9, 0xc8, 0xa4, 255]);
+        let label = label_at.map(|a| t.features[*k].attrs[a].to_text()).unwrap_or_default();
+        match out.last_mut() {
+            Some(last) if last.2 == colour && last.3 == label && (last.1 - d0).abs() < 1e-6 => last.1 = d1,
+            _ => out.push((d0, d1, colour, label)),
+        }
+    }
     out
 }
 
@@ -2807,6 +3152,14 @@ fn matching(tables: &[(std::borrow::Cow<Table>, crate::mapdraw::LayerStyle)], ex
     Ok(out)
 }
 
+/// Four numbers, west, south, east and north, separated by commas or spaces, as a rectangle;
+/// None for anything else, such as an expression.
+pub(super) fn rectangle_of(text: &str) -> Option<[f64; 4]> {
+    let parts: Vec<&str> = text.split([',', ';', ' ']).map(str::trim).filter(|t| !t.is_empty()).collect();
+    let v: Vec<f64> = parts.iter().filter_map(|t| parse_number(t)).collect();
+    (parts.len() == 4 && v.len() == 4 && v[0] < v[2] && v[1] < v[3]).then(|| [v[0], v[1], v[2], v[3]])
+}
+
 /// Notes as they are written, one to a line: east, north and the text, as
 /// "323000 6402000 New bridge 2027".
 fn notes_of(text: &str) -> Result<Vec<(f64, f64, String)>> {
@@ -2967,6 +3320,19 @@ fn prepare_icons(t: &Table, spec: &crate::mapdraw::IconSpec) -> Option<crate::ma
     Some(crate::mapdraw::Icons { style, names })
 }
 
+/// Degrees as degrees and minutes, as 5°15′, with seconds when the step between the lines
+/// needs them, as 5°7′30″, and without minutes on whole degrees.
+pub(super) fn minutes_text(v: f64, step: f64) -> String {
+    let seconds = (v * 3600.0).round() as i64;
+    let (d, m, s) = (seconds / 3600, seconds % 3600 / 60, seconds % 60);
+    let whole_minutes = ((step * 60.0) - (step * 60.0).round()).abs() < 1e-6;
+    match (m, s) {
+        (0, 0) => format!("{}°", d),
+        (_, 0) if whole_minutes => format!("{}°{}′", d, m),
+        _ => format!("{}°{}′{}″", d, m, s),
+    }
+}
+
 /// The values of the attribute that names the icons, each with its icon, for the legend: at
 /// most twenty, in the order they come.
 fn icon_keys(t: &Table, spec: &crate::mapdraw::IconSpec) -> Vec<(String, &'static str)> {
@@ -2975,8 +3341,9 @@ fn icon_keys(t: &Table, spec: &crate::mapdraw::IconSpec) -> Vec<(String, &'stati
     for f in &t.features {
         let v = f.attrs[k].to_text();
         if let Some(icon) = crate::icons::icon_for(&v) {
-            if !out.iter().any(|(w, _)| *w == v) && out.len() < 20 {
-                out.push((v, icon));
+            let shown = spec.legend_name(&v);
+            if !out.iter().any(|(w, _)| *w == shown) && out.len() < 20 {
+                out.push((shown, icon));
             }
         }
     }

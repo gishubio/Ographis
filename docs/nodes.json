@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.97.4",
+  "version": "0.97.5",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -674,7 +674,7 @@
             }
           ],
           "default": "false",
-          "hint": "No fetches the file again in every run. Yes fetches it once and reads the copy after that"
+          "hint": "No fetches the file again in every run. Yes fetches it once and reads the copy after that, also what is read from a service such as OGC API Features"
         },
         {
           "key": "pattern",
@@ -10826,10 +10826,18 @@
             {
               "value": "top-right",
               "label": "Upper right"
+            },
+            {
+              "value": "beside",
+              "label": "Beside the map, on the right"
+            },
+            {
+              "value": "under",
+              "label": "Under the map, across it"
             }
           ],
           "default": "none",
-          "hint": "A box with the layers and what their colours and sizes stand for"
+          "hint": "A box with the layers and what their colours and sizes stand for. Beside or under the map it has a space of its own and covers none of the map: the map keeps its size and the picture grows by the space of the legend"
         },
         {
           "key": "legend_title",
@@ -10845,6 +10853,14 @@
           "shape": "a string",
           "default": "1",
           "hint": "Its rows in this many columns, for a long legend"
+        },
+        {
+          "key": "legend_size",
+          "label": "Legend size in %",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "Its text and symbols larger or smaller than they are of themselves, such as 150 for a legend read from further away on a poster"
         },
         {
           "key": "legend_fill",
@@ -11021,6 +11037,10 @@
             {
               "value": "star",
               "label": "A compass star"
+            },
+            {
+              "value": "rose",
+              "label": "A compass rose"
             }
           ],
           "default": "arrow"
@@ -11068,12 +11088,68 @@
           "hint": "In the units of the map, such as 1000 for every km in SWEREF 99 TM, or in degrees for a grid of degrees. Empty gives a round number by the size"
         },
         {
+          "key": "grid_degrees_as",
+          "label": "Degrees written as",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "",
+              "label": "Decimals: 5,25°E"
+            },
+            {
+              "value": "minutes",
+              "label": "Degrees and minutes: 5°15′E"
+            }
+          ],
+          "default": "",
+          "hint": "How the lines of a grid of degrees are named in the edge. With minutes, seconds are added where the lines need them"
+        },
+        {
           "key": "index_grid",
           "label": "Index squares across",
           "kind": "text",
           "shape": "a string",
           "default": "",
           "hint": "Squares named A, B, C across and 1, 2, 3 down, as on a town map, this many across; Register then gives the square of each name. Empty: none"
+        },
+        {
+          "key": "index_list",
+          "label": "Index printed",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "none",
+              "label": "Not on the map"
+            },
+            {
+              "value": "beside",
+              "label": "Beside the map"
+            },
+            {
+              "value": "under",
+              "label": "Under the map"
+            }
+          ],
+          "default": "none",
+          "hint": "The names and their squares printed in columns in a space of their own, as on a town map; the picture grows by it. Needs index squares"
+        },
+        {
+          "key": "index_list_of",
+          "label": "Index of the layers",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The layers whose names are printed in the index, by their names separated by commas, such as streets, squares. Empty: all that have labels"
+        },
+        {
+          "key": "index_list_title",
+          "label": "Index heading",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The heading over the index, such as Streets and squares. Empty: Index"
         },
         {
           "key": "vision",
@@ -11154,6 +11230,10 @@
             {
               "value": "frame",
               "label": "A frame, with the coordinates outside it"
+            },
+            {
+              "value": "fields",
+              "label": "A frame with dark and light fields between the lines of the grid, as on an old map"
             }
           ],
           "default": "none",
@@ -11320,6 +11400,40 @@
           "hint": "A colour for the edge of the box, such as #888888. Empty: no edge"
         },
         {
+          "key": "overview_focus",
+          "label": "Overview stands out",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "An expression for the areas on Overview that stand out in a colour of their own, such as name = 'Switzerland'. Empty: none"
+        },
+        {
+          "key": "overview_focus_fill",
+          "label": "Overview, those that stand out",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Their colour, such as #f3d9a4. Empty: a light ochre"
+        },
+        {
+          "key": "title_border",
+          "label": "Edge as",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "single",
+              "label": "One line"
+            },
+            {
+              "value": "double",
+              "label": "Two lines, as a cartouche"
+            }
+          ],
+          "default": "single",
+          "hint": "With an edge colour: one line around the box, or a heavier line with a thin one inside it"
+        },
+        {
           "key": "title_font",
           "label": "Font",
           "kind": "path",
@@ -11421,7 +11535,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', with a frame on the map where it is. Empty: none"
+          "hint": "An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', or of a rectangle west, south, east, north in the coordinates of the map, such as 2633000, 1154500, 2637500, 1158500, with a frame on the map where it is. Empty: none"
         },
         {
           "key": "inset_corner",
@@ -11554,6 +11668,14 @@
           "hint": "The name of a layer of points, such as basins and straits: those near the line are written over the profile where they are along it, by their attribute name or the first with text"
         },
         {
+          "key": "profile_rocks",
+          "label": "Profile coloured by",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The name of a layer of areas, such as the rocks of a geological map: the ground of the profile is coloured as the areas the line crosses, as the map colours them, as a simple section. Empty: one colour"
+        },
+        {
           "key": "profile_size",
           "label": "Profile width in %",
           "kind": "text",
@@ -11601,7 +11723,15 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line"
+          "hint": "One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line. A long note is wrapped, the words before its first colon in bold as its heading"
+        },
+        {
+          "key": "notes_size",
+          "label": "Notes size in %",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "The text of the notes larger or smaller than it is of itself, such as 150 on a poster"
         },
         {
           "key": "map_font",
@@ -11705,7 +11835,23 @@
             }
           ],
           "default": "none",
-          "hint": "Under the layers, around the areas the map is about"
+          "hint": "Around the areas the map is about: a soft shadow that falls outwards from them, or lines along their coast under the layers"
+        },
+        {
+          "key": "focus_line",
+          "label": "Line around the areas",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "The colour of the line around the areas the map is about, such as #7a5a3a, or none for no line. Empty: dark grey"
+        },
+        {
+          "key": "focus_line_width",
+          "label": "Its width",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1.3",
+          "hint": "The width of the line around the areas, in pixels as on a screen; for print as wide on paper"
         },
         {
           "key": "simplify",
@@ -12525,6 +12671,14 @@
           "shape": "a string",
           "default": "",
           "hint": "From the middle of the models, in metres. Empty stands the camera where the models are seen whole, by the zoom"
+        },
+        {
+          "key": "aim",
+          "label": "Look at",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "A point to look at, x and y in the coordinate system of the models or the terrain, such as a village in a large terrain. Empty looks at the middle"
         },
         {
           "key": "sun",
@@ -14569,13 +14723,15 @@
       "title": "Cost distance",
       "group": "tool",
       "category": "Raster",
-      "description": "The least cost of getting from the places on From to every cell, over a raster of what it costs to cross each cell, such as minutes per metre through forest, bog and fields. Empty cells cannot be crossed. Where there are no roads, how far one comes on foot or in a forest machine.",
+      "description": "The least cost of getting from the places on From to every cell, over a raster of what it costs to cross each cell, such as minutes per metre through forest, bog and fields. Empty cells cannot be crossed. Where there are no roads, how far one comes on foot or in a forest machine. Places on To get the way of least cost there on Paths, from the nearest place on From, with what it costs.",
       "inputs": [
         "Cost",
-        "From"
+        "From",
+        "To"
       ],
       "outputs": [
-        "Raster"
+        "Raster",
+        "Paths"
       ],
       "outputs_follow_settings": false,
       "offered": true,
@@ -22149,6 +22305,130 @@
             }
           ],
           "default": "2"
+        }
+      ]
+    },
+    {
+      "type": "TerrainMaker",
+      "title": "Make up terrain",
+      "group": "tool",
+      "category": "Terrain",
+      "description": "Makes up a grid of heights from noise: hills, ridges and winding valleys, as land all over, one island in a sea or many, the sea below 0. The same seed gives the same terrain. For trying out maps and tools on ground that is nowhere, or for made-up places in games and stories.",
+      "inputs": [
+        "Extent"
+      ],
+      "outputs": [
+        "Raster"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "bbox",
+          "label": "Rectangle",
+          "kind": "text",
+          "shape": "a string",
+          "default": "400000, 6400000, 440000, 6430000",
+          "hint": "West, south, east, north in the coordinate system below. Not needed when something comes in on Extent, whose extent is used"
+        },
+        {
+          "key": "crs",
+          "label": "Coordinate system",
+          "kind": "crs",
+          "shape": "a coordinate system, such as \"EPSG:3006\"",
+          "default": "EPSG:3006",
+          "hint": "Of the rectangle, in metres. With something on Extent, its own"
+        },
+        {
+          "key": "cell",
+          "label": "Cell size",
+          "kind": "text",
+          "shape": "a string",
+          "default": "50",
+          "hint": "In metres"
+        },
+        {
+          "key": "shape",
+          "label": "Shape",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "land",
+              "label": "Land: hills and mountains all over"
+            },
+            {
+              "value": "island",
+              "label": "An island in the middle, with sea around it"
+            },
+            {
+              "value": "islands",
+              "label": "Islands: an archipelago in a sea"
+            }
+          ],
+          "default": "land",
+          "hint": "Where the sea is, if anywhere. The sea is below 0"
+        },
+        {
+          "key": "height",
+          "label": "Highest top",
+          "kind": "text",
+          "shape": "a string",
+          "default": "600",
+          "hint": "In metres"
+        },
+        {
+          "key": "depth",
+          "label": "Deepest sea",
+          "kind": "text",
+          "shape": "a string",
+          "default": "80",
+          "hint": "In metres, with an island or islands"
+        },
+        {
+          "key": "hills",
+          "label": "Largest hills",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "About how far across the largest hills and valleys are, in metres. Empty: a quarter of the width"
+        },
+        {
+          "key": "rough",
+          "label": "Roughness",
+          "kind": "text",
+          "shape": "a string",
+          "default": "0.5",
+          "hint": "From 0 for smooth, rounded hills to 1 for rough, broken ground"
+        },
+        {
+          "key": "weathering",
+          "label": "Weathering",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "none",
+              "label": "None"
+            },
+            {
+              "value": "some",
+              "label": "Some: steep slopes slide down a little"
+            },
+            {
+              "value": "much",
+              "label": "Much: rounded tops and filled valleys"
+            }
+          ],
+          "default": "some"
+        },
+        {
+          "key": "seed",
+          "label": "Seed",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "A whole number: the same seed gives the same terrain, another seed other terrain"
         }
       ]
     },

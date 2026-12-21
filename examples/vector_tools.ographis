@@ -16,7 +16,7 @@
     {
       "id": "topo",
       "type": "TopologyChecker",
-      "x": 280,
+      "x": 290,
       "y": 20,
       "params": {
         "id": "subregion"
@@ -26,7 +26,7 @@
     {
       "id": "topo_out",
       "type": "Writer",
-      "x": 540,
+      "x": 553,
       "y": 20,
       "params": {
         "path": "out/topology.gpkg",
@@ -37,8 +37,8 @@
     {
       "id": "gaps_out",
       "type": "Writer",
-      "x": 540,
-      "y": 120,
+      "x": 553,
+      "y": 196,
       "params": {
         "path": "out/topology.gpkg",
         "layer": "gaps"
@@ -49,7 +49,7 @@
       "id": "routes",
       "type": "Reader",
       "x": 20,
-      "y": 260,
+      "y": 372,
       "params": {
         "path": "routes.shp"
       },
@@ -58,8 +58,8 @@
     {
       "id": "merge",
       "type": "LineMerger",
-      "x": 280,
-      "y": 260,
+      "x": 290,
+      "y": 372,
       "params": {
         "group_by": [
           "name"
@@ -70,8 +70,8 @@
     {
       "id": "along",
       "type": "PointsAlongLines",
-      "x": 540,
-      "y": 260,
+      "x": 553,
+      "y": 372,
       "params": {
         "distance": "5000"
       },
@@ -80,8 +80,8 @@
     {
       "id": "side",
       "type": "LineOffsetter",
-      "x": 540,
-      "y": 380,
+      "x": 553,
+      "y": 585,
       "params": {
         "distance": "1000"
       },
@@ -90,8 +90,8 @@
     {
       "id": "lines_out",
       "type": "Writer",
-      "x": 800,
-      "y": 260,
+      "x": 828,
+      "y": 372,
       "params": {
         "path": "out/routes.gpkg",
         "layer": "every_5_km"
@@ -101,8 +101,8 @@
     {
       "id": "side_out",
       "type": "Writer",
-      "x": 800,
-      "y": 380,
+      "x": 828,
+      "y": 585,
       "params": {
         "path": "out/routes.gpkg",
         "layer": "moved"
@@ -113,7 +113,7 @@
       "id": "pop",
       "type": "Reader",
       "x": 20,
-      "y": 520,
+      "y": 804,
       "params": {
         "path": "population_years.csv"
       },
@@ -122,8 +122,8 @@
     {
       "id": "wide",
       "type": "Pivoter",
-      "x": 280,
-      "y": 520,
+      "x": 290,
+      "y": 804,
       "params": {
         "group_by": [
           "municipality"
@@ -137,8 +137,8 @@
     {
       "id": "long",
       "type": "Unpivoter",
-      "x": 540,
-      "y": 520,
+      "x": 553,
+      "y": 804,
       "params": {
         "attributes": [
           "y_2024",
@@ -154,8 +154,8 @@
     {
       "id": "xlsx",
       "type": "Writer",
-      "x": 800,
-      "y": 520,
+      "x": 828,
+      "y": 804,
       "params": {
         "path": "out/population.xlsx",
         "layer": "wide"
@@ -165,8 +165,8 @@
     {
       "id": "xlsx2",
       "type": "Writer",
-      "x": 800,
-      "y": 620,
+      "x": 828,
+      "y": 980,
       "params": {
         "path": "out/population.xlsx",
         "layer": "long"

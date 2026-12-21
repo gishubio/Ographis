@@ -6,8 +6,8 @@
       "id": "class_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -16.0,
-      "y": 279.0,
+      "x": -16,
+      "y": 323,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"FunktionellVägklass\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -32,8 +32,8 @@
       "id": "street_name_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -15.0,
-      "y": 732.0,
+      "x": -15,
+      "y": 854,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Gatunamn\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -58,8 +58,8 @@
       "id": "direction_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -11.0,
-      "y": 502.0,
+      "x": -11,
+      "y": 591,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"FörbjudenFärdriktning\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -84,8 +84,8 @@
       "id": "speed_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -10.0,
-      "y": 38.0,
+      "x": -10,
+      "y": 38,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Hastighetsgräns\" schemaversion=\"1.4\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -110,8 +110,8 @@
       "id": "road_manager_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -5.0,
-      "y": 955.0,
+      "x": -5,
+      "y": 1105,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Väghållare\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -136,8 +136,8 @@
       "id": "barrier_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -4.0,
-      "y": 1490.0,
+      "x": -4,
+      "y": 1664,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Väghinder\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -162,8 +162,8 @@
       "id": "network_request",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -2.0,
-      "y": 1183.0,
+      "x": -2,
+      "y": 1333,
       "params": {
         "body": "'<REQUEST><LOGIN authenticationkey=\"{{key}}\" /><QUERY namespace=\"Vägdata.NVDB_DK_O\" objecttype=\"Vägtrafiknät\" schemaversion=\"1.2\" orderby=\"GID\" skip=\"{{skip}}\" limit=\"{{limit}}\"><FILTER><INTERSECTS name=\"Geometry.WKT-SWEREF99TM-3D\" shape=\"box\" value=\"365000 6386000, 397000 6419000\" /></FILTER></QUERY></REQUEST>'",
         "connection": "Trafikverket",
@@ -188,8 +188,8 @@
       "id": "speed_limits",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 300.0,
-      "y": 40.0,
+      "x": 300,
+      "y": 40,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].Hastighetsgräns"
@@ -200,8 +200,8 @@
       "id": "road_classes",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 308.0,
-      "y": 281.0,
+      "x": 308,
+      "y": 325,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].FunktionellVägklass"
@@ -218,8 +218,8 @@
       "id": "forbidden_directions",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 309.0,
-      "y": 504.0,
+      "x": 309,
+      "y": 593,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].FörbjudenFärdriktning"
@@ -236,8 +236,8 @@
       "id": "street_names",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 313.0,
-      "y": 734.0,
+      "x": 313,
+      "y": 856,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].Gatunamn"
@@ -254,8 +254,8 @@
       "id": "road_managers",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 322.0,
-      "y": 957.0,
+      "x": 322,
+      "y": 1107,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].Väghållare"
@@ -272,8 +272,8 @@
       "id": "networks",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 325.0,
-      "y": 1185.0,
+      "x": 325,
+      "y": 1359,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].Vägtrafiknät"
@@ -290,8 +290,8 @@
       "id": "road_barriers",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 327.0,
-      "y": 1487.0,
+      "x": 327,
+      "y": 1661,
       "params": {
         "attribute": "_response",
         "path": "RESPONSE.RESULT[0].Väghinder"
@@ -308,8 +308,8 @@
       "id": "geometry",
       "type": "GeometryFromText",
       "name": "Geometry from text",
-      "x": 580.0,
-      "y": 39.0,
+      "x": 602,
+      "y": 39,
       "params": {
         "attribute": "Geometry.WKT-SWEREF99TM-3D",
         "crs": "EPSG:3006"
@@ -326,8 +326,8 @@
       "id": "barrier_geometry",
       "type": "GeometryFromText",
       "name": "Geometry from text",
-      "x": 587.0,
-      "y": 1500.0,
+      "x": 609,
+      "y": 1674,
       "params": {
         "attribute": "Geometry.WKT-SWEREF99TM-3D",
         "crs": "EPSG:3006"
@@ -344,8 +344,8 @@
       "id": "with_class",
       "type": "EventOverlay",
       "name": "Overlay along lines",
-      "x": 870.0,
-      "y": 266.0,
+      "x": 892,
+      "y": 266,
       "params": {
         "attributes": [
           "Klass"
@@ -361,8 +361,8 @@
       "id": "with_direction",
       "type": "EventOverlay",
       "name": "Overlay along lines",
-      "x": 1087.0,
-      "y": 510.0,
+      "x": 1167,
+      "y": 599,
       "params": {
         "attributes": [
           "Direction",
@@ -380,8 +380,8 @@
       "id": "with_street_name",
       "type": "EventOverlay",
       "name": "Overlay along lines",
-      "x": 1307.0,
-      "y": 737.0,
+      "x": 1442,
+      "y": 859,
       "params": {
         "attributes": [
           "Namn"
@@ -397,8 +397,8 @@
       "id": "with_road_manager",
       "type": "EventOverlay",
       "name": "Overlay along lines",
-      "x": 1509.0,
-      "y": 934.0,
+      "x": 1717,
+      "y": 1056,
       "params": {
         "attributes": [
           "Väghållartyp"
@@ -414,8 +414,8 @@
       "id": "with_network",
       "type": "EventOverlay",
       "name": "Overlay along lines",
-      "x": 1728.0,
-      "y": 1179.0,
+      "x": 1992,
+      "y": 1329,
       "params": {
         "attributes": [
           "Nättyp"
@@ -431,8 +431,8 @@
       "id": "names",
       "type": "AttributeManager",
       "name": "Manage attributes",
-      "x": 2032.0,
-      "y": 1172.0,
+      "x": 2296,
+      "y": 1322,
       "params": {
         "attributes": [
           {
@@ -535,8 +535,8 @@
       "id": "barrier_names",
       "type": "AttributeManager",
       "name": "Manage attributes",
-      "x": 2036.0,
-      "y": 1511.0,
+      "x": 2300,
+      "y": 1685,
       "params": {
         "attributes": [
           {
@@ -589,8 +589,8 @@
       "id": "geometryfilter_2",
       "type": "GeometryFilter",
       "name": "Filter by geometry type",
-      "x": 2306.0,
-      "y": 1171.0,
+      "x": 2575,
+      "y": 1321,
       "params": {},
       "comment": "Check lines",
       "comment_box": [
@@ -604,8 +604,8 @@
       "id": "geometryfilter_points",
       "type": "GeometryFilter",
       "name": "Filter by geometry type",
-      "x": 2310.0,
-      "y": 1511.0,
+      "x": 2579,
+      "y": 1685,
       "params": {},
       "comment": "Check points",
       "comment_box": [
@@ -619,8 +619,8 @@
       "id": "geometryvalidator_1",
       "type": "GeometryValidator",
       "name": "Check geometry",
-      "x": 2578.0,
-      "y": 1175.0,
+      "x": 2854,
+      "y": 1325,
       "params": {},
       "comment": "Validate geometries",
       "comment_box": [
@@ -634,8 +634,8 @@
       "id": "geometryvalidator_points",
       "type": "GeometryValidator",
       "name": "Check geometry",
-      "x": 2582.0,
-      "y": 1511.0,
+      "x": 2858,
+      "y": 1685,
       "params": {},
       "comment": "Validate geometries",
       "comment_box": [
@@ -649,8 +649,8 @@
       "id": "write",
       "type": "PostgisWriter",
       "name": "PostGIS output",
-      "x": 2849.0,
-      "y": 1177.0,
+      "x": 3125,
+      "y": 1327,
       "params": {
         "column_comments": {
           "Högsta_tillåtna_hastighet": "Highest speed allowed, km/h",
@@ -678,8 +678,8 @@
       "id": "write_barriers",
       "type": "PostgisWriter",
       "name": "PostGIS output",
-      "x": 2855.0,
-      "y": 1511.0,
+      "x": 3131,
+      "y": 1685,
       "params": {
         "column_comments": {
           "Hindertyp": "Type of barrier",
@@ -976,54 +976,54 @@
   "groups": [
     {
       "name": "Input",
-      "x": -253.0,
-      "y": -15.0,
-      "w": 433.0,
-      "h": 1677.0,
+      "x": -253,
+      "y": -15,
+      "w": 478,
+      "h": 1851,
       "locked": true
     },
     {
       "name": "Explode to features",
-      "x": 276.0,
-      "y": -128.0,
-      "w": 236.0,
-      "h": 1788.0,
+      "x": 276,
+      "y": -128,
+      "w": 278,
+      "h": 1962,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Add attributes from HTTP requests",
-      "x": 830.0,
-      "y": 114.0,
-      "w": 1107.0,
-      "h": 1237.0,
+      "x": 852,
+      "y": 114,
+      "w": 1367,
+      "h": 1387,
       "color": "teal",
       "locked": true
     },
     {
       "name": "Prepare for PostGIS",
-      "x": 1999.0,
-      "y": 1004.0,
-      "w": 739.0,
-      "h": 692.0,
+      "x": 2263,
+      "y": 1154,
+      "w": 814,
+      "h": 737,
       "color": "orange",
       "locked": true
     },
     {
       "name": "Output",
-      "x": 2820.0,
-      "y": 1009.0,
-      "w": 228.0,
-      "h": 619.0,
+      "x": 3096,
+      "y": 1159,
+      "w": 262,
+      "h": 643,
       "color": "pink",
       "locked": true
     },
     {
       "name": "WKT -> geometry",
-      "x": 560.0,
-      "y": -48.0,
-      "w": 226.0,
-      "h": 1687.0,
+      "x": 582,
+      "y": -52,
+      "w": 254,
+      "h": 1885,
       "color": "brown",
       "locked": true
     }
@@ -1031,8 +1031,8 @@
   "notes": [
     {
       "text": "Task\nDownload road network and road barriers from NVDB, Trafikverket",
-      "x": 910.0,
-      "y": -248.0,
+      "x": 932,
+      "y": -248,
       "w": 416.0,
       "h": 16.0
     }

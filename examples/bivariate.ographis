@@ -7,8 +7,8 @@
       "id": "districts",
       "type": "Reader",
       "name": "Input",
-      "x": 20.0,
-      "y": 20.0,
+      "x": 20,
+      "y": 20,
       "params": {
         "path": "made_up_districts.geojson"
       },
@@ -18,8 +18,8 @@
       "id": "map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 300.0,
-      "y": 20.0,
+      "x": 331,
+      "y": 20,
       "params": {
         "layers": [
           {
@@ -51,8 +51,8 @@
       "id": "map_red_blue",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 300.0,
-      "y": 200.0,
+      "x": 331,
+      "y": 239,
       "params": {
         "layers": [
           {
@@ -77,8 +77,8 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 560.0,
-      "y": 20.0,
+      "x": 591,
+      "y": 20,
       "params": {
         "path": "out/bivariate.png"
       },
@@ -95,8 +95,8 @@
       "id": "png_red_blue",
       "type": "Writer",
       "name": "Output",
-      "x": 560.0,
-      "y": 200.0,
+      "x": 591,
+      "y": 239,
       "params": {
         "path": "out/bivariate_red_blue.png"
       },

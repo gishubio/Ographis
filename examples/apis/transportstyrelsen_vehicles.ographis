@@ -21,7 +21,7 @@
     {
       "id": "vars",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -32,7 +32,7 @@
     {
       "id": "keep_vars",
       "type": "AttributeKeeper",
-      "x": 540,
+      "x": 570,
       "y": 40,
       "params": {
         "keep": [
@@ -47,7 +47,7 @@
     {
       "id": "out_vars",
       "type": "Writer",
-      "x": 800,
+      "x": 845,
       "y": 40,
       "params": {
         "path": "out/vehicles_structure.csv"
@@ -58,7 +58,7 @@
       "id": "data",
       "type": "HttpCaller",
       "x": 20,
-      "y": 240,
+      "y": 304,
       "params": {
         "url": "'https://api.trafa.se/api/data?lang=sv&query=$(product)|itrfslut|ar'",
         "cache": "disk"
@@ -68,8 +68,8 @@
     {
       "id": "rows",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 240,
+      "x": 295,
+      "y": 304,
       "params": {
         "attribute": "_response",
         "path": "Rows"
@@ -79,8 +79,8 @@
     {
       "id": "cells",
       "type": "JsonExtractor",
-      "x": 540,
-      "y": 240,
+      "x": 570,
+      "y": 304,
       "params": {
         "attribute": "Cell",
         "paths": [
@@ -99,8 +99,8 @@
     {
       "id": "keep",
       "type": "AttributeKeeper",
-      "x": 800,
-      "y": 240,
+      "x": 845,
+      "y": 304,
       "params": {
         "keep": [
           "year",
@@ -112,8 +112,8 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1060,
-      "y": 240,
+      "x": 1120,
+      "y": 304,
       "params": {
         "path": "out/vehicles_in_traffic.csv"
       },

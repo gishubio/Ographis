@@ -6,7 +6,7 @@
       "id": "heights",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 247,
       "comment": "Heights. A made-up GeoTIFF with 10 km cells, read as one square per cell",
       "params": {
         "path": "heights.tif",
@@ -27,7 +27,7 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 232,
+      "x": 269,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -37,7 +37,7 @@
     {
       "id": "count",
       "type": "SpatialJoiner",
-      "x": 444,
+      "x": 544,
       "y": 180,
       "params": {
         "count": "towns",
@@ -49,7 +49,7 @@
     {
       "id": "some",
       "type": "Tester",
-      "x": 656,
+      "x": 819,
       "y": 180,
       "params": {
         "test": "towns > 0"
@@ -59,7 +59,7 @@
     {
       "id": "sort",
       "type": "Sorter",
-      "x": 868,
+      "x": 1068,
       "y": 180,
       "params": {
         "sort_by": "band_1",
@@ -70,7 +70,7 @@
     {
       "id": "out_gpkg",
       "type": "Writer",
-      "x": 1080,
+      "x": 1317,
       "y": 120,
       "params": {
         "path": "out/grid.gpkg",
@@ -81,8 +81,8 @@
     {
       "id": "out_xlsx",
       "type": "Writer",
-      "x": 1080,
-      "y": 260,
+      "x": 1317,
+      "y": 307,
       "params": {
         "path": "out/grid.xlsx",
         "layer": "Squares",

@@ -340,6 +340,8 @@ pub(super) fn map_layer_rows(
                     }
                     ui.checkbox(&mut row.style.waterlines, RichText::new("waterlines").small())
                         .on_hover_text("Thin lines along the shores of the areas, fading outwards, as water is drawn on old maps");
+                    ui.checkbox(&mut row.style.waterlines_in, RichText::new("inside").small())
+                        .on_hover_text("Thin lines inside the areas along their shores, fading inwards, as along the quays of a canal or a harbour");
                     ui.label(RichText::new("band").small().color(pal.muted)).on_hover_text(
                         "A band of this many pixels inside the edge of each area, in the colour of the edge, as along a border on a topographic map. 0: none",
                     );
@@ -504,6 +506,8 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
             ("relief", "Heights in colours, with relief"),
             ("swiss", "Swiss relief: hazy lowland, clear heights"),
             ("hachures", "Hachures: strokes down the slopes"),
+            ("hachure_rows", "Hachures in rows, from contour to contour, as engraved"),
+            ("molehills", "Hills seen from the side, as on old maps"),
             ("texture", "Texture shading: ridges and valleys as a web"),
             ("depths", "Land and sea: heights above 0, depths in blues below"),
             ("seafloor", "Sea floor: depths in blues with relief, land as paper"),
@@ -640,13 +644,49 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
             "ramp" => {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new("Colours").small().color(pal.muted));
-                    let shown = og_engine::thematic::RAMPS.iter().find(|x| x.0 == r.ramp).map_or("Yellow to blue", |x| x.1);
+                    let shown = if r.ramp == "own" {
+                        "Colours of my own"
+                    } else {
+                        og_engine::thematic::RAMPS.iter().find(|x| x.0 == r.ramp).map_or("Yellow to blue", |x| x.1)
+                    };
                     egui::ComboBox::from_id_salt(("raster-ramp", from)).selected_text(shown).width(150.0).show_ui(ui, |ui| {
                         for (v, l, _) in og_engine::thematic::RAMPS {
                             ui.selectable_value(&mut r.ramp, v.to_string(), *l);
                         }
+                        ui.selectable_value(&mut r.ramp, "own".to_string(), "Colours of my own")
+                            .on_hover_text("A colour at each value of your own, such as greens in the valleys and white on the tops, blended between them");
                     });
                 });
+                if r.ramp == "own" {
+                    // Each stop: a value, its colour and its name in the legend.
+                    let mut remove = None;
+                    for (k, (v, c, name)) in r.colors.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            ui.label(RichText::new("at").small().color(pal.muted));
+                            ui.add(TextEdit::singleline(v).id_salt(("raster-stop", from, k)).hint_text("1500").desired_width(60.0));
+                            let mut col = og_engine::mapdraw::parse_color(c).ok().flatten().unwrap_or([0xe3, 0xec, 0xd3, 255]);
+                            if colour_button(ui, &mut col) {
+                                *c = og_engine::mapdraw::color_text(Some(col));
+                            }
+                            ui.add(TextEdit::singleline(name).id_salt(("raster-stop-name", from, k)).hint_text("name in the legend").desired_width(110.0));
+                            if ui.small_button("×").on_hover_text("Remove this colour").clicked() {
+                                remove = Some(k);
+                            }
+                        });
+                    }
+                    if let Some(k) = remove {
+                        r.colors.remove(k);
+                    }
+                    if ui.small_button("Add a colour").clicked() {
+                        let (lo, hi) = info.range.unwrap_or((0.0, 1.0));
+                        let v = if r.colors.is_empty() { lo } else { hi };
+                        r.colors.push((value_text((v * 100.0).round() / 100.0), "#e3ecd3".into(), String::new()));
+                    }
+                    if r.colors.len() < 2 {
+                        ui.label(RichText::new("At least two colours, each at a value").small().color(pal.muted));
+                    }
+                }
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
                     let (lo, hi) = info.range.unwrap_or((0.0, 1.0));
@@ -670,6 +710,9 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
         }
         // Marks on heights, as on a printed map or a sea chart: each 0 for none.
         let m = &mut r.marks;
+        ui.checkbox(&mut r.smooth, RichText::new("smooth between the cells").small()).on_hover_text(
+            "Where the cells are larger than the pixels: values of a ramp read between the cells, and the edges of classes curved rather than squares",
+        );
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(RichText::new("cliffs steeper than").small().color(pal.muted))
@@ -687,6 +730,15 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
         });
     }
     ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        ui.label(RichText::new("Only above").small().color(pal.muted))
+            .on_hover_text("Cells at or below this value are not drawn, such as the sea of a grid of heights. Empty: all of them");
+        let mut t = r.above.map(value_text).unwrap_or_default();
+        if ui.add(TextEdit::singleline(&mut t).id_salt(("raster-above", from)).desired_width(70.0)).changed() {
+            r.above = og_engine::model::parse_number(&t);
+        }
+    });
+    ui.horizontal(|ui| {
         ui.label(RichText::new("Opacity").small().color(pal.muted));
         let mut pct = (r.opacity * 100.0).round();
         if ui.add(egui::Slider::new(&mut pct, 0.0..=100.0).suffix(" %").step_by(5.0)).on_hover_text("How much it covers what is under it").changed() {
@@ -697,6 +749,41 @@ pub(super) fn raster_rows(ui: &mut Ui, r: &mut og_engine::rasterlook::RasterSpec
 
 /// How a layer of Draw map shows the values of its features: size, colour, order, arrows,
 /// heatmap and clusters, folded in under "Values" until it is used.
+/// The colours of one's own of a layer's values: a value, its colour and its name in the
+/// legend for each, in the order of the legend; "other" for the values none of them has.
+fn own_colour_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, from: &str, pal: &Palette) {
+    use og_engine::thematic::{ClassKey, OwnClass};
+    let mut remove = None;
+    for (k, c) in t.own.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            let mut value = match &c.key {
+                ClassKey::Value(v) => v.clone(),
+                ClassKey::Other => "other".to_string(),
+                ClassKey::Range(lo, hi) if lo == hi => og_engine::rasterlook::value_text(*lo),
+                _ => String::new(),
+            };
+            if ui.add(TextEdit::singleline(&mut value).id_salt(("own-value", from, k)).hint_text("value").desired_width(70.0)).changed() {
+                c.key = if value.eq_ignore_ascii_case("other") { ClassKey::Other } else { ClassKey::Value(value) };
+            }
+            colour_button(ui, &mut c.colour);
+            ui.add(TextEdit::singleline(&mut c.label).id_salt(("own-name", from, k)).hint_text("name in the legend").desired_width(150.0));
+            if ui.small_button("×").on_hover_text("Remove this colour").clicked() {
+                remove = Some(k);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        t.own.remove(k);
+    }
+    ui.horizontal(|ui| {
+        if ui.small_button("Add a colour").clicked() {
+            t.own.push(OwnClass { key: ClassKey::Value(String::new()), colour: [0xa9, 0xbd, 0xdc, 255], label: String::new() });
+        }
+        ui.label(RichText::new("in the order of the legend; other for the rest").small().color(pal.muted));
+    });
+}
+
 pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, from: &str, fields: &[(String, bool)], pal: &Palette) {
     let on = !t.is_off();
     let title = if on { "Values · in use" } else { "Values" };
@@ -762,6 +849,8 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                         ui.selectable_value(&mut t.ramp, "categories".to_string(), "A colour per value");
                         ui.selectable_value(&mut t.ramp, "as_written".to_string(), "The colours written in it")
                             .on_hover_text("For an attribute that holds colours as #rrggbb, such as colour in a CAD drawing");
+                        ui.selectable_value(&mut t.ramp, "own".to_string(), "Colours of my own")
+                            .on_hover_text("A colour and a name in the legend for each value, in the order of the legend, such as the periods of a geological map");
                     });
                     // The two colours of a ramp of one's own.
                     if let Some((a, b)) = og_engine::thematic::own_ramp(&t.ramp) {
@@ -774,7 +863,7 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                             t.ramp = format!("#{:02x}{:02x}{:02x},#{:02x}{:02x}{:02x}", a4[0], a4[1], a4[2], b4[0], b4[1], b4[2]);
                         }
                     }
-                    if t.ramp != "categories" && t.ramp != "as_written" {
+                    if t.ramp != "categories" && t.ramp != "as_written" && t.ramp != "own" {
                         ui.checkbox(&mut t.reverse, "the other way").on_hover_text("Dark for the smallest values and light for the largest");
                     }
                     if numeric {
@@ -793,6 +882,9 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                     ui.checkbox(&mut t.histogram, RichText::new("bars in the legend").small())
                         .on_hover_text("Under the classes, a bar for each, as high as how many features it has");
                 });
+                if t.ramp == "own" || !t.own.is_empty() {
+                    own_colour_rows(ui, t, from, pal);
+                }
                 if numeric {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("and by").small().color(pal.muted)).on_hover_text(
@@ -881,6 +973,7 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
 fn finer_rows(ui: &mut Ui, st: &mut og_engine::mapdraw::LayerStyle, from: &str, fields: &[(String, bool)], pal: &Palette) {
     let set = st.tanaka
         || st.taper
+        || !st.compass.is_empty()
         || !st.width_by.is_empty()
         || !st.alpha_by.is_empty()
         || !st.bridge_where.is_empty()
@@ -898,12 +991,45 @@ fn finer_rows(ui: &mut Ui, st: &mut og_engine::mapdraw::LayerStyle, from: &str, 
         });
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new("points as").small().color(pal.muted)).on_hover_text(
+                "Points as compass roses, as on an old chart, as large as the point size, with lines out from them over the map in the directions of the winds",
+            );
+            let kinds = [("", "points"), ("rose", "compass roses"), ("lines", "lines of the winds"), ("both", "roses and lines")];
+            let shown = kinds.iter().find(|k| k.0 == st.compass).map_or("points", |k| k.1);
+            egui::ComboBox::from_id_salt(("compass", from)).selected_text(shown).width(130.0).show_ui(ui, |ui| {
+                for (v, t) in kinds {
+                    ui.selectable_value(&mut st.compass, v.to_string(), t);
+                }
+            });
+            if matches!(st.compass.as_str(), "lines" | "both") {
+                let mut n = if st.compass_lines == 0 { 32 } else { st.compass_lines };
+                if ui.add(egui::DragValue::new(&mut n).range(4..=128).speed(0.2).suffix(" lines")).changed() {
+                    st.compass_lines = n;
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
             ui.label(RichText::new("width by").small().color(pal.muted))
                 .on_hover_text("Lines as wide as a value, such as the order of a stream or the traffic on a road");
             attribute_pick(ui, ("width-by", from), &mut st.width_by, fields, true, 90.0);
             ui.label(RichText::new("faint by").small().color(pal.muted))
                 .on_hover_text("Areas see-through by a value, faint where it is small, such as how many live there (value by alpha)");
             attribute_pick(ui, ("alpha-by", from), &mut st.alpha_by, fields, true, 90.0);
+        });
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.label(RichText::new("raised by").small().color(pal.muted)).on_hover_text(
+                "Areas raised by the height in metres in this attribute, as buildings seen at a slant from the south, the walls lit from the west",
+            );
+            attribute_pick(ui, ("extrude-by", from), &mut st.extrude_by, fields, true, 90.0);
+            if !st.extrude_by.is_empty() {
+                ui.label(RichText::new("slant").small().color(pal.muted));
+                ui.add(egui::DragValue::new(&mut st.extrude_scale).range(0.0..=10.0).speed(0.02).max_decimals(2))
+                    .on_hover_text("How much of a metre of height is a metre up the map. 0: 0.6");
+                ui.checkbox(&mut st.extrude_shadow, RichText::new("shadow").small())
+                    .on_hover_text("A soft shadow of the buildings on the ground, to the south-east");
+            }
         });
         for (label, value, hint, salt) in [
             ("bridges where", &mut st.bridge_where, "An expression, such as bridge = 1: drawn with dark edges and wings over the rest", "bridge-where"),
@@ -1026,6 +1152,9 @@ pub(super) fn label_rows(ui: &mut Ui, l: &mut og_engine::mapdraw::LabelSpec, fro
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.checkbox(&mut l.make_way, "make way when there is no room")
                     .on_hover_text("A label that has no room is tried again on two lines, a little smaller, and shortened, before it is left out. The log names those left out");
+                ui.label(RichText::new("shrink to").small().color(pal.muted))
+                    .on_hover_text("A label that has no room is tried again smaller and smaller, down to letters this high, before it is left out. 0: not smaller");
+                ui.add(egui::DragValue::new(&mut l.size_min).range(0.0..=200.0).speed(0.2).max_decimals(1).suffix(" px"));
                 ui.checkbox(&mut l.border, "also along borders")
                     .on_hover_text("The names of areas also along the borders they share, inside each area, so that each border has the names of both sides, as on a printed map of parishes or municipalities");
             });
@@ -1049,8 +1178,11 @@ pub(super) fn label_rows(ui: &mut Ui, l: &mut og_engine::mapdraw::LabelSpec, fro
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(RichText::new("rank").small().color(pal.muted))
-                    .on_hover_text("Labels of layers with a higher rank get their places first, whatever layer is on top. 0: by the order of the layers");
+                    .on_hover_text("The highest rank is placed first: labels of a layer of rank 6 get their places before those of rank 2, whatever layer is on top. 0: by the order of the layers");
                 ui.add(egui::DragValue::new(&mut l.rank).range(-100..=100).speed(0.1));
+                ui.label(RichText::new("not again within").small().color(pal.muted))
+                    .on_hover_text("A label is left out when the same words already stand this close, from this layer or one placed before it, such as a street named as its square. 0: always written");
+                ui.add(egui::DragValue::new(&mut l.unique).range(0.0..=5000.0).speed(1.0).max_decimals(0).suffix(" px"));
             });
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
@@ -1080,6 +1212,16 @@ pub(super) fn label_rows(ui: &mut Ui, l: &mut og_engine::mapdraw::LabelSpec, fro
                 if !l.size_by.is_empty() {
                     ui.label(RichText::new("to").small().color(pal.muted));
                     ui.add(egui::DragValue::new(&mut l.size_max).range(4.0..=300.0).speed(0.2).max_decimals(1)).on_hover_text("The size of the largest value");
+                }
+            });
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Font").small().color(pal.muted))
+                    .on_hover_text("A font file of its own for these labels, such as a TTF or an OTF, beside the model. Empty: the font of the map");
+                ui.add(TextEdit::singleline(&mut l.font).id_salt(("label-font", from)).hint_text("fonts/MyFont.ttf").desired_width(200.0));
+                if !l.font.trim().is_empty() {
+                    ui.label(RichText::new("weight").small().color(pal.muted))
+                        .on_hover_text("The weight of a variable font, such as 300 for light, 400 regular, 600 semibold; Bold is heavier still. 0: regular. A font without weights is as it is");
+                    ui.add(egui::DragValue::new(&mut l.weight).range(0.0..=1000.0).speed(5.0).max_decimals(0));
                 }
             });
             ui.horizontal_wrapped(|ui| {
@@ -1141,6 +1283,13 @@ pub(super) fn icon_rows(ui: &mut Ui, ic: &mut og_engine::mapdraw::IconSpec, from
                 }
             });
         });
+        if !ic.by.trim().is_empty() {
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Called").small().color(pal.muted))
+                    .on_hover_text("What the values are called in the legend, as castle=City, church=Town. A value without a name keeps its own");
+                ui.add(TextEdit::singleline(&mut ic.names).id_salt(("icon-names", from)).hint_text("castle=City, church=Town").desired_width(230.0));
+            });
+        }
         ui.label(RichText::new("The point size is the size of the icon; below 10 it is 18.").small().color(pal.muted));
     });
 }

@@ -64,6 +64,16 @@ pub struct LayerStyle {
     pub band: f32,
     /// Thin lines along the shore of the areas, fading outwards, as water is drawn on old maps.
     pub waterlines: bool,
+    /// Thin lines inside the areas along their shores, fading inwards, as along the quays of
+    /// a canal or a harbour.
+    pub waterlines_in: bool,
+    /// Areas raised by the height in metres in this attribute, as buildings seen at a slant
+    /// from the south. Empty: flat.
+    pub extrude_by: String,
+    /// How much of a metre of height is a metre up the map: 0.6 when 0.
+    pub extrude_scale: f32,
+    /// A soft shadow of the raised areas on the ground, to the south-east.
+    pub extrude_shadow: bool,
     /// Illuminated contours (Tanaka): the edges of areas between contours light where they
     /// face the light from the north-west and dark where they turn from it, thicker the more.
     pub tanaka: bool,
@@ -72,6 +82,11 @@ pub struct LayerStyle {
     pub width_by: String,
     /// Lines that widen from their start to their end, as rivers downstream.
     pub taper: bool,
+    /// Points as compass roses: "rose", "lines" for the lines out from them in the
+    /// directions of the winds, "both". Empty: as points.
+    pub compass: String,
+    /// How many lines go out from each rose: 32 when not given.
+    pub compass_lines: u32,
     /// Areas: an attribute whose value sets how see-through each area is, from faint at the
     /// least to solid at the most, so that what concerns few is not as loud (value by alpha).
     pub alpha_by: String,
@@ -116,9 +131,15 @@ impl Default for LayerStyle {
             index_every: 0.0,
             band: 0.0,
             waterlines: false,
+            waterlines_in: false,
+            extrude_by: String::new(),
+            extrude_scale: 0.0,
+            extrude_shadow: false,
             tanaka: false,
             width_by: String::new(),
             taper: false,
+            compass: String::new(),
+            compass_lines: 0,
             alpha_by: String::new(),
             marks: Default::default(),
             bridge_where: String::new(),
@@ -146,6 +167,11 @@ pub const PATTERNS: &[(&str, &str)] = &[
     ("orchard", "Orchard: trees in rows"),
     ("rock", "Rock and scree"),
     ("sand", "Sand: fine dots"),
+    ("ice", "Glacier: crevasses"),
+    ("scree", "Scree: stones of every size"),
+    ("volcanic", "Lavas and tuffs: small v's"),
+    ("granite", "Granite: small crosses"),
+    ("limestone", "Limestone: bricks"),
 ];
 
 /// The ways a line can be drawn, as they are stored and named.
@@ -166,6 +192,8 @@ pub const DASHES: &[(&str, &str)] = &[
     ("border_country", "Border of a country: dash and dot"),
     ("border_region", "Border of a county: dash and two dots"),
     ("border_local", "Border of a municipality: short dashes"),
+    ("thrust", "Thrust: teeth on the left"),
+    ("thrust_right", "Thrust: teeth on the right"),
 ];
 
 /// Where lines get an arrow head, as it is stored and named.
@@ -484,7 +512,8 @@ pub struct LabelSpec {
     /// Names of areas along a gentle curve through the middle of the area, as the names of
     /// long lakes and regions are written.
     pub curved: bool,
-    /// Labels of layers with a higher rank are placed first, whatever layer is on top.
+    /// Labels of layers with a higher rank are placed first, whatever layer is on top: a
+    /// rank of 6 before one of 2.
     pub rank: i32,
     /// "classic": labels of points tried first above and to the right, then below to the
     /// right, above to the left, below to the left, then beside, above and below.
@@ -498,6 +527,18 @@ pub struct LabelSpec {
     /// The names of areas also along the borders they share, on each side of the border, as
     /// on a printed map of parishes or municipalities.
     pub border: bool,
+    /// A font file of its own for the labels of this layer, such as a TTF or an OTF; empty:
+    /// the font of the map.
+    pub font: String,
+    /// A label with no room is tried again smaller and smaller, down to letters this high in
+    /// pixels, before it is left out. 0: not smaller.
+    pub size_min: f32,
+    /// A label is left out when the same words already stand within this many pixels, from
+    /// this layer or another placed before it, such as a street named as its square. 0: always.
+    pub unique: f32,
+    /// The weight of the letters of a variable font of its own, such as 300 for light or 600
+    /// for semibold; bold is heavier still. 0: regular, 400.
+    pub weight: f32,
 }
 
 impl Default for LabelSpec {
@@ -535,6 +576,10 @@ impl Default for LabelSpec {
             make_way: false,
             abbreviations: String::new(),
             border: false,
+            font: String::new(),
+            size_min: 0.0,
+            unique: 0.0,
+            weight: 0.0,
         }
     }
 }
@@ -570,6 +615,22 @@ pub struct IconSpec {
     /// "plain": the icon in the fill colour with an edge in the line colour; "circle": the
     /// icon in white on a circle of the fill colour.
     pub style: String,
+    /// What the values of `by` are called in the legend, as castle=City, church=Town,
+    /// separated by commas or lines. A value without a name keeps its own.
+    pub names: String,
+}
+
+impl IconSpec {
+    /// The name of a value of `by` in the legend.
+    pub fn legend_name(&self, value: &str) -> String {
+        self.names
+            .split([',', '\n'])
+            .filter_map(|pair| pair.split_once('='))
+            .find(|(k, _)| k.trim() == value.trim())
+            .map(|(_, v)| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .unwrap_or_else(|| value.to_string())
+    }
 }
 
 impl IconSpec {
@@ -857,14 +918,26 @@ pub struct Furniture {
     pub focus_effect: String,
     /// The colour the rest is veiled in; None for the background of the map.
     pub focus_colour: Option<[u8; 4]>,
+    /// The colour of the line around the areas the map is about: None for dark grey, and
+    /// one that cannot be seen for none.
+    pub focus_line: Option<[u8; 4]>,
+    /// Its width in pixels at the scale of a screen. 0: 1.3.
+    pub focus_line_width: f32,
     /// Only the area the map is about is drawn: the rest is left empty.
     pub focus_only: bool,
     /// A frame around the map with a white margin, where the coordinates of a grid are written.
     pub frame: bool,
+    /// The frame with a band of dark and light fields between the lines of the grid, as on
+    /// an old map.
+    pub frame_fields: bool,
+    /// The box behind the title with two lines around it, as a cartouche.
+    pub title_double: bool,
     /// A font file for all the text of the map, such as a TTF or an OTF. Empty: the built-in.
     pub map_font: String,
     /// Notes written on the map, each by a point it points to, in the units of the map.
     pub notes: Vec<(f64, f64, String)>,
+    /// How large the text of the notes is, against the size it has of itself. 0: 1.
+    pub notes_size: f32,
     /// The scale bar: "line" for a line with ticks, else a bar of fields dark and light; how
     /// many fields (0: four); and "km" or "m" for its unit, else as fits.
     pub scale_style: String,
@@ -879,6 +952,12 @@ pub struct Furniture {
     /// A grid of squares named by letters across and numbers down, as A1, for an index of
     /// names: how many squares across. 0: none.
     pub index_grid: usize,
+    /// The names of the index and their squares, printed with the map: one row for each name.
+    pub index_list: Vec<(String, String)>,
+    /// Where they are printed: "beside" the map, "under" it, or empty for not at all.
+    pub index_list_at: String,
+    /// The heading over them. Empty: Index.
+    pub index_list_title: String,
     /// The coordinates are written outside, by the frame: the map itself has none.
     pub coords_outside: bool,
     /// The colours as someone sees them who is "deuteranopia", "protanopia" or "tritanopia",
@@ -923,6 +1002,10 @@ pub struct Profile {
     pub colours: Option<crate::rasterlook::Paint>,
     /// Its width, as a share of the width of the map.
     pub share: f32,
+    /// The ground coloured as the areas the line crosses, such as the rocks: from and to a
+    /// distance along it, the colour and the value of the area, written in it where there
+    /// is room. Empty: the ground in one colour.
+    pub bands: Vec<(f64, f64, [u8; 4], String)>,
 }
 
 /// A globe in a corner, turned so that the map is in its middle.
@@ -1026,9 +1109,17 @@ pub struct Legend {
     pub line: Option<Option<[u8; 4]>>,
     /// How many columns its rows are in. 0 or 1: one.
     pub columns: usize,
+    /// How large its text and symbols are, against the size they have of themselves: 1.5 is
+    /// half as large again. 0: 1.
+    pub size: f32,
 }
 
 impl Legend {
+    /// Beside or under the map rather than on it.
+    pub fn outside(&self) -> bool {
+        matches!(self.corner.as_str(), "beside" | "under")
+    }
+
     fn icon_style(&self, item: &LegendItem) -> String {
         self.icon_styles.iter().find(|(n, _)| *n == item.name).map_or_else(|| "plain".to_string(), |(_, s)| s.clone())
     }
@@ -1095,7 +1186,7 @@ fn extent(layers: &[(&Table, LayerStyle)]) -> Option<[f64; 4]> {
 
 /// Draws the raster of a layer: each pixel of the picture gets the cell under its middle.
 /// `origin` is the west and north edge of the picture, and `px` the size of a pixel.
-fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepared, origin: [f64; 2], px: f64, style: &str) {
+fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepared, origin: [f64; 2], px: f64, style: &str, paper: Option<[u8; 4]>) {
     use crate::rasterlook::Paint as RP;
     // The source of the colours: a picture, or the cells of a grid.
     let shaded;
@@ -1104,6 +1195,14 @@ fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepar
         (RP::Image, _, Some(img)) => (Some(img.as_ref()), None),
         (RP::Hachures, Some(g), _) => {
             draw_hachures(pixmap, g, origin, px, r.opacity, style);
+            return;
+        }
+        (RP::HachureRows, Some(g), _) => {
+            draw_hachure_rows(pixmap, g, origin, px, r.opacity, style);
+            return;
+        }
+        (RP::Molehills, Some(g), _) => {
+            draw_molehills(pixmap, g, origin, px, r.opacity, style, paper);
             return;
         }
         // Relief is lit by the cells around each one, so it is made as a picture first.
@@ -1149,6 +1248,8 @@ fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepar
     // Relief made larger than its cells is blended between them, so that its slopes stay
     // smooth rather than stepped.
     let blend = relief && gt[1].abs() > px * 1.2;
+    // Values and classes blended between cells larger than the pixels, when asked.
+    let smooth = r.smooth && gt[1].abs() > px * 1.2;
     for row in r0..r1 {
         let y = origin[1] - (row as f64 + 0.5) * px;
         let sr = (y - gt[3]) / gt[5];
@@ -1182,6 +1283,10 @@ fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepar
                     let p = &img.rgba[k * 4..k * 4 + 4];
                     [p[0], p[1], p[2], p[3]]
                 }
+                (None, Some(g)) if smooth => match smooth_colour(g, &r.paint, sc - 0.5, sr - 0.5) {
+                    Some(c) => c,
+                    None => continue,
+                },
                 (None, Some(g)) => match crate::rasterlook::colour_of(&r.paint, g.values[k]) {
                     Some(c) => c,
                     None => continue,
@@ -1199,10 +1304,63 @@ fn draw_raster(pixmap: &mut Canvas, table: &Table, r: &crate::rasterlook::Prepar
     pixmap.draw_pixmap(0, 0, layer.as_ref(), &paint, Transform::identity(), None);
 }
 
+/// The colour of a grid at a place between the middles of its cells, `fx` and `fy` in cells
+/// from the middle of the first: on a ramp the value read between the four cells around,
+/// and for classes and steps the class that the nearest of them make up most, by how near
+/// they are, so that the edges between classes are smooth. Empty cells count as a class of
+/// their own, which leaves the place empty when they are the most.
+fn smooth_colour(g: &crate::model::Grid, paint: &crate::rasterlook::Paint, fx: f64, fy: f64) -> Option<[u8; 4]> {
+    use crate::rasterlook::Paint as RP;
+    let (w, h) = (g.width, g.height);
+    let (fx, fy) = (fx.clamp(0.0, (w - 1) as f64), fy.clamp(0.0, (h - 1) as f64));
+    let (x0, y0) = (fx as usize, fy as usize);
+    let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+    let (tx, ty) = (fx - x0 as f64, fy - y0 as f64);
+    let cells = [(x0, y0), (x1, y0), (x0, y1), (x1, y1)];
+    let weights = [(1.0 - tx) * (1.0 - ty), tx * (1.0 - ty), (1.0 - tx) * ty, tx * ty];
+    let values = cells.map(|(x, y)| g.values[y * w + x]);
+    match paint {
+        RP::Ramp { .. } | RP::Stops(_) => {
+            // Between the cells that have values; empty when the nearest has none.
+            let nearest = (0..4).max_by(|a, b| weights[*a].total_cmp(&weights[*b])).unwrap_or(0);
+            if values[nearest].is_nan() {
+                return None;
+            }
+            let (mut sum, mut wsum) = (0.0, 0.0);
+            for (v, wt) in values.iter().zip(weights) {
+                if !v.is_nan() {
+                    sum += *v as f64 * wt;
+                    wsum += wt;
+                }
+            }
+            crate::rasterlook::colour_of(paint, (sum / wsum) as f32)
+        }
+        _ => {
+            // The class with the most weight among the four.
+            let mut best: Option<(f32, f64)> = None;
+            let mut empty = 0.0;
+            for (i, v) in values.iter().enumerate() {
+                if v.is_nan() {
+                    empty += weights[i];
+                    continue;
+                }
+                let total: f64 = (0..4).filter(|j| values[*j] == *v).map(|j| weights[j]).sum();
+                if best.is_none_or(|(_, b)| total > b) {
+                    best = Some((*v, total));
+                }
+            }
+            match best {
+                Some((v, b)) if b >= empty => crate::rasterlook::colour_of(paint, v),
+                _ => None,
+            }
+        }
+    }
+}
+
 /// Hachures over the map, in brown or as the style draws them: a stroke down each slope,
 /// thicker where it is steeper.
 fn draw_hachures(pixmap: &mut Canvas, g: &crate::model::Grid, origin: [f64; 2], px: f64, opacity: f32, style: &str) {
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.6, 4.0);
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
     let strokes = crate::rasterlook::hachures(g, origin, px, (pixmap.width() as usize, pixmap.height() as usize), 5.5 * k);
     let ink = [0x5a, 0x44, 0x30, (255.0 * opacity.clamp(0.0, 1.0)) as u8];
     let ink = if style.is_empty() { ink } else { style_colour(style, ink, Role::Line) };
@@ -1220,15 +1378,158 @@ fn draw_hachures(pixmap: &mut Canvas, g: &crate::model::Grid, origin: [f64; 2], 
     }
 }
 
+/// Hachures in rows from contour to contour, in brown or as the style draws them, each
+/// stroke thicker where the ground is steeper.
+fn draw_hachure_rows(pixmap: &mut Canvas, g: &crate::model::Grid, origin: [f64; 2], px: f64, opacity: f32, style: &str) {
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
+    let strokes = crate::rasterlook::hachure_rows(g, origin, px, (pixmap.width() as usize, pixmap.height() as usize), 7.0 * k);
+    let ink = [0x5a, 0x44, 0x30, (255.0 * opacity.clamp(0.0, 1.0)) as u8];
+    let ink = if style.is_empty() { ink } else { style_colour(style, ink, Role::Line) };
+    let mut by_width: Vec<PathBuilder> = (0..6).map(|_| PathBuilder::new()).collect();
+    for (pts, t) in strokes {
+        let j = ((t * 5.0).round() as usize).min(5);
+        let pb = &mut by_width[j];
+        for (i, p) in pts.iter().enumerate() {
+            if i == 0 {
+                pb.move_to(p[0], p[1]);
+            } else {
+                pb.line_to(p[0], p[1]);
+            }
+        }
+    }
+    for (j, pb) in by_width.into_iter().enumerate() {
+        let Some(path) = pb.finish() else { continue };
+        let width = (0.25 + 0.3 * j as f32) * k;
+        pixmap.stroke_path(&path, &paint(ink), &Stroke { width, line_cap: tiny_skia::LineCap::Butt, ..Stroke::default() }, Transform::identity(), None);
+    }
+}
+
+/// Hills seen from the side over the higher ground, each filled with the colour of the paper
+/// so that those in front cover those behind, with its outline and strokes of shade on the
+/// side away from the light in the west.
+fn draw_molehills(pixmap: &mut Canvas, g: &crate::model::Grid, origin: [f64; 2], px: f64, opacity: f32, style: &str, paper: Option<[u8; 4]>) {
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
+    let hills = crate::rasterlook::molehills(g, origin, px, (pixmap.width() as usize, pixmap.height() as usize), 16.0 * k);
+    let alpha = (255.0 * opacity.clamp(0.0, 1.0)) as u8;
+    let ink = [0x4a, 0x38, 0x28, alpha];
+    let ink = if style.is_empty() { ink } else { style_colour(style, ink, Role::Line) };
+    let p = paper.unwrap_or([0xf4, 0xec, 0xd8, 255]);
+    let fill = [p[0], p[1], p[2], alpha];
+    let line = Stroke { width: (0.7 * k).max(0.6), line_join: tiny_skia::LineJoin::Round, line_cap: tiny_skia::LineCap::Round, ..Stroke::default() };
+    let shade = Stroke { width: (0.45 * k).max(0.4), line_cap: tiny_skia::LineCap::Round, ..Stroke::default() };
+    for h in hills {
+        let (x, y, w, ht) = (h.x, h.y, h.width, h.height);
+        // The top a little to the west of the middle, the eastern side the longer.
+        let top = (x - w * 0.08, y - ht);
+        let mut pb = PathBuilder::new();
+        pb.move_to(x - w / 2.0, y);
+        pb.cubic_to(x - w * 0.32, y - ht * 0.35, top.0 - w * 0.12, top.1, top.0, top.1);
+        pb.cubic_to(top.0 + w * 0.14, top.1, x + w * 0.3, y - ht * 0.4, x + w / 2.0, y);
+        let outline = pb.clone().finish();
+        pb.close();
+        if let Some(area) = pb.finish() {
+            pixmap.fill_path(&area, &paint(fill), FillRule::Winding, Transform::identity(), None);
+        }
+        if let Some(o) = outline {
+            pixmap.stroke_path(&o, &paint(ink), &line, Transform::identity(), None);
+        }
+        // Strokes of shade down the eastern side, more on the higher hills.
+        let n = 3 + (h.high * 4.0) as usize;
+        let mut sh = PathBuilder::new();
+        for i in 1..=n {
+            let u = i as f32 / (n + 1) as f32;
+            let sx = top.0 + (x + w * 0.42 - top.0) * u;
+            let sy = top.1 + (y - top.1) * u.powf(0.7) + ht * 0.06;
+            sh.move_to(sx, sy);
+            sh.line_to(sx - w * 0.06, y - ht * 0.05);
+        }
+        if let Some(s) = sh.finish() {
+            pixmap.stroke_path(&s, &paint(ink), &shade, Transform::identity(), None);
+        }
+    }
+}
+
+#[path = "mapdraw_compass.rs"]
+mod compass;
+#[path = "mapdraw_extrude.rs"]
+mod extrude;
+#[path = "mapdraw_index.rs"]
+mod index;
+pub use index::index_rows;
 #[path = "mapdraw_extra.rs"]
 mod extra;
 #[path = "mapdraw_marks.rs"]
 mod marks;
+#[cfg(test)]
+#[path = "mapdraw_tests0975.rs"]
+mod tests0975;
+
+thread_local! {
+    /// The size of what is around a map made for print, against a map of 800 pixels on a
+    /// screen; 0 for a map on a screen, whose parts grow with the picture.
+    static PRINT_K: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+}
+
+/// Keeps the size of print for the map being drawn, and puts back what was before when the
+/// map is done.
+struct PrintScale(f32);
+
+impl PrintScale {
+    fn set(dpi: f32) -> PrintScale {
+        // 0.85 keeps an A4 page at 300 to the inch as it was before.
+        let k = if dpi > 0.0 { (dpi / 96.0 * 0.85).clamp(0.4, 8.0) } else { 0.0 };
+        PrintScale(PRINT_K.with(|c| c.replace(k)))
+    }
+}
+
+impl Drop for PrintScale {
+    fn drop(&mut self) {
+        PRINT_K.with(|c| c.set(self.0));
+    }
+}
+
+/// How large the parts around a map are, the legend, the scale bar, notes and the rest:
+/// on a screen with the picture, from 0.6 to 4 times as on a map 800 pixels across; for
+/// print by its pixels to the inch, so that they are as large on any paper.
+pub(crate) fn ui_k(w: f32, h: f32) -> f32 {
+    let p = PRINT_K.with(|c| c.get());
+    if p > 0.0 {
+        p
+    } else {
+        (w.min(h) / 800.0).clamp(0.6, 4.0)
+    }
+}
+
+/// As ui_k, measured against a map `base` pixels across, from `lo` to `hi` times on a screen.
+pub(crate) fn ui_k_by(w: f32, h: f32, base: f32, lo: f32, hi: f32) -> f32 {
+    let p = PRINT_K.with(|c| c.get());
+    if p > 0.0 {
+        p * 800.0 / base
+    } else {
+        (w.min(h) / base).clamp(lo, hi)
+    }
+}
+
+/// As ui_k, for the frame and its coordinates, measured against a map 1100 pixels wide.
+fn frame_k(wide: f32) -> f32 {
+    let p = PRINT_K.with(|c| c.get());
+    if p > 0.0 {
+        p * 800.0 / 1100.0
+    } else {
+        (wide / 1100.0).clamp(0.7, 4.0)
+    }
+}
 
 /// Draws the layers. `going` is asked now and then whether to go on, and the drawing ends
 /// with an error when it answers false.
 pub fn draw(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
-    let mut img = draw_framed(req, going)?;
+    let mut img = match req.legend.as_ref().filter(|l| l.outside()) {
+        Some(l) => with_legend_outside(req, l, going)?,
+        None => draw_framed(req, going)?,
+    };
+    if !req.furniture.index_list.is_empty() && matches!(req.furniture.index_list_at.as_str(), "beside" | "under") {
+        img = index::with_index(req, img)?;
+    }
     if !req.furniture.vision.is_empty() {
         extra::as_seen_by(&mut img.rgba, &req.furniture.vision);
         // The shapes for a PDF keep their own colours; the picture is what is to be seen.
@@ -1237,16 +1538,54 @@ pub fn draw(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     Ok(img)
 }
 
+/// The map with its legend in a space of its own, beside it on the right or under it: the
+/// map as it would be without the legend, and the picture larger by the space of the legend.
+/// The map keeps its coordinates, as it starts in the upper left corner.
+fn with_legend_outside(req: &Request, legend: &Legend, going: &dyn Fn() -> bool) -> Result<RasterImage> {
+    let _font = crate::chart::own_font(&req.furniture.map_font)?;
+    let _print = PrintScale::set(req.furniture.dpi);
+    let beside = legend.corner == "beside";
+    // The size of the legend, measured on a picture as large as the map, without its box.
+    let measure = |w: u32, h: u32| -> Result<(f32, f32)> {
+        let mut probe = Canvas::new(w.max(1), h.max(1), false).ok_or_else(|| GbError("There is not memory enough for a picture that large.".into()))?;
+        draw_legend_at(&mut probe, &Legend { fill: Some(None), line: Some(None), ..legend.clone() }, None, true)
+    };
+    let k = ui_k(req.width as f32, req.width as f32);
+    let gap = (16.0 * k).round();
+    // The map as it would be without the legend, so that its scale and its background map
+    // stay as they are; the picture grows by the space of the legend.
+    let sub = Request { legend: None, ..req.clone() };
+    let img = draw_framed(&sub, going)?;
+    let (iw, ih) = (img.width as f32, img.height as f32);
+    let (lw, lh) = measure(img.width as u32, img.height as u32)?;
+    let (wide, high) = if beside { (iw + lw + 2.0 * gap, ih.max(lh + 2.0 * gap)) } else { (iw.max(lw + 2.0 * gap), ih + lh + 2.0 * gap) };
+    let mut pixmap =
+        Canvas::new(wide.round() as u32, high.round() as u32, true).ok_or_else(|| GbError("There is not memory enough for a picture that large.".into()))?;
+    pixmap.layer(Some("Legend"));
+    let paper = req.background.unwrap_or([255, 255, 255, 255]);
+    pixmap.fill(Color::from_rgba8(paper[0], paper[1], paper[2], 255));
+    pixmap.draw_picture(&img, 0.0, 0.0);
+    pixmap.layer(Some("Legend"));
+    // Beside: at the top of the space on the right. Under: from the left, under the map.
+    let at = if beside { (iw + gap, gap) } else { (gap.min(iw - lw).max(0.0), ih + gap) };
+    draw_legend_at(&mut pixmap, &Legend { fill: legend.fill.or(Some(None)), line: legend.line.or(Some(None)), ..legend.clone() }, Some(at), false)?;
+    Ok(finish(pixmap, img.geotransform))
+}
+
 fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     // Every text of the map in its own font, when it has one.
     let _font = crate::chart::own_font(&req.furniture.map_font)?;
+    // For print, what is around the map as large on paper as the labels, whatever the paper.
+    let _print = PrintScale::set(req.furniture.dpi);
     if !req.furniture.frame {
         return draw_map(req, going);
     }
     // The map inside a frame, with a margin around it for the coordinates.
     let wide = req.width as f32;
-    let k = (wide / 1100.0).clamp(0.7, 4.0);
-    let m = (wide * 0.035).max(34.0 * k).round();
+    let k = frame_k(wide);
+    // A band of fields between the map and the line outside it, as on an old map.
+    let band = if req.furniture.frame_fields { (7.0 * k).round() } else { 0.0 };
+    let m = frame_margin(&req.furniture, wide);
     // At a scale the map keeps its width, and the margin comes outside it.
     let (inner_w, wide) = if req.furniture.extent.is_some() { (req.width, wide + 2.0 * m) } else { ((wide - 2.0 * m).max(40.0) as u32, wide) };
     let gridded = (!req.furniture.grid.is_empty() && req.furniture.grid != "none") || !req.furniture.graticule.is_empty();
@@ -1257,7 +1596,8 @@ fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     let high = (ih + 2.0 * m).round() as u32;
     let mut pixmap = Canvas::new(wide as u32, high, true).ok_or_else(|| GbError("There is not memory enough for a picture that large.".into()))?;
     pixmap.layer(Some("Frame"));
-    pixmap.fill(Color::from_rgba8(255, 255, 255, 255));
+    let paper = req.background.unwrap_or([255, 255, 255, 255]);
+    pixmap.fill(Color::from_rgba8(paper[0], paper[1], paper[2], 255));
     pixmap.draw_picture(&img, m, m);
     pixmap.layer(Some("Frame"));
     let ink = [0x22, 0x22, 0x22, 255];
@@ -1314,6 +1654,9 @@ fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
             }
         }
     }
+    if band > 0.0 {
+        draw_fields(&mut pixmap, &marks, [m, m, iw, ih], band, ink, paper, k);
+    }
     let mut ticks = PathBuilder::new();
     for (at, s, east) in &marks {
         let w = t.width(s, small, false);
@@ -1322,25 +1665,25 @@ fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
             if x - w / 2.0 < 2.0 || x + w / 2.0 > wide - 2.0 {
                 continue;
             }
-            ticks.move_to(x, m - tick);
-            ticks.line_to(x, m);
-            ticks.move_to(x, m + ih);
-            ticks.line_to(x, m + ih + tick);
-            write_text(&mut pixmap, &t, s, x - w / 2.0, m - tick - small * 0.45, small, false, [0x22, 0x22, 0x22], 0.0);
-            write_text(&mut pixmap, &t, s, x - w / 2.0, m + ih + tick + small * 1.05, small, false, [0x22, 0x22, 0x22], 0.0);
+            ticks.move_to(x, m - band - tick);
+            ticks.line_to(x, m - band);
+            ticks.move_to(x, m + ih + band);
+            ticks.line_to(x, m + ih + band + tick);
+            write_text(&mut pixmap, &t, s, x - w / 2.0, m - band - tick - small * 0.45, small, false, [0x22, 0x22, 0x22], 0.0);
+            write_text(&mut pixmap, &t, s, x - w / 2.0, m + ih + band + tick + small * 1.05, small, false, [0x22, 0x22, 0x22], 0.0);
         } else {
             let y = m + at;
             if y - w / 2.0 < 2.0 || y + w / 2.0 > high as f32 - 2.0 {
                 continue;
             }
-            ticks.move_to(m - tick, y);
-            ticks.line_to(m, y);
-            ticks.move_to(m + iw, y);
-            ticks.line_to(m + iw + tick, y);
+            ticks.move_to(m - band - tick, y);
+            ticks.line_to(m - band, y);
+            ticks.move_to(m + iw + band, y);
+            ticks.line_to(m + iw + band + tick, y);
             if let Some(path) = t.path(s, small, false) {
-                let left = Transform::from_rotate(-90.0).post_translate(m - tick - small * 0.45, y + w / 2.0);
+                let left = Transform::from_rotate(-90.0).post_translate(m - band - tick - small * 0.45, y + w / 2.0);
                 pixmap.fill_path(&path, &paint(ink), FillRule::Winding, left, None);
-                let right = Transform::from_rotate(90.0).post_translate(m + iw + tick + small * 0.45, y - w / 2.0);
+                let right = Transform::from_rotate(90.0).post_translate(m + iw + band + tick + small * 0.45, y - w / 2.0);
                 pixmap.fill_path(&path, &paint(ink), FillRule::Winding, right, None);
             }
         }
@@ -1349,6 +1692,82 @@ fn draw_framed(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
         pixmap.stroke_path(&path, &paint(ink), &Stroke { width: (1.0 * k).max(0.8), ..Stroke::default() }, Transform::identity(), None);
     }
     Ok(finish(pixmap, [gt[0] - m as f64 * px, px, 0.0, gt[3] + m as f64 * px, 0.0, -px]))
+}
+
+/// The band of fields around a framed map, `band` wide outside the map at `r` (x, y, width,
+/// height): dark and light by turns from line to line of the grid, and each step between two
+/// lines in parts of its own when they are far apart, with a line around the band.
+fn draw_fields(pixmap: &mut Canvas, marks: &[(f32, String, bool)], r: [f32; 4], band: f32, ink: [u8; 4], paper: [u8; 4], k: f32) {
+    let [x0, y0, iw, ih] = r;
+    // Where the fields change along a side `len` long, from the places of the lines on it.
+    let cuts = |east: bool, len: f32| -> Vec<f32> {
+        let mut at: Vec<f32> = marks.iter().filter(|m| m.2 == east && m.0 > 0.0 && m.0 < len).map(|m| m.0).collect();
+        at.sort_by(f32::total_cmp);
+        at.dedup_by(|a, b| (*a - *b).abs() < 1.0);
+        // Without two lines, fields of a size by the side.
+        let step = match at.as_slice() {
+            [a, b, ..] => b - a,
+            _ => (len / 8.0).max(10.0),
+        };
+        // Each step in as many parts as keeps a field from being smaller than about 25 px.
+        let parts = [10u32, 6, 5, 4, 3, 2, 1].into_iter().find(|n| step / *n as f32 >= 25.0 * k).unwrap_or(1);
+        let field = step / parts as f32;
+        let first = at.first().copied().unwrap_or(0.0);
+        let mut v = first - (first / field).floor() * field;
+        let mut out = vec![0.0];
+        while v < len - 0.5 {
+            if v > 0.5 {
+                out.push(v);
+            }
+            v += field;
+        }
+        out.push(len);
+        out
+    };
+    // The band light, then the dark fields on it.
+    if let Some(outer) = tiny_skia::Rect::from_ltrb(x0 - band, y0 - band, x0 + iw + band, y0 + ih + band) {
+        let mut pb = PathBuilder::new();
+        pb.push_rect(outer);
+        if let Some(inner) = tiny_skia::Rect::from_xywh(x0, y0, iw, ih) {
+            pb.push_rect(inner);
+        }
+        if let Some(p) = pb.finish() {
+            pixmap.fill_path(&p, &paint([paper[0], paper[1], paper[2], 255]), FillRule::EvenOdd, Transform::identity(), None);
+        }
+    }
+    let mut dark = PathBuilder::new();
+    let along = |dark: &mut PathBuilder, cuts: &[f32], rect: &dyn Fn(f32, f32) -> Option<tiny_skia::Rect>| {
+        for (i, w) in cuts.windows(2).enumerate() {
+            if i % 2 == 0 {
+                if let Some(r) = rect(w[0], w[1]) {
+                    dark.push_rect(r);
+                }
+            }
+        }
+    };
+    let across = cuts(true, iw);
+    let down = cuts(false, ih);
+    along(&mut dark, &across, &|a, b| tiny_skia::Rect::from_ltrb(x0 + a, y0 - band, x0 + b, y0));
+    along(&mut dark, &across, &|a, b| tiny_skia::Rect::from_ltrb(x0 + a, y0 + ih, x0 + b, y0 + ih + band));
+    along(&mut dark, &down, &|a, b| tiny_skia::Rect::from_ltrb(x0 - band, y0 + a, x0, y0 + b));
+    along(&mut dark, &down, &|a, b| tiny_skia::Rect::from_ltrb(x0 + iw, y0 + a, x0 + iw + band, y0 + b));
+    if let Some(p) = dark.finish() {
+        pixmap.fill_path(&p, &paint(ink), FillRule::Winding, Transform::identity(), None);
+    }
+    let line = Stroke { width: (1.2 * k).max(1.0), ..Stroke::default() };
+    if let Some(outer) = tiny_skia::Rect::from_ltrb(x0 - band, y0 - band, x0 + iw + band, y0 + ih + band) {
+        pixmap.stroke_path(&PathBuilder::from_rect(outer), &paint(ink), &line, Transform::identity(), None);
+    }
+    // The corners are squares on their own, crossed by the lines of the band.
+    let mut corners = PathBuilder::new();
+    for (cx, cy) in [(x0 - band, y0 - band), (x0 + iw, y0 - band), (x0 - band, y0 + ih), (x0 + iw, y0 + ih)] {
+        if let Some(r) = tiny_skia::Rect::from_xywh(cx, cy, band, band) {
+            corners.push_rect(r);
+        }
+    }
+    if let Some(p) = corners.finish() {
+        pixmap.stroke_path(&p, &paint(ink), &Stroke { width: (0.8 * k).max(0.8), ..Stroke::default() }, Transform::identity(), None);
+    }
 }
 
 /// The lines and outlines of a layer simplified to `tolerance`, in its own units, and how
@@ -1427,6 +1846,25 @@ fn draw_map(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
 }
 
 fn draw_map_simple(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
+    // A map drawn within another, as an inset, keeps what the outer one has gathered so far:
+    // its names left out, its faint labels, its heights and its check.
+    let outer = (
+        CHECK.with(|c| c.get()),
+        HEIGHTS.with(|h| h.borrow_mut().take()),
+        FAINT.with(|f| std::mem::take(&mut *f.borrow_mut())),
+        DROPPED.with(|d| std::mem::take(&mut *d.borrow_mut())),
+        VEIL.with(|v| v.borrow_mut().take()),
+    );
+    let out = draw_map_alone(req, going);
+    CHECK.with(|c| c.set(outer.0));
+    HEIGHTS.with(|h| *h.borrow_mut() = outer.1);
+    FAINT.with(|f| *f.borrow_mut() = outer.2);
+    DROPPED.with(|d| *d.borrow_mut() = outer.3);
+    VEIL.with(|v| *v.borrow_mut() = outer.4);
+    out
+}
+
+fn draw_map_alone(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage> {
     CHECK.with(|c| c.set(req.furniture.check_contrast));
     let uphill = req.labels.iter().flatten().any(|l| l.spec.uphill);
     let grid = if uphill { req.layers.iter().find_map(|(t, _)| t.grid.clone()) } else { None };
@@ -1464,7 +1902,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     // Drawn by hand: each point a little off where it is, the same for the same point, and
     // smoothly so along a line, as a steady hand that is not a ruler.
     let hand = req.map_style == "hand";
-    let wobble = (width.min(height) as f32 / 900.0).clamp(0.6, 3.0) * 1.4;
+    let wobble = ui_k_by(width as f32, height as f32, 900.0, 0.6, 3.0) * 1.4;
     let to_px = |x: f64, y: f64| {
         let (u, v) = (((x - b[0]) / px) as f32, ((top - y) / px) as f32);
         if hand {
@@ -1557,7 +1995,9 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     // Where the labels will go, found first when lines are to break under them.
     if req.furniture.knockout && (req.labels.iter().any(|l| l.is_some()) || !spotted.is_empty()) {
         let text = crate::chart::Text::new()?;
+        let mut fonts = LayerFonts::default();
         let mut taken: Vec<[f32; 4]> = layout.boxes.clone();
+        NAMED.with(|n| n.borrow_mut().clear());
         for li in label_order(req).into_iter().filter(|li| shown(*li)) {
             let Some(lb) = req.labels.get(li).and_then(|l| l.as_ref()) else { continue };
             let (table, style) = &req.layers[li];
@@ -1565,7 +2005,8 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
                 Some(_) => icon_size(style.size) / 2.0,
                 None => style.size / 2.0,
             };
-            place_labels(&mut pixmap, &text, table, lb, point_r, &to_px, &mut taken, true);
+            let text = fonts.of(&lb.spec, &text)?;
+            place_labels(&mut pixmap, text, table, lb, point_r, &to_px, &mut taken, true);
         }
         for li in &spotted {
             marks::place_spots(&mut pixmap, &text, req, *li, [b[0], top], px, &mut taken, true);
@@ -1584,7 +2025,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
             draw_glow(&mut pixmap, table, style, &to_px);
         }
         if style.waterlines {
-            draw_waterlines(&mut pixmap, table, &to_px, req.background);
+            draw_waterlines(&mut pixmap, table, &to_px, req.background, None);
         }
         // Each layer is a layer of its own in a PDF or an SVG of the map, and as
         // see-through as its style says.
@@ -1593,12 +2034,17 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
         // A raster is drawn cell by cell, rather than its outline, with its own opacity.
         if let Some(r) = req.rasters.get(li).and_then(|r| r.as_ref()) {
             pixmap.set_opacity(1.0);
-            draw_raster(&mut pixmap, table, r, [b[0], top], px, &req.map_style);
+            draw_raster(&mut pixmap, table, r, [b[0], top], px, &req.map_style, req.background);
             if r.marks.cliffs > 0.0 {
                 if let Some(g) = table.grid.as_deref() {
                     marks::draw_cliffs(&mut pixmap, g, [b[0], top], px, r.marks.cliffs, &req.map_style);
                 }
             }
+            continue;
+        }
+        // Points as compass roses and their lines.
+        if !style.compass.is_empty() {
+            compass::draw_compass(&mut pixmap, table, style, &to_px)?;
             continue;
         }
         // Points with icons are drawn as icons, after the rest of the layer.
@@ -1623,6 +2069,27 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
             draw_heat(&mut pixmap, table, theme, &to_px);
             continue;
         }
+        // Areas raised by their heights, as buildings: those of the layers next above that
+        // are raised too drawn with them, front over back, and then passed over.
+        let raised = |lj: usize| req.layers.get(lj).is_some_and(|(t, s)| !s.extrude_by.is_empty() && t.field_index(&s.extrude_by).is_some());
+        if raised(li) {
+            let start = (0..=li).rev().take_while(|lj| raised(*lj)).last().unwrap_or(li);
+            if (start..li).any(&shown) {
+                continue;
+            }
+            let group: Vec<(&Table, &LayerStyle)> =
+                (li..req.layers.len()).take_while(|lj| raised(*lj)).filter(|lj| shown(*lj)).map(|lj| (req.layers[lj].0, &req.layers[lj].1)).collect();
+            let mid_lat = (b[1] + top) / 2.0;
+            let m_per_px = if req.furniture.geographic { px * 111_320.0 * mid_lat.to_radians().cos().abs().max(0.01) } else { px };
+            extrude::draw_extruded(&mut pixmap, &group, &to_px, m_per_px);
+            for (t, s) in &group {
+                draw_after_layer(&mut pixmap, t, s, &to_px);
+            }
+            if let Some(ic) = icons {
+                draw_icons(&mut pixmap, req.layers[li].0, style, theme, ic, &to_px);
+            }
+            continue;
+        }
         // A layer that shows its values is drawn a feature at a time, in its own order.
         if let Some(theme) = theme.filter(|t| t.looks.is_some() || t.order.is_some() || t.cluster > 0.0 || t.angles.is_some()) {
             draw_themed(&mut pixmap, table, style, theme, &to_px, going)?;
@@ -1644,7 +2111,8 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
         let own: std::cell::Cell<Option<usize>> = std::cell::Cell::new(None);
         draw_casing(&mut pixmap, table, style, &to_px);
         // Borders are drawn after, with their dashes fitted to the corners.
-        let line_paint = style.stroke.filter(|_| style.width > 0.0 && !extra::is_border(style)).map(paint);
+        // Areas with waterlines inside have one shore around them all, drawn with the lines.
+        let line_paint = style.stroke.filter(|_| style.width > 0.0 && !extra::is_border(style) && !style.waterlines_in).map(paint);
         let fill_paint = style.fill.map(paint);
         // Lines and points are gathered in batches and drawn a batch at a time, which is
         // much quicker than one at a time. Areas are drawn one by one, so that each is
@@ -1755,6 +2223,9 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
         if let Some(theme) = theme {
             draw_dots(&mut pixmap, table, theme, &to_px);
         }
+        if style.waterlines_in {
+            draw_waterlines(&mut pixmap, table, &to_px, req.background, Some(style.stroke.filter(|_| style.width > 0.0).map(|c| (c, style.width))));
+        }
         extra::bridges_and_arrows(&mut pixmap, table, style, &to_px);
         draw_after_layer(&mut pixmap, table, style, &to_px);
         if let Some(ic) = icons {
@@ -1772,7 +2243,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
         extra::draw_sphere_over(&mut pixmap, sp, &to_px);
     }
     // The rest paler than the area the map is about.
-    if !req.furniture.focus.is_empty() && (req.furniture.focus_fade > 0.0 || req.furniture.focus_only) {
+    if !req.furniture.focus.is_empty() && (req.furniture.focus_fade > 0.0 || req.furniture.focus_only || req.furniture.focus_effect == "shadow") {
         pixmap.layer(Some("Focus"));
         draw_focus_over(&mut pixmap, &req.furniture, &to_px, req.background);
     }
@@ -1787,7 +2258,9 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     }
     if req.labels.iter().any(|l| l.is_some()) || !spotted.is_empty() {
         let text = crate::chart::Text::new()?;
+        let mut fonts = LayerFonts::default();
         let mut taken: Vec<[f32; 4]> = layout.boxes.clone();
+        NAMED.with(|n| n.borrow_mut().clear());
         for li in label_order(req).into_iter().filter(|li| shown(*li)) {
             let Some(lb) = req.labels.get(li).and_then(|l| l.as_ref()) else { continue };
             let (table, style) = &req.layers[li];
@@ -1796,7 +2269,8 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
                 None => style.size / 2.0,
             };
             pixmap.layer(Some(&format!("{} labels", name_of(li))));
-            place_labels(&mut pixmap, &text, table, lb, point_r, &to_px, &mut taken, false);
+            let text = fonts.of(&lb.spec, &text)?;
+            place_labels(&mut pixmap, text, table, lb, point_r, &to_px, &mut taken, false);
         }
         for li in &spotted {
             pixmap.layer(Some(&format!("{} heights", name_of(*li))));
@@ -1816,7 +2290,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     }
     if !notes.is_empty() {
         pixmap.layer(Some("Notes"));
-        draw_notes(&mut pixmap, &notes)?;
+        draw_notes(&mut pixmap, &notes, req.furniture.notes_size)?;
     }
     // An enlarged map of part of the map, in a corner, and a frame where it is.
     if let Some(inset) = &req.furniture.inset {
@@ -1893,7 +2367,7 @@ pub fn index_square(b: [f64; 4], across: usize, x: f64, y: f64) -> Option<String
 fn draw_index_grid(pixmap: &mut Canvas, across: usize, names: bool) -> Result<()> {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let (cell, cols, rows) = index_cells(pw, ph, across);
-    let k = (pw.min(ph) / 800.0).clamp(0.6, 4.0);
+    let k = ui_k(pw, ph);
     let mut pb = PathBuilder::new();
     for c in 1..cols {
         pb.move_to(c as f32 * cell, 0.0);
@@ -1923,13 +2397,22 @@ fn draw_index_grid(pixmap: &mut Canvas, across: usize, names: bool) -> Result<()
     Ok(())
 }
 
+/// The margin of a frame around a map `wide` pixels wide, with its band of fields.
+fn frame_margin(f: &Furniture, wide: f32) -> f32 {
+    let k = frame_k(wide);
+    let band = if f.frame_fields { (7.0 * k).round() } else { 0.0 };
+    // For print as wide on any paper; on a screen a little wider on a larger picture.
+    let room = if PRINT_K.with(|c| c.get()) > 0.0 { 40.0 * k } else { (wide * 0.035).max(34.0 * k) };
+    (room + band).round()
+}
+
 /// The extent on the ground of the map itself, as it will be drawn: inside its frame, when it
 /// has one.
 pub fn map_extent(req: &Request) -> Result<[f64; 4]> {
+    let _print = PrintScale::set(req.furniture.dpi);
     let width = if req.furniture.frame && req.furniture.extent.is_none() {
         let wide = req.width as f32;
-        let k = (wide / 1100.0).clamp(0.7, 4.0);
-        let m = (wide * 0.035).max(34.0 * k).round();
+        let m = frame_margin(&req.furniture, wide);
         (wide - 2.0 * m).max(40.0) as u32
     } else {
         req.width
@@ -1942,27 +2425,80 @@ pub fn map_extent(req: &Request) -> Result<[f64; 4]> {
 type Note = (f32, f32, [f32; 4], String);
 
 /// The size of the text of notes on a picture of this size.
-fn note_size(pw: f32, ph: f32) -> (f32, f32) {
-    let k = (pw.min(ph) / 800.0).clamp(0.6, 4.0);
+fn note_size(pw: f32, ph: f32, scale: f32) -> (f32, f32) {
+    let k = ui_k(pw, ph) * if scale > 0.0 { scale } else { 1.0 };
     (13.0 * k, k)
 }
 
-/// Where each note goes: its box up and to the right of its point, or another way round when
-/// that is outside the map or on something else.
+/// The lines of a note: the words before its first colon in bold on a line of their own, as
+/// its heading, and the rest wrapped to lines of about forty letters. A short note is one line.
+fn note_lines(t: &crate::chart::Text, text: &str, size: f32) -> Vec<(String, bool)> {
+    let most = size * 13.0;
+    if t.width(text, size, false) <= most {
+        return vec![(text.to_string(), false)];
+    }
+    let mut out = Vec::new();
+    let rest = match text.split_once(": ") {
+        Some((head, rest)) if head.chars().count() <= 60 && !rest.trim().is_empty() => {
+            out.push((head.trim().to_string(), true));
+            rest.trim()
+        }
+        _ => text,
+    };
+    let mut line = String::new();
+    for word in rest.split_whitespace() {
+        let longer = if line.is_empty() { word.to_string() } else { format!("{} {}", line, word) };
+        if !line.is_empty() && t.width(&longer, size, false) > most {
+            out.push((std::mem::take(&mut line), false));
+            line = word.to_string();
+        } else {
+            line = longer;
+        }
+    }
+    if !line.is_empty() {
+        out.push((line, false));
+    }
+    out
+}
+
+/// The width and height of the box of a note of these lines.
+fn note_box(t: &crate::chart::Text, lines: &[(String, bool)], size: f32, k: f32) -> (f32, f32) {
+    let w = lines.iter().map(|(l, bold)| t.width(l, size, *bold)).fold(0.0f32, f32::max);
+    (w + 14.0 * k, size * (0.5 + 1.3 * lines.len() as f32).max(1.7))
+}
+
+/// Where each note goes: its box up and to the right of its point, or another way round or
+/// further out when that is outside the map or on something else, such as the legend, an
+/// inset or another note.
 fn place_notes(pixmap: &Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32, f32), taken: &[[f32; 4]]) -> Result<Vec<Note>> {
     if f.notes.is_empty() {
         return Ok(Vec::new());
     }
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let t = crate::chart::Text::new()?;
-    let (size, k) = note_size(pw, ph);
+    let (size, k) = note_size(pw, ph, f.notes_size);
     let mut taken = taken.to_vec();
     let mut out = Vec::new();
     for (x, y, text) in &f.notes {
         let (px, py) = to_px(*x, *y);
-        let (w, h) = (t.width(text, size, false) + 14.0 * k, size * 1.7);
-        let (dx, dy) = (34.0 * k, 30.0 * k);
-        let tries = [(px + dx, py - dy - h), (px - dx - w, py - dy - h), (px + dx, py + dy), (px - dx - w, py + dy)];
+        let (w, h) = note_box(&t, &note_lines(&t, text, size), size, k);
+        // Up and to the right first, then the other corners, then straight beside, over and
+        // under the point; each nearer first, and further out when nearer is taken, so that a
+        // note keeps clear of the legend, the inset and the other notes.
+        let mut tries = Vec::new();
+        for reach in [1.0f32, 1.8, 2.8, 4.0, 5.5] {
+            let (dx, dy) = (34.0 * k * reach, 30.0 * k * reach);
+            tries.extend([
+                (px + dx, py - dy - h),
+                (px - dx - w, py - dy - h),
+                (px + dx, py + dy),
+                (px - dx - w, py + dy),
+                (px + dx, py - h / 2.0),
+                (px - dx - w, py - h / 2.0),
+                (px - w / 2.0, py - dy - h),
+                (px - w / 2.0, py + dy),
+            ]);
+        }
         let inside = |b: [f32; 4]| b[0] >= 2.0 && b[1] >= 2.0 && b[2] <= pw - 2.0 && b[3] <= ph - 2.0;
         let free = |b: [f32; 4]| !taken.iter().any(|c| b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]);
         let boxes: Vec<[f32; 4]> = tries.iter().map(|(x0, y0)| [*x0, *y0, x0 + w, y0 + h]).collect();
@@ -1974,10 +2510,10 @@ fn place_notes(pixmap: &Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32,
 }
 
 /// The notes: a dot at the point, a line to the box, and the text in the box.
-fn draw_notes(pixmap: &mut Canvas, notes: &[Note]) -> Result<()> {
+fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32) -> Result<()> {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let t = crate::chart::Text::new()?;
-    let (size, k) = note_size(pw, ph);
+    let (size, k) = note_size(pw, ph, scale);
     let ink = [0x22, 0x22, 0x22, 255];
     for (px, py, b, text) in notes {
         // From the point to the nearest corner of the box.
@@ -2007,7 +2543,11 @@ fn draw_notes(pixmap: &mut Canvas, notes: &[Note]) -> Result<()> {
             pixmap.fill_path(&path, &paint([255, 255, 255, 235]), FillRule::Winding, Transform::identity(), None);
             pixmap.stroke_path(&path, &paint(ink), &Stroke { width: 1.0 * k, ..Stroke::default() }, Transform::identity(), None);
         }
-        write_text(pixmap, &t, text, b[0] + 7.0 * k, b[1] + size * 1.2, size, false, [0x11, 0x11, 0x11], 0.0);
+        let lines = note_lines(&t, text, size);
+        let first = if lines.len() == 1 { size * 1.2 } else { size * 1.25 };
+        for (i, (line, bold)) in lines.iter().enumerate() {
+            write_text(pixmap, &t, line, b[0] + 7.0 * k, b[1] + first + i as f32 * size * 1.3, size, *bold, [0x11, 0x11, 0x11], 0.0);
+        }
     }
     Ok(())
 }
@@ -2039,6 +2579,14 @@ fn draw_after_layer(pixmap: &mut Canvas, table: &Table, style: &LayerStyle, to_p
     if style.tanaka {
         extra::tanaka(pixmap, table, style, to_px);
     }
+    if style.dash.starts_with("thrust") {
+        for g in table.features.iter().filter_map(|f| f.geom.as_ref()) {
+            for line in extra::lines_of(g) {
+                let pts: Vec<(f32, f32)> = line.0.iter().map(|c| to_px(c.x, c.y)).collect();
+                extra::teeth(pixmap, &pts, style.width, colour, style.dash == "thrust_right");
+            }
+        }
+    }
     if extra::is_border(style) {
         extra::borders(pixmap, table, style, to_px);
     }
@@ -2067,8 +2615,17 @@ fn draw_after_layer(pixmap: &mut Canvas, table: &Table, style: &LayerStyle, to_p
     }
 }
 
-/// Thin lines along the shores of the areas of a layer, fading outwards, under the areas.
-fn draw_waterlines(pixmap: &mut Canvas, table: &Table, to_px: &dyn Fn(f64, f64) -> (f32, f32), background: Option<[u8; 4]>) {
+/// Thin lines along the shores of the areas of a layer, fading outwards under the areas, or
+/// inwards over them, as along the quays of a canal. Inwards, `shore` is the colour and width
+/// of the edge of the layer, drawn around the areas as one, if it has one.
+fn draw_waterlines(
+    pixmap: &mut Canvas,
+    table: &Table,
+    to_px: &dyn Fn(f64, f64) -> (f32, f32),
+    background: Option<[u8; 4]>,
+    inward: Option<Option<([u8; 4], f32)>>,
+) {
+    let (inward, shore) = (inward.is_some(), inward.flatten());
     use geo::Buffer;
     let areas: Vec<geo::Polygon<f64>> = table
         .features
@@ -2088,14 +2645,28 @@ fn draw_waterlines(pixmap: &mut Canvas, table: &Table, to_px: &dyn Fn(f64, f64) 
         return;
     }
     let shape = geo::MultiPolygon::new(areas);
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.6, 4.0);
+    // Inside, the areas first made one, closing the slits between pieces that touch, such
+    // as the stretches of a canal: the lines then run on past where one piece meets the next.
+    let close = 0.75 / per;
+    let shape = if inward { shape.buffer(close) } else { shape };
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
     let dark = background.is_some_and(|c| (c[0] as u16 + c[1] as u16 + c[2] as u16) < 300);
     let colour = if dark { [0xd8, 0xe6, 0xf0] } else { [0x4f, 0x7a, 0x9c] };
+    // The lines are not broken under the labels: they are part of the water.
+    let holes = pixmap.holes();
+    if !holes.is_empty() {
+        pixmap.set_holes(Vec::new());
+    }
     // Each line is the edge of the areas grown by a little more, so that it keeps clear of
     // the coast and of the other lines in the bays.
+    // Inside, the lines are closer, as the water between quays is narrow.
+    let step = if inward { 1.9 } else { 2.6 };
     for i in 1..=4 {
-        let gap = 2.6 * k * i as f32;
-        let grown = shape.buffer(gap as f64 / per);
+        let gap = step * k * i as f32;
+        let grown = if inward { shape.buffer(-(gap as f64 / per + close)) } else { shape.buffer(gap as f64 / per) };
+        if grown.0.is_empty() {
+            break;
+        }
         let mut pb = PathBuilder::new();
         for p in &grown.0 {
             for ring in std::iter::once(p.exterior()).chain(p.interiors()) {
@@ -2114,11 +2685,34 @@ fn draw_waterlines(pixmap: &mut Canvas, table: &Table, to_px: &dyn Fn(f64, f64) 
         let a = (170.0 * (1.0 - (i - 1) as f32 / 4.0)) as u8;
         pixmap.stroke_path(&path, &paint([colour[0], colour[1], colour[2], a]), &Stroke { width: 0.7 * k, ..Stroke::default() }, Transform::identity(), None);
     }
+    // The shore around the areas as one, where pieces that touch have no edge between them.
+    if let Some((c, w)) = shore {
+        let mut pb = PathBuilder::new();
+        for p in &shape.buffer(-close).0 {
+            for ring in std::iter::once(p.exterior()).chain(p.interiors()) {
+                for (j, q) in ring.0.iter().enumerate() {
+                    let (x, y) = to_px(q.x, q.y);
+                    if j == 0 {
+                        pb.move_to(x, y);
+                    } else {
+                        pb.line_to(x, y);
+                    }
+                }
+                pb.close();
+            }
+        }
+        if let Some(path) = pb.finish() {
+            pixmap.stroke_path(&path, &paint(c), &Stroke { width: w, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() }, Transform::identity(), None);
+        }
+    }
+    if !holes.is_empty() {
+        pixmap.set_holes(holes);
+    }
 }
 
 /// A soft glow around the features of a layer, or a shadow under them, before they are drawn.
 fn draw_glow(pixmap: &mut Canvas, table: &Table, style: &LayerStyle, to_px: &dyn Fn(f64, f64) -> (f32, f32)) {
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.6, 4.0);
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
     let (mut areas, mut lines) = (PathBuilder::new(), PathBuilder::new());
     let mut points = PathBuilder::new();
     for f in &table.features {
@@ -2227,59 +2821,71 @@ fn focus_path(f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32, f32)) -> Option<t
     pb.finish()
 }
 
-/// Under the layers: a soft shadow of the area, or lines along its coast that fade outwards.
+/// Under the layers: lines along the coast of the area that fade outwards.
 fn draw_focus_under(pixmap: &mut Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32, f32), background: Option<[u8; 4]>) {
     let Some(path) = focus_path(f, to_px) else { return };
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.6, 4.0);
-    match f.focus_effect.as_str() {
-        "shadow" => {
-            for i in (1..=6).rev() {
-                let d = i as f32 * 1.4 * k;
-                pixmap.fill_path(&path, &paint([0x1e, 0x24, 0x2c, 22]), FillRule::EvenOdd, Transform::from_translate(d, d), None);
-            }
+    let k = ui_k(pixmap.width() as f32, pixmap.height() as f32);
+    // The shadow falls over the layers, outside the areas: see `draw_focus_over`.
+    if f.focus_effect != "waterlines" {
+        return;
+    }
+    // On a light background blue lines, on a dark one light lines.
+    let dark = background.is_some_and(|c| (c[0] as u16 + c[1] as u16 + c[2] as u16) < 300);
+    let colour = if dark { [0xd8, 0xe6, 0xf0] } else { [0x4f, 0x7a, 0x9c] };
+    for i in 1..=5 {
+        let gap = 3.2 * k * i as f32;
+        let wide = Stroke { width: gap * 2.0, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
+        if let Some(ring) = path.stroke(&wide, 1.0) {
+            let a = (190.0 * (1.0 - (i - 1) as f32 / 5.0)) as u8;
+            pixmap.stroke_path(
+                &ring,
+                &paint([colour[0], colour[1], colour[2], a]),
+                &Stroke { width: 0.8 * k, ..Stroke::default() },
+                Transform::identity(),
+                None,
+            );
         }
-        "waterlines" => {
-            // On a light background blue lines, on a dark one light lines.
-            let dark = background.is_some_and(|c| (c[0] as u16 + c[1] as u16 + c[2] as u16) < 300);
-            let colour = if dark { [0xd8, 0xe6, 0xf0] } else { [0x4f, 0x7a, 0x9c] };
-            for i in 1..=5 {
-                let gap = 3.2 * k * i as f32;
-                let wide = Stroke { width: gap * 2.0, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-                if let Some(ring) = path.stroke(&wide, 1.0) {
-                    let a = (190.0 * (1.0 - (i - 1) as f32 / 5.0)) as u8;
-                    pixmap.stroke_path(
-                        &ring,
-                        &paint([colour[0], colour[1], colour[2], a]),
-                        &Stroke { width: 0.8 * k, ..Stroke::default() },
-                        Transform::identity(),
-                        None,
-                    );
-                }
-            }
-        }
-        _ => {}
     }
 }
 
-/// Over the layers: what lies outside the area paler, and the area outlined.
+/// Over the layers: what lies outside the area paler, a soft shadow that falls outwards
+/// from it, and the area outlined.
 fn draw_focus_over(pixmap: &mut Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32, f32), background: Option<[u8; 4]>) {
     let Some(path) = focus_path(f, to_px) else { return };
     let (w, h) = (pixmap.width() as f32, pixmap.height() as f32);
     let mut pb = PathBuilder::new();
     pb.push_rect(tiny_skia::Rect::from_xywh(-2.0, -2.0, w + 4.0, h + 4.0).unwrap_or(tiny_skia::Rect::from_xywh(0.0, 0.0, 1.0, 1.0).unwrap()));
     pb.push_path(&path);
+    let outside = pb.finish();
     let c = f.focus_colour.or(background).unwrap_or([255, 255, 255, 255]);
-    if let Some(outside) = pb.finish().filter(|_| !f.focus_only) {
-        pixmap.fill_path(&outside, &paint([c[0], c[1], c[2], (f.focus_fade.clamp(0.0, 1.0) * 255.0) as u8]), FillRule::EvenOdd, Transform::identity(), None);
+    if let Some(outside) = outside.as_ref().filter(|_| !f.focus_only && f.focus_fade > 0.0) {
+        pixmap.fill_path(outside, &paint([c[0], c[1], c[2], (f.focus_fade.clamp(0.0, 1.0) * 255.0) as u8]), FillRule::EvenOdd, Transform::identity(), None);
     }
-    let k = (w.min(h) / 800.0).clamp(0.6, 4.0);
-    pixmap.stroke_path(
-        &path,
-        &paint([0x33, 0x33, 0x33, 220]),
-        &Stroke { width: 1.3 * k, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() },
-        Transform::identity(),
-        None,
-    );
+    let k = ui_k(w, h);
+    // The shadow only outside the areas, so that nothing within them is darker.
+    if let Some(outside) = outside.as_ref().filter(|_| f.focus_effect == "shadow" && !f.focus_only) {
+        let before = pixmap.clip();
+        pixmap.set_clip(Some(outside), true);
+        for i in (1..=6).rev() {
+            let d = i as f32 * 1.4 * k;
+            pixmap.fill_path(&path, &paint([0x1e, 0x24, 0x2c, 22]), FillRule::EvenOdd, Transform::from_translate(d, d), None);
+        }
+        match before {
+            Some((p, even_odd)) => pixmap.set_clip(Some(&p), even_odd),
+            None => pixmap.set_clip(None, false),
+        }
+    }
+    let line = f.focus_line.unwrap_or([0x33, 0x33, 0x33, 220]);
+    let width = if f.focus_line_width > 0.0 { f.focus_line_width } else { 1.3 };
+    if line[3] > 0 {
+        pixmap.stroke_path(
+            &path,
+            &paint(line),
+            &Stroke { width: width * k, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() },
+            Transform::identity(),
+            None,
+        );
+    }
 }
 
 fn path_of(g: &Geometry<f64>, to_px: &dyn Fn(f64, f64) -> (f32, f32)) -> Option<(tiny_skia::Path, bool)> {
@@ -2374,7 +2980,10 @@ fn draw_pattern(pixmap: &mut Canvas, g: &Geometry<f64>, style: &LayerStyle, to_p
         if b.width() < 1.0 || b.height() < 1.0 {
             continue;
         }
-        if matches!(style.pattern.as_str(), "marsh" | "conifers" | "deciduous" | "orchard" | "rock" | "sand") {
+        if matches!(
+            style.pattern.as_str(),
+            "marsh" | "conifers" | "deciduous" | "orchard" | "rock" | "sand" | "ice" | "scree" | "volcanic" | "granite" | "limestone"
+        ) {
             extra::symbol_pattern(pixmap, &px, b, &style.pattern, every as f32, colour);
             continue;
         }
@@ -3123,7 +3732,12 @@ fn place_labels(
         if spec.repeat > 0.0 && item.at.is_none() && matches!(g, Geometry::LineString(_) | Geometry::MultiLineString(_)) {
             for piece in pieces_along(g, spec.repeat, to_px) {
                 let candidates = spots(&piece, spec, None, w, &adv, item.size, point_r, to_px);
-                checked(pm, text, item, spec, &candidates, taken, pw, ph, dry);
+                if spec.unique > 0.0 && candidates.first().map(spot_centre).is_some_and(|(x, y)| named_near(&item.text, x, y, spec.unique)) {
+                    continue;
+                }
+                if let Some(b) = checked(pm, text, item, spec, &candidates, taken, pw, ph, dry) {
+                    NAMED.with(|n| n.borrow_mut().push((item.text.to_lowercase(), (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)));
+                }
             }
             continue;
         }
@@ -3132,6 +3746,10 @@ fn place_labels(
         let candidates = if gap > 0.0 && !adv.is_empty() { candidates.into_iter().map(|c| tracked(c, &adv, w)).collect() } else { candidates };
         let near = item.size.max(w);
         if along && candidates.first().map(spot_centre).is_some_and(|(x, y)| said.iter().any(|(t, sx, sy)| *t == item.text && (sx - x).hypot(sy - y) < near)) {
+            continue;
+        }
+        // The same words already written close by, by this layer or another.
+        if spec.unique > 0.0 && candidates.first().map(spot_centre).is_some_and(|(x, y)| named_near(&item.text, x, y, spec.unique)) {
             continue;
         }
         let placed = checked(pm, text, item, spec, &candidates, taken, pw, ph, dry);
@@ -3146,6 +3764,23 @@ fn place_labels(
             }),
             p => p,
         };
+        // Then smaller and smaller, down to the smallest the layer allows.
+        let placed = match placed {
+            None if spec.size_min > 0.0 && spec.size_min < item.size && item.at.is_none() => {
+                let mut size = item.size;
+                let mut found = None;
+                while found.is_none() && size > spec.size_min {
+                    size = (size * 0.9).max(spec.size_min);
+                    let v = LabelItem { size, ..item.clone() };
+                    found = try_place(pm, text, &v, spec, g, point_r, to_px, taken, pw, ph, dry);
+                }
+                found
+            }
+            p => p,
+        };
+        if let Some(b) = placed {
+            NAMED.with(|n| n.borrow_mut().push((item.text.to_lowercase(), (b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0)));
+        }
         let point = matches!(g, Geometry::Point(_) | Geometry::MultiPoint(_));
         if placed.is_none() && !dry && !(spec.leaders && point) {
             DROPPED.with(|d| d.borrow_mut().push(item.text.replace('\n', " ")));
@@ -3447,6 +4082,14 @@ thread_local! {
     static VEIL: std::cell::RefCell<Option<Veil>> = const { std::cell::RefCell::new(None) };
     /// The labels left out for want of room, as the map was drawn.
     static DROPPED: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// The words of the labels placed so far on the map, in small letters, and where.
+    static NAMED: std::cell::RefCell<Vec<(String, f32, f32)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Whether the same words, whatever their capitals, stand within so many pixels already.
+fn named_near(words: &str, x: f32, y: f32, within: f32) -> bool {
+    let words = words.to_lowercase();
+    NAMED.with(|n| n.borrow().iter().any(|(t, nx, ny)| *t == words && (nx - x).hypot(ny - y) < within))
 }
 
 /// As `draw_one`, but when the labels are looked at and have no halo, the colour under the
@@ -3503,6 +4146,7 @@ fn pieces_along(g: &Geometry<f64>, every: f32, to_px: &dyn Fn(f64, f64) -> (f32,
     };
     let mut out = Vec::new();
     for l in lines {
+        let before = out.len();
         let mut piece: Vec<Coord<f64>> = Vec::new();
         let mut run = 0.0f32;
         for w in l.0.windows(2) {
@@ -3517,8 +4161,9 @@ fn pieces_along(g: &Geometry<f64>, every: f32, to_px: &dyn Fn(f64, f64) -> (f32,
                 run = 0.0;
             }
         }
-        // What is left at the end gets a label too when it is long enough for one.
-        if piece.len() > 1 && run >= every * 0.5 {
+        // What is left at the end gets a label too when it is long enough for one; a line
+        // shorter than that gets its one label, as it would without repeats.
+        if piece.len() > 1 && (run >= every * 0.5 || out.len() == before) {
             out.push(Geometry::LineString(LineString::new(piece)));
         }
     }
@@ -3879,7 +4524,7 @@ pub fn draw_multiples(req: &Request, m: &Multiples, going: &dyn Fn() -> bool) ->
     let cols = if m.columns > 0 { m.columns } else { (cells as f64).sqrt().ceil() as usize }.clamp(1, cells.max(1));
     let rows = cells.div_ceil(cols);
     let wide = req.width as f32;
-    let k = (wide / 1100.0).clamp(0.6, 4.0);
+    let k = ui_k_by(wide, wide, 1100.0, 0.6, 4.0);
     let gap = (14.0 * k).round();
     let panel_w = ((wide - gap * (cols as f32 + 1.0)) / cols as f32).floor().max(40.0) as u32;
     let mut panels = Vec::with_capacity(n);
@@ -4090,14 +4735,14 @@ fn plan(pixmap: &mut Canvas, req: &Request, legend: Option<&Legend>, main: [f64;
     // A grid writes its coordinates along the top and the left edge: what goes there begins
     // past them, so that they can be read.
     if (on(&f.grid) || !f.graticule.is_empty()) && !f.coords_outside {
-        let gk = (pw.min(ph) / 900.0).clamp(0.8, 3.0);
+        let gk = ui_k_by(pw, ph, 900.0, 0.8, 3.0);
         let band = (8.0 * gk + 10.5 * gk * 1.6 + 6.0 * gk).round();
         slots.top = slots.top.max(band);
         slots.left = slots.left.max(band);
     }
     // The title first, at the edge of its place. A wide one keeps the places beside it free
     // too on that edge.
-    let k = (pw.min(ph) / 800.0).clamp(0.6, 4.0);
+    let k = ui_k(pw, ph);
     let (ts, ss) = title_sizes(f, k);
     let tt = title_text(f)?;
     let mut w: f32 = 0.0;
@@ -4155,8 +4800,11 @@ fn plan(pixmap: &mut Canvas, req: &Request, legend: Option<&Legend>, main: [f64;
     if let Some(logo) = &f.logo {
         out.logo = Some(put(&mut slots, &mut out, &f.logo_corner, logo.width as f32, logo.height as f32));
     }
-    let fk = (pw.min(ph) / 900.0).clamp(0.8, 3.0);
-    if on(&f.north) {
+    let fk = ui_k_by(pw, ph, 900.0, 0.8, 3.0);
+    if on(&f.north) && f.north_style == "rose" {
+        let d = rose_box(pw, ph);
+        out.north = Some(put(&mut slots, &mut out, &f.north, d, d));
+    } else if on(&f.north) {
         let (aw, ah, nh) = (16.0 * fk, 30.0 * fk, 12.0 * fk * 1.4);
         out.north = Some(put(&mut slots, &mut out, &f.north, aw, ah + nh));
     }
@@ -4164,7 +4812,8 @@ fn plan(pixmap: &mut Canvas, req: &Request, legend: Option<&Legend>, main: [f64;
         let (bw, bh) = scale_bar_box(f, main, px, pw, ph, &t);
         out.scale_bar = Some(put(&mut slots, &mut out, &f.scale_bar, bw, bh));
     }
-    if let Some(l) = legend {
+    // A legend beside or under the map is drawn outside it, by draw.
+    if let Some(l) = legend.filter(|l| !l.outside()) {
         let (w, h) = draw_legend_at(pixmap, l, None, true)?;
         if w > 0.0 {
             out.legend = Some(put(&mut slots, &mut out, &l.corner, w, h));
@@ -4213,7 +4862,7 @@ fn scale_figures(f: &Furniture, b: [f64; 4], px: f64) -> String {
 /// The scale bar: its width and height in pixels, the text at its end and the size of its
 /// text.
 fn scale_bar_parts(f: &Furniture, b: [f64; 4], px: f64, pw: f32, ph: f32) -> (f32, f32, String, f32) {
-    let k = (pw.min(ph) / 900.0).clamp(0.8, 3.0);
+    let k = ui_k_by(pw, ph, 900.0, 0.8, 3.0);
     let metres_per_px = if f.geographic { px * 111_320.0 * ((b[1] + b[3]) / 2.0).to_radians().cos().abs().max(0.01) } else { px };
     let want = metres_per_px * pw as f64 / 5.0;
     let p10 = 10f64.powf(want.log10().floor());
@@ -4226,6 +4875,26 @@ fn scale_bar_parts(f: &Furniture, b: [f64; 4], px: f64, pw: f32, ph: f32) -> (f3
     };
     let last = if km { format!("{} km", crate::model::fmt_real(length / 1000.0)) } else { format!("{} m", crate::model::fmt_real(length)) };
     (bar_w, 6.0 * k, last, 12.0 * k)
+}
+
+/// The fonts of the labels of layers that have their own, each read once.
+#[derive(Default)]
+struct LayerFonts(Vec<(String, u32, crate::chart::Text)>);
+
+impl LayerFonts {
+    /// The letters of the font file of a layer at its weight, or those given when it has none.
+    fn of<'a>(&'a mut self, spec: &LabelSpec, otherwise: &'a crate::chart::Text) -> Result<&'a crate::chart::Text> {
+        let path = spec.font.trim();
+        if path.is_empty() {
+            return Ok(otherwise);
+        }
+        let weight = spec.weight.round() as u32;
+        if !self.0.iter().any(|(p, w, _)| p == path && *w == weight) {
+            let bytes = std::fs::read(path).map_err(|e| GbError(format!("The font {} cannot be read: {}", path, e)))?;
+            self.0.push((path.to_string(), weight, crate::chart::Text::with_font_weight(bytes, spec.weight)?));
+        }
+        Ok(self.0.iter().find(|(p, w, _)| p == path && *w == weight).map(|(_, _, t)| t).unwrap_or(otherwise))
+    }
 }
 
 /// The letters of the title: from its font file, or the built-in ones.
@@ -4256,7 +4925,7 @@ fn title_room(f: &Furniture, k: f32) -> f32 {
 /// The title and its subtitle at the top left, and a logo in its corner.
 fn draw_title_and_logo(pixmap: &mut Canvas, f: &Furniture, logo_at: Option<(f32, f32)>, title_at: Option<(f32, f32, f32)>) -> Result<()> {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
-    let k = (pw.min(ph) / 800.0).clamp(0.6, 4.0);
+    let k = ui_k(pw, ph);
     let pad = (pw.min(ph) / 50.0).max(6.0).round();
     if !f.title.trim().is_empty() || !f.subtitle.trim().is_empty() {
         let t = title_text(f)?;
@@ -4279,7 +4948,19 @@ fn draw_title_and_logo(pixmap: &mut Canvas, f: &Furniture, logo_at: Option<(f32,
                     pixmap.fill_path(&path, &paint(c), FillRule::Winding, Transform::identity(), None);
                 }
                 if let Some(c) = f.title_line {
-                    pixmap.stroke_path(&path, &paint(c), &Stroke { width: (1.0 * k).max(1.0), ..Stroke::default() }, Transform::identity(), None);
+                    // Two lines: a heavier one outside and a thin one a little in from it.
+                    let w = if f.title_double { (2.0 * k).max(1.5) } else { (1.0 * k).max(1.0) };
+                    pixmap.stroke_path(&path, &paint(c), &Stroke { width: w, ..Stroke::default() }, Transform::identity(), None);
+                    let gap = (4.0 * k).round();
+                    if let Some(r) = tiny_skia::Rect::from_xywh(bx + gap, by + gap, bw - 2.0 * gap, bh - 2.0 * gap).filter(|_| f.title_double) {
+                        pixmap.stroke_path(
+                            &PathBuilder::from_rect(r),
+                            &paint(c),
+                            &Stroke { width: (0.8 * k).max(0.8), ..Stroke::default() },
+                            Transform::identity(),
+                            None,
+                        );
+                    }
                 }
             }
         }
@@ -4292,18 +4973,20 @@ fn draw_title_and_logo(pixmap: &mut Canvas, f: &Furniture, logo_at: Option<(f32,
         } else {
             0.0
         };
+        // In a box of its own colour the title needs no halo to stand clear of the map.
+        let boxed = f.title_fill.is_some_and(|c| c[3] >= 200);
         if !f.title.trim().is_empty() {
             y += ts;
             let s = t.fit(f.title.trim(), ts, bold, pw - 2.0 * pad);
             let lw = t.width(&s, ts, bold);
-            halo_text(pixmap, &t, &s, x0 + (w - lw).max(0.0) * align, y, ts, bold, f.title_colour.unwrap_or([0x11, 0x11, 0x11, 255]));
+            title_line_of_text(pixmap, &t, &s, x0 + (w - lw).max(0.0) * align, y, ts, bold, f.title_colour.unwrap_or([0x11, 0x11, 0x11, 255]), boxed);
             y += ts * 0.35;
         }
         if !f.subtitle.trim().is_empty() {
             y += ss * 1.15;
             let s = t.fit(f.subtitle.trim(), ss, false, pw - 2.0 * pad);
             let lw = t.width(&s, ss, false);
-            halo_text(pixmap, &t, &s, x0 + (w - lw).max(0.0) * align, y, ss, false, f.subtitle_colour.unwrap_or([0x44, 0x44, 0x44, 255]));
+            title_line_of_text(pixmap, &t, &s, x0 + (w - lw).max(0.0) * align, y, ss, false, f.subtitle_colour.unwrap_or([0x44, 0x44, 0x44, 255]), boxed);
         }
     }
     // The logo comes as large as it is to be drawn.
@@ -4361,6 +5044,17 @@ fn coordinate_text(v: f64, step: f64, geographic: bool) -> String {
     }
 }
 
+/// The title or subtitle: with a halo on the map, or plain in a box of its own.
+#[allow(clippy::too_many_arguments)]
+fn title_line_of_text(pixmap: &mut Canvas, t: &crate::chart::Text, s: &str, x: f32, y: f32, size: f32, bold: bool, colour: [u8; 4], boxed: bool) {
+    if !boxed {
+        return halo_text(pixmap, t, s, x, y, size, bold, colour);
+    }
+    if let Some(path) = t.path(s, size, bold) {
+        pixmap.fill_path(&path, &paint(colour), FillRule::Winding, Transform::from_translate(x, y), None);
+    }
+}
+
 /// A text with a white edge, so that it can be read on anything.
 #[allow(clippy::too_many_arguments)]
 fn halo_text(pixmap: &mut Canvas, t: &crate::chart::Text, s: &str, x: f32, y: f32, size: f32, bold: bool, colour: [u8; 4]) {
@@ -4385,7 +5079,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
     }
     let t = crate::chart::Text::new()?;
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
-    let k = (pw.min(ph) / 900.0).clamp(0.8, 3.0);
+    let k = ui_k_by(pw, ph, 900.0, 0.8, 3.0);
     let ink = [0x22, 0x22, 0x22, 255];
     let size = 12.0 * k;
     // Where the scale bar and the north arrow go, found by the plan, so that the coordinates
@@ -4401,7 +5095,8 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         keep_clear.push([x - 12.0 * k, y - 8.0 * k, x + bar_box.0 + 12.0 * k, y + bar_box.1 + 14.0 * k]);
     }
     if let Some((x, y)) = north_at {
-        keep_clear.push([x - 8.0 * k, y - 8.0 * k, x + aw + 8.0 * k, y + ah + nh + 8.0 * k]);
+        let (w, h) = if f.north_style == "rose" { (rose_box(pw, ph), rose_box(pw, ph)) } else { (aw, ah + nh) };
+        keep_clear.push([x - 8.0 * k, y - 8.0 * k, x + w + 8.0 * k, y + h + 8.0 * k]);
     }
     // And of the title, the legend, the overview map and the rest around the map.
     keep_clear.extend(layout.boxes.iter().copied());
@@ -4606,7 +5301,12 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
             halo_text(pixmap, &t, &scale_figures(f, b, px), x, y + bar_box.1 - size * 0.15, size * 1.1, false, ink);
         }
     }
-    if let Some((x, y)) = north_at {
+    if let Some((x, y)) = north_at.filter(|_| f.north_style == "rose") {
+        // A compass rose of sixteen points in its square, with N above its ring.
+        let d = rose_box(pw, ph);
+        let r = d / 2.4;
+        compass::draw_rose(pixmap, x + d / 2.0, y + d - r, r, ink, [255, 255, 255, 255])?;
+    } else if let Some((x, y)) = north_at {
         // An arrow, half dark and half light, with N above it. North is up on the map.
         let (cx, top, foot) = (x + aw / 2.0, y + nh, y + nh + ah);
         let notch = foot - ah * 0.28;
@@ -4669,6 +5369,11 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         halo_text(pixmap, &t, "N", cx - nw / 2.0, y + size * 1.05, size * 1.1, true, ink);
     }
     Ok(())
+}
+
+/// The side of the square a compass rose in a corner takes, on a picture of this size.
+fn rose_box(pw: f32, ph: f32) -> f32 {
+    86.0 * ui_k_by(pw, ph, 900.0, 0.8, 3.0)
 }
 
 /// Writes who a background map is from in the lower right corner, small, on a pale band.
@@ -4872,7 +5577,7 @@ fn draw_legend(pixmap: &mut Canvas, legend: &Legend) -> Result<()> {
 /// and gives its size. `dry` only measures it.
 fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, dry: bool) -> Result<(f32, f32)> {
     let text = crate::chart::Text::new()?;
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 900.0).clamp(0.8, 3.0);
+    let k = ui_k_by(pixmap.width() as f32, pixmap.height() as f32, 900.0, 0.8, 3.0) * if legend.size > 0.0 { legend.size } else { 1.0 };
     let (size, small, pad, sym) = (14.0 * k, 12.5 * k, 12.0 * k, 16.0 * k);
     let line = size * 1.5;
     // The rows: (indent, text, bold, symbol)
@@ -4915,6 +5620,11 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
             let head = if item.heading.is_empty() { item.name.clone() } else { format!("{} · {}", item.name, item.heading) };
             rows.push((0.0, head, true, Sym::None, size));
             for key in &item.keys {
+                // A key with no colour is a heading over those under it, such as an era.
+                if key.look.fill.is_none() && key.look.stroke.is_none() {
+                    rows.push((0.0, key.text.clone(), true, Sym::None, small));
+                    continue;
+                }
                 // Icons coloured by a value show the icon in each colour.
                 let sym = match item.icon {
                     Some(icon) => Sym::Icon(icon, key.look, style.clone()),
@@ -5095,6 +5805,9 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
                             pixmap.stroke_path(&p, &paint(c), &dashed, Transform::identity(), None);
                             if let Some((o, oc)) = style.and_then(|s| LayerStyle { width: w, ..s.clone() }.overlay(c)) {
                                 pixmap.stroke_path(&p, &paint(oc), &o, Transform::identity(), None);
+                            }
+                            if let Some(s) = style.filter(|s| s.dash.starts_with("thrust")) {
+                                extra::teeth(pixmap, &[ends[0], ends[ends.len() - 1]], w, c, s.dash == "thrust_right");
                             }
                         }
                     }
@@ -6110,6 +6823,11 @@ pub struct Overview {
     /// The colour of the frame around it, and of the box that shows where the map is.
     pub frame: Option<[u8; 4]>,
     pub mark: Option<[u8; 4]>,
+    /// For each of its own layers, which features stand out, such as the country the map is
+    /// in; empty for none.
+    pub focus: Vec<Vec<bool>>,
+    /// The colour of the areas that stand out.
+    pub focus_fill: Option<[u8; 4]>,
 }
 
 impl Overview {
@@ -6184,9 +6902,12 @@ fn draw_overview(pixmap: &mut Canvas, ov: &Overview, main: [f64; 4], map_layers:
     // The layers, cut to the box, from the bottom up.
     let bounds = geo::Rect::new((ext[0], ext[1]), (ext[2], ext[3])).to_polygon();
     let thin = |s: &LayerStyle| Stroke { width: s.width.clamp(0.0, 1.0).max(0.5), line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-    for (t, style) in &layers {
+    for (li, (t, style)) in layers.iter().enumerate() {
         let mut areas = PathBuilder::new();
         let mut lines = PathBuilder::new();
+        // The areas that stand out, in their own colour, when the overview has layers of its own.
+        let mut marked = PathBuilder::new();
+        let stands_out = |fi: usize| !own.is_empty() && ov.focus.get(li).and_then(|f| f.get(fi)).copied().unwrap_or(false);
         let ring = |pb: &mut PathBuilder, ls: &geo::LineString<f64>, close: bool| {
             for (k, c) in ls.0.iter().enumerate() {
                 let (x, y) = to_px(c.x, c.y);
@@ -6200,10 +6921,11 @@ fn draw_overview(pixmap: &mut Canvas, ov: &Overview, main: [f64; 4], map_layers:
                 pb.close();
             }
         };
-        for f in &t.features {
+        for (fi, f) in t.features.iter().enumerate() {
             let Some(g) = &f.geom else { continue };
             match g {
                 Geometry::Polygon(_) | Geometry::MultiPolygon(_) | Geometry::Rect(_) | Geometry::Triangle(_) => {
+                    let areas = if stands_out(fi) { &mut marked } else { &mut areas };
                     let mp: geo::MultiPolygon<f64> = match g {
                         Geometry::Polygon(p) => p.clone().into(),
                         Geometry::MultiPolygon(m) => m.clone(),
@@ -6212,9 +6934,9 @@ fn draw_overview(pixmap: &mut Canvas, ov: &Overview, main: [f64; 4], map_layers:
                         _ => continue,
                     };
                     for p in mp.intersection(&geo::MultiPolygon::from(bounds.clone())).0 {
-                        ring(&mut areas, p.exterior(), true);
+                        ring(areas, p.exterior(), true);
                         for i in p.interiors() {
-                            ring(&mut areas, i, true);
+                            ring(areas, i, true);
                         }
                     }
                 }
@@ -6240,6 +6962,13 @@ fn draw_overview(pixmap: &mut Canvas, ov: &Overview, main: [f64; 4], map_layers:
             }
             if let Some(c) = line {
                 pixmap.stroke_path(&path, &paint(c), &thin(style), Transform::identity(), None);
+            }
+        }
+        if let Some(path) = marked.finish() {
+            pixmap.fill_path(&path, &paint(ov.focus_fill.unwrap_or([0xf3, 0xd9, 0xa4, 255])), FillRule::EvenOdd, Transform::identity(), None);
+            if let Some(c) = line {
+                let edge = Stroke { width: thin(style).width * 1.6, ..thin(style) };
+                pixmap.stroke_path(&path, &paint(c), &edge, Transform::identity(), None);
             }
         }
         if let (Some(path), Some(c)) = (lines.finish(), line.or(fill)) {

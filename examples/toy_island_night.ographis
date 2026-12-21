@@ -2,112 +2,149 @@
   "format": "ographis/1",
   "name": "A winter night on the toy island",
   "description": "The made-up islands as a toy diorama on a winter night, seen from the south: snow on the land and the trees, lit windows in the houses, northern lights in the sky, and the names of the kinds of land floating over them.",
-  "variables": [],
   "nodes": [
-    {
-      "id": "cover",
-      "type": "Reader",
-      "x": 40,
-      "y": 40,
-      "comment": "Land cover",
-      "params": {
-        "path": "islands.geojson"
-      }
-    },
     {
       "id": "heights",
       "type": "Reader",
-      "x": 310,
-      "y": 40,
-      "comment": "Heights",
+      "name": "Input",
+      "x": -512.0,
+      "y": -56.0,
       "params": {
         "path": "islands_heights.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "Heights",
+      "comment_box": [
+        36.0,
+        -44.0,
+        57.0,
+        26.0
+      ]
     },
     {
-      "id": "diorama",
-      "type": "DioramaMaker",
-      "x": 580,
-      "y": 40,
-      "comment": "The islands as a toy landscape",
+      "id": "cover",
+      "type": "Reader",
+      "name": "Input",
+      "x": -501.0,
+      "y": 134.0,
       "params": {
-        "class": "kind",
-        "board": "round",
-        "trees": "60",
-        "houses": "70",
-        "boats": "3",
-        "steps": "4",
-        "animals": "sheep 6, horses 2, bears 1"
-      }
+        "path": "islands.geojson"
+      },
+      "comment": "Land cover",
+      "comment_box": [
+        13.0,
+        -43.0,
+        74.0,
+        26.0
+      ]
     },
     {
       "id": "land",
       "type": "Tester",
-      "x": 850,
-      "y": 40,
-      "comment": "Land and lakes",
+      "name": "Test",
+      "x": -233.0,
+      "y": 262.0,
       "params": {
         "test": "kind <> 'Hav'"
-      }
+      },
+      "comment": "Land and lakes"
     },
     {
       "id": "middles",
       "type": "CenterPointReplacer",
-      "x": 1120,
-      "y": 40,
+      "name": "Replace with center point",
+      "x": -57.0,
+      "y": 256.0,
+      "params": {},
       "comment": "A point in each",
-      "params": {}
+      "comment_box": [
+        43.0,
+        -41.0,
+        96.0,
+        26.0
+      ]
     },
     {
       "id": "names",
       "type": "AttributeCreator",
-      "x": 40,
-      "y": 210,
-      "comment": "The names in English",
+      "name": "Create attribute",
+      "x": 216.0,
+      "y": 262.0,
       "params": {
-        "name": "name",
-        "expression": "CASE WHEN kind = 'Bebyggelse' THEN 'The village' WHEN kind = 'Åker' THEN 'The fields' WHEN kind = 'Sankmark' THEN 'The bog' WHEN kind = 'Kalfjäll' THEN 'The bare hill' WHEN kind = 'Barr- och blandskog' THEN 'The forest' WHEN kind = 'Sjö' THEN 'The lake' ELSE kind END"
-      }
+        "expression": "CASE WHEN kind = 'Bebyggelse' THEN 'The village' WHEN kind = 'Åker' THEN 'The fields' WHEN kind = 'Sankmark' THEN 'The bog' WHEN kind = 'Kalfjäll' THEN 'The bare hill' WHEN kind = 'Barr- och blandskog' THEN 'The forest' WHEN kind = 'Sjö' THEN 'The lake' ELSE kind END",
+        "name": "name"
+      },
+      "comment": "The names in English",
+      "comment_box": [
+        24.0,
+        -43.0,
+        128.0,
+        26.0
+      ]
+    },
+    {
+      "id": "diorama",
+      "type": "DioramaMaker",
+      "name": "Make diorama",
+      "x": 258.0,
+      "y": -41.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Heights",
+            "Areas"
+          ]
+        },
+        "animals": "sheep 6, horses 2, bears 1",
+        "board": "round",
+        "boats": "3",
+        "class": "kind",
+        "houses": "70",
+        "steps": "4",
+        "trees": "60"
+      },
+      "comment": "The islands as a toy landscape"
     },
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 310,
-      "y": 210,
-      "comment": "At night, looking north, where the northern lights are",
+      "name": "Render 3D scene",
+      "x": 492.0,
+      "y": 268.0,
       "params": {
-        "width": "1600",
-        "height": "1100",
-        "view_azimuth": "195",
-        "elevation": "7",
-        "zoom": "150",
-        "fov": "36",
-        "night": "aurora",
-        "sun_strength": "250",
-        "sun_azimuth": "20",
-        "sun_altitude": "22",
-        "snow_cover": "75",
-        "season": "winter",
-        "lit_windows": "60",
-        "windows": "true",
-        "glow_names": "window",
-        "floor": "false",
         "background": "sky",
+        "elevation": "7",
+        "floor": "false",
+        "fov": "36",
+        "glow_names": "window",
+        "height": "1100",
+        "lit_windows": "60",
         "names_by": "name",
         "names_height": "1200",
-        "quality": "16"
-      }
+        "night": "aurora",
+        "quality": "16",
+        "season": "winter",
+        "snow_cover": "75",
+        "sun_altitude": "22",
+        "sun_azimuth": "20",
+        "sun_strength": "250",
+        "view_azimuth": "195",
+        "width": "1600",
+        "windows": "true",
+        "zoom": "150"
+      },
+      "comment": "At night, looking north, where the northern lights are"
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 580,
-      "y": 210,
-      "comment": "The picture",
+      "name": "Output",
+      "x": 766.0,
+      "y": 251.0,
       "params": {
         "path": "out/toy_island_night.png"
-      }
+      },
+      "comment": "The picture"
     }
   ],
   "edges": [
@@ -123,22 +160,32 @@
     },
     {
       "from": [
-        "heights",
-        "Output"
-      ],
-      "to": [
-        "diorama",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
         "cover",
         "Output"
       ],
       "to": [
         "land",
         "Input"
+      ]
+    },
+    {
+      "from": [
+        "diorama",
+        "Diorama"
+      ],
+      "to": [
+        "scene",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "diorama",
+        "Heights"
       ]
     },
     {
@@ -163,16 +210,6 @@
     },
     {
       "from": [
-        "diorama",
-        "Diorama"
-      ],
-      "to": [
-        "scene",
-        "Models"
-      ]
-    },
-    {
-      "from": [
         "names",
         "Output"
       ],
@@ -190,6 +227,34 @@
         "png",
         "Input"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -533.0,
+      "y": -129.0,
+      "w": 171.0,
+      "h": 389.0,
+      "locked": true
+    },
+    {
+      "name": "Diorama + 3D render",
+      "x": -253.0,
+      "y": -145.0,
+      "w": 931.0,
+      "h": 657.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 746.0,
+      "y": 163.0,
+      "w": 177.0,
+      "h": 182.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

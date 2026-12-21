@@ -16,7 +16,7 @@
       "id": "routes",
       "type": "Reader",
       "x": 20,
-      "y": 160,
+      "y": 217,
       "params": {
         "path": "routes.shp"
       },
@@ -26,7 +26,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 300,
+      "y": 415,
       "params": {
         "path": "towns.csv",
         "crs": "EPSG:4326"
@@ -84,7 +84,7 @@
       "id": "tif",
       "type": "Writer",
       "x": 560,
-      "y": 200,
+      "y": 257,
       "params": {
         "path": "out/map.tif"
       },
@@ -94,7 +94,7 @@
       "id": "pdf",
       "type": "Writer",
       "x": 560,
-      "y": 340,
+      "y": 455,
       "params": {
         "path": "out/map.pdf",
         "pdf_title": "Subregions, routes and towns – Skaraborg, Västra Götaland"

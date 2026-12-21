@@ -5,19 +5,27 @@
     {
       "id": "towns",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
-        "path": "towns.csv",
-        "crs": "EPSG:4326"
+        "crs": "EPSG:4326",
+        "path": "towns.csv"
       },
-      "comment": "Towns"
+      "comment": "Towns",
+      "comment_box": [
+        26.0,
+        -44.0,
+        49.0,
+        26.0
+      ]
     },
     {
       "id": "areas",
       "type": "Reader",
-      "x": 20,
-      "y": 200,
+      "name": "Input",
+      "x": 20.0,
+      "y": 217.0,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -26,8 +34,9 @@
     {
       "id": "towns_tm",
       "type": "Reprojector",
-      "x": 240,
-      "y": 20,
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 20.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -36,8 +45,9 @@
     {
       "id": "areas_tm",
       "type": "Reprojector",
-      "x": 240,
-      "y": 200,
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 217.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -46,82 +56,91 @@
     {
       "id": "number",
       "type": "Counter",
-      "x": 470,
-      "y": 20,
+      "name": "Count",
+      "x": 544.0,
+      "y": 20.0,
       "params": {
         "name": "town_no"
       },
       "comment": "Number the towns"
     },
     {
-      "id": "cells",
-      "type": "VoronoiDiagrammer",
-      "x": 700,
-      "y": 80,
-      "comment": "Nearest town. Each town gets the part of the subregions that is nearer to it than to any other town",
-      "params": {}
-    },
-    {
-      "id": "edges",
-      "type": "PolygonToLine",
-      "x": 940,
-      "y": 200,
-      "params": {},
-      "comment": "Borders as lines"
-    },
-    {
       "id": "box",
       "type": "BoundingBoxReplacer",
-      "x": 470,
-      "y": 320,
+      "name": "Replace with bounding box",
+      "x": 544.0,
+      "y": 337.0,
       "params": {
         "corners": "true",
         "for": "together"
       },
-      "comment": "Extent"
+      "comment": "Extent",
+      "comment_box": [
+        76.0,
+        -42.0,
+        49.0,
+        26.0
+      ]
     },
     {
-      "id": "out_cells",
-      "type": "Writer",
-      "x": 940,
-      "y": 40,
-      "params": {
-        "path": "out/nearest_town.gpkg"
-      },
-      "comment": "Nearest town areas"
+      "id": "cells",
+      "type": "VoronoiDiagrammer",
+      "name": "Thiessen polygons",
+      "x": 819.0,
+      "y": 80.0,
+      "params": {},
+      "comment": "Nearest town. Each town gets the part of the subregions that is nearer to it than to any other town"
+    },
+    {
+      "id": "edges",
+      "type": "PolygonToLine",
+      "name": "Polygons to lines",
+      "x": 1094.0,
+      "y": 217.0,
+      "params": {},
+      "comment": "Borders as lines"
     },
     {
       "id": "out_lines",
       "type": "Writer",
-      "x": 1160,
-      "y": 200,
+      "name": "Output",
+      "x": 1364.0,
+      "y": 217.0,
       "params": {
         "path": "out/nearest_town_borders.gpkg"
       },
-      "comment": "Border lines"
+      "comment": "Border lines",
+      "comment_box": [
+        41.0,
+        -43.0,
+        79.0,
+        26.0
+      ]
     },
     {
       "id": "out_box",
       "type": "Writer",
-      "x": 700,
-      "y": 320,
+      "name": "Output",
+      "x": 1368.0,
+      "y": 369.0,
       "params": {
         "path": "out/extent.geojson"
       },
       "comment": "Extent as GeoJSON"
+    },
+    {
+      "id": "out_cells",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1374.0,
+      "y": 57.0,
+      "params": {
+        "path": "out/nearest_town.gpkg"
+      },
+      "comment": "Nearest town areas"
     }
   ],
   "edges": [
-    {
-      "from": [
-        "towns",
-        "Output"
-      ],
-      "to": [
-        "towns_tm",
-        "Input"
-      ]
-    },
     {
       "from": [
         "areas",
@@ -134,22 +153,12 @@
     },
     {
       "from": [
-        "towns_tm",
+        "areas_tm",
         "Reprojected"
       ],
       "to": [
-        "number",
+        "box",
         "Input"
-      ]
-    },
-    {
-      "from": [
-        "number",
-        "Output"
-      ],
-      "to": [
-        "cells",
-        "Points"
       ]
     },
     {
@@ -164,11 +173,11 @@
     },
     {
       "from": [
-        "cells",
-        "Polygons"
+        "box",
+        "Output"
       ],
       "to": [
-        "out_cells",
+        "out_box",
         "Input"
       ]
     },
@@ -179,6 +188,16 @@
       ],
       "to": [
         "edges",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cells",
+        "Polygons"
+      ],
+      "to": [
+        "out_cells",
         "Input"
       ]
     },
@@ -194,23 +213,70 @@
     },
     {
       "from": [
-        "areas_tm",
-        "Reprojected"
+        "number",
+        "Output"
       ],
       "to": [
-        "box",
+        "cells",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "towns_tm",
         "Input"
       ]
     },
     {
       "from": [
-        "box",
-        "Output"
+        "towns_tm",
+        "Reprojected"
       ],
       "to": [
-        "out_box",
+        "number",
         "Input"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -68.0,
+      "w": 147.0,
+      "h": 392.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1344.0,
+      "y": -31.0,
+      "w": 207.0,
+      "h": 494.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Reproject",
+      "x": 249.0,
+      "y": -68.0,
+      "w": 213.0,
+      "h": 392.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Process",
+      "x": 524.0,
+      "y": -68.0,
+      "w": 728.0,
+      "h": 489.0,
+      "color": "teal",
+      "locked": true
     }
   ]
 }

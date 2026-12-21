@@ -5,19 +5,21 @@
     {
       "id": "towns",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
-        "path": "towns.csv",
-        "crs": "EPSG:4326"
+        "crs": "EPSG:4326",
+        "path": "towns.csv"
       },
       "comment": "Towns"
     },
     {
       "id": "routes",
       "type": "Reader",
-      "x": 20,
-      "y": 180,
+      "name": "Input",
+      "x": 20.0,
+      "y": 372.0,
       "params": {
         "path": "routes.shp"
       },
@@ -26,8 +28,9 @@
     {
       "id": "areas",
       "type": "Reader",
-      "x": 20,
-      "y": 340,
+      "name": "Input",
+      "x": 20.0,
+      "y": 612.0,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -36,8 +39,9 @@
     {
       "id": "towns_tm",
       "type": "Reprojector",
-      "x": 240,
-      "y": 20,
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 20.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -46,8 +50,9 @@
     {
       "id": "routes_tm",
       "type": "Reprojector",
-      "x": 240,
-      "y": 180,
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 372.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -56,8 +61,9 @@
     {
       "id": "areas_tm",
       "type": "Reprojector",
-      "x": 240,
-      "y": 340,
+      "name": "Reproject",
+      "x": 269.0,
+      "y": 612.0,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -66,18 +72,20 @@
     {
       "id": "near",
       "type": "NeighborFinder",
-      "x": 480,
-      "y": 20,
-      "comment": "Nearest route. How far each town is from the nearest route, and which route it is",
+      "name": "Find nearest",
+      "x": 544.0,
+      "y": 20.0,
       "params": {
         "prefix": "route_"
-      }
+      },
+      "comment": "Nearest route. How far each town is from the nearest route, and which route it is"
     },
     {
       "id": "split",
       "type": "LineSplitter",
-      "x": 480,
-      "y": 180,
+      "name": "Split lines",
+      "x": 544.0,
+      "y": 372.0,
       "params": {
         "at": "crossings",
         "part": "part"
@@ -85,13 +93,36 @@
       "comment": "Split routes at crossings"
     },
     {
+      "id": "grid",
+      "type": "GridCreator",
+      "name": "Create grid",
+      "x": 544.0,
+      "y": 612.0,
+      "params": {
+        "shape": "hexagon",
+        "size": "10000"
+      },
+      "comment": "Hexagons of 10 km"
+    },
+    {
+      "id": "buffer",
+      "type": "Bufferer",
+      "name": "Buffer",
+      "x": 811.0,
+      "y": 372.0,
+      "params": {
+        "distance": "5000"
+      },
+      "comment": "5 km from a route"
+    },
+    {
       "id": "short",
       "type": "ValueMapper",
-      "x": 700,
-      "y": 340,
+      "name": "Map values",
+      "x": 811.0,
+      "y": 612.0,
       "params": {
         "attribute": "subregion",
-        "result": "short",
         "map": [
           [
             "Skaraborg",
@@ -110,26 +141,17 @@
             "GR"
           ]
         ],
-        "otherwise": "keep"
+        "otherwise": "keep",
+        "result": "short"
       },
       "comment": "Short names"
     },
     {
-      "id": "grid",
-      "type": "GridCreator",
-      "x": 480,
-      "y": 340,
-      "params": {
-        "shape": "hexagon",
-        "size": "10000"
-      },
-      "comment": "Hexagons of 10 km"
-    },
-    {
       "id": "count",
       "type": "SpatialJoiner",
-      "x": 700,
-      "y": 460,
+      "name": "Join by location",
+      "x": 811.0,
+      "y": 810.0,
       "params": {
         "count": "towns",
         "mode": "count",
@@ -138,20 +160,11 @@
       "comment": "Towns per hexagon"
     },
     {
-      "id": "buffer",
-      "type": "Bufferer",
-      "x": 700,
-      "y": 180,
-      "params": {
-        "distance": "5000"
-      },
-      "comment": "5 km from a route"
-    },
-    {
       "id": "dissolve",
       "type": "Dissolver",
-      "x": 920,
-      "y": 180,
+      "name": "Dissolve",
+      "x": 1086.0,
+      "y": 372.0,
       "params": {
         "parts": "together"
       },
@@ -160,16 +173,36 @@
     {
       "id": "overlay",
       "type": "AreaOnAreaOverlayer",
-      "x": 1140,
-      "y": 260,
-      "params": {},
+      "name": "Overlay areas",
+      "x": 1353.0,
+      "y": 452.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Overlay",
+            "Areas"
+          ]
+        }
+      },
       "comment": "Zone in each subregion"
+    },
+    {
+      "id": "out_overlay",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1628.0,
+      "y": 452.0,
+      "params": {
+        "path": "out/zone_per_subregion.gpkg"
+      },
+      "comment": "Zone per subregion"
     },
     {
       "id": "out_near",
       "type": "Writer",
-      "x": 700,
-      "y": 20,
+      "name": "Output",
+      "x": 1634.0,
+      "y": 57.0,
       "params": {
         "path": "out/towns_nearest_route.gpkg"
       },
@@ -178,8 +211,9 @@
     {
       "id": "out_split",
       "type": "Writer",
-      "x": 700,
-      "y": 100,
+      "name": "Output",
+      "x": 1634.0,
+      "y": 233.0,
       "params": {
         "path": "out/route_parts.gpkg"
       },
@@ -188,45 +222,16 @@
     {
       "id": "out_grid",
       "type": "Writer",
-      "x": 920,
-      "y": 460,
+      "name": "Output",
+      "x": 1641.0,
+      "y": 823.0,
       "params": {
         "path": "out/hexagons.gpkg"
       },
       "comment": "Hexagons"
-    },
-    {
-      "id": "out_overlay",
-      "type": "Writer",
-      "x": 1380,
-      "y": 260,
-      "params": {
-        "path": "out/zone_per_subregion.gpkg"
-      },
-      "comment": "Zone per subregion"
     }
   ],
   "edges": [
-    {
-      "from": [
-        "towns",
-        "Output"
-      ],
-      "to": [
-        "towns_tm",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "routes",
-        "Output"
-      ],
-      "to": [
-        "routes_tm",
-        "Input"
-      ]
-    },
     {
       "from": [
         "areas",
@@ -234,66 +239,6 @@
       ],
       "to": [
         "areas_tm",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "towns_tm",
-        "Reprojected"
-      ],
-      "to": [
-        "near",
-        "Base"
-      ]
-    },
-    {
-      "from": [
-        "routes_tm",
-        "Reprojected"
-      ],
-      "to": [
-        "near",
-        "Candidates"
-      ]
-    },
-    {
-      "from": [
-        "near",
-        "Matched"
-      ],
-      "to": [
-        "out_near",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "routes_tm",
-        "Reprojected"
-      ],
-      "to": [
-        "split",
-        "Lines"
-      ]
-    },
-    {
-      "from": [
-        "split",
-        "Lines"
-      ],
-      "to": [
-        "out_split",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "areas_tm",
-        "Reprojected"
-      ],
-      "to": [
-        "short",
         "Input"
       ]
     },
@@ -309,41 +254,11 @@
     },
     {
       "from": [
-        "grid",
-        "Grid"
-      ],
-      "to": [
-        "count",
-        "Features"
-      ]
-    },
-    {
-      "from": [
-        "towns_tm",
+        "areas_tm",
         "Reprojected"
       ],
       "to": [
-        "count",
-        "Join"
-      ]
-    },
-    {
-      "from": [
-        "count",
-        "Joined"
-      ],
-      "to": [
-        "out_grid",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "routes_tm",
-        "Reprojected"
-      ],
-      "to": [
-        "buffer",
+        "short",
         "Input"
       ]
     },
@@ -359,12 +274,92 @@
     },
     {
       "from": [
+        "count",
+        "Joined"
+      ],
+      "to": [
+        "out_grid",
+        "Input"
+      ]
+    },
+    {
+      "from": [
         "dissolve",
         "Dissolved"
       ],
       "to": [
         "overlay",
         "Overlay"
+      ]
+    },
+    {
+      "from": [
+        "grid",
+        "Grid"
+      ],
+      "to": [
+        "count",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "near",
+        "Matched"
+      ],
+      "to": [
+        "out_near",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overlay",
+        "Both"
+      ],
+      "to": [
+        "out_overlay",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "routes",
+        "Output"
+      ],
+      "to": [
+        "routes_tm",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "routes_tm",
+        "Reprojected"
+      ],
+      "to": [
+        "buffer",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "routes_tm",
+        "Reprojected"
+      ],
+      "to": [
+        "near",
+        "Candidates"
+      ]
+    },
+    {
+      "from": [
+        "routes_tm",
+        "Reprojected"
+      ],
+      "to": [
+        "split",
+        "Lines"
       ]
     },
     {
@@ -379,13 +374,62 @@
     },
     {
       "from": [
-        "overlay",
-        "Both"
+        "split",
+        "Lines"
       ],
       "to": [
-        "out_overlay",
+        "out_split",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "towns_tm",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towns_tm",
+        "Reprojected"
+      ],
+      "to": [
+        "count",
+        "Join"
+      ]
+    },
+    {
+      "from": [
+        "towns_tm",
+        "Reprojected"
+      ],
+      "to": [
+        "near",
+        "Base"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1608.0,
+      "y": -36.0,
+      "w": 221.0,
+      "h": 953.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -68.0,
+      "w": 147.0,
+      "h": 787.0,
+      "locked": true
     }
   ]
 }

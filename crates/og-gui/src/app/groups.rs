@@ -117,6 +117,22 @@ impl App {
             self.touch();
             return;
         }
+        // A node made wider or narrower: its settings are written at the width it is given,
+        // which is the width it is drawn at less its margins, until it is set.
+        if let graph::CommentEvent::Widened(by, drawn) = event {
+            let Some(n) = self.snarl.get_node_mut(node) else { return };
+            let now = n.width.unwrap_or(drawn - 16.0);
+            n.width = Some((now + by).clamp(graph::NODE_WIDTH.0, graph::NODE_WIDTH.1));
+            self.touch();
+            return;
+        }
+        if let graph::CommentEvent::NaturalWidth = event {
+            if let Some(n) = self.snarl.get_node_mut(node) {
+                n.width = None;
+            }
+            self.touch();
+            return;
+        }
         let size = self.node_rects.iter().find(|r| r.0 == node).map_or(egui::vec2(170.0, 80.0), |r| r.1.size());
         let Some(n) = self.snarl.get_node_mut(node) else { return };
         let b = n.comment_box.unwrap_or_else(|| graph::default_comment_box(ctx, &n.comment, size));
@@ -127,7 +143,7 @@ impl App {
             }
             graph::CommentEvent::Moved(by) => [b[0] + by.x, b[1] + by.y, b[2], b[3]],
             graph::CommentEvent::Resized(by, sides) => sides.apply(b, by, graph::comment_min_size(ctx, &n.comment)),
-            graph::CommentEvent::NoteResized(..) => return,
+            graph::CommentEvent::NoteResized(..) | graph::CommentEvent::Widened(..) | graph::CommentEvent::NaturalWidth => return,
         };
         n.comment_box = Some(b);
         self.touch();

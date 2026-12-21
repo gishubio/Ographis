@@ -7,8 +7,8 @@
       "id": "adsb",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -47.0,
-      "y": 18.0,
+      "x": -47,
+      "y": 18,
       "params": {
         "url": "'https://api.adsb.lol/v2/lat/57.7/lon/12.0/dist/250'"
       },
@@ -18,8 +18,8 @@
       "id": "countries",
       "type": "Reader",
       "name": "Input",
-      "x": -46.0,
-      "y": 295.0,
+      "x": -46,
+      "y": 295,
       "params": {
         "keep_download": "true",
         "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
@@ -30,8 +30,8 @@
       "id": "europe",
       "type": "Tester",
       "name": "Test",
-      "x": 238.0,
-      "y": 286.0,
+      "x": 238,
+      "y": 286,
       "params": {
         "test": "CONTINENT = 'Europe'"
       },
@@ -41,8 +41,8 @@
       "id": "aircraft",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 240.0,
-      "y": 20.0,
+      "x": 240,
+      "y": 20,
       "params": {
         "attribute": "_response",
         "path": "ac"
@@ -53,8 +53,8 @@
       "id": "countries_sweref",
       "type": "Reprojector",
       "name": "Reproject",
-      "x": 458.0,
-      "y": 286.0,
+      "x": 514,
+      "y": 286,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -70,8 +70,8 @@
       "id": "in_the_air",
       "type": "Tester",
       "name": "Test",
-      "x": 460.0,
-      "y": 20.0,
+      "x": 516,
+      "y": 20,
       "params": {
         "test": "alt_baro <> 'ground' and lat is not null and track is not null"
       },
@@ -81,8 +81,8 @@
       "id": "height",
       "type": "AttributeCreator",
       "name": "Create attribute",
-      "x": 680.0,
-      "y": 20.0,
+      "x": 791,
+      "y": 20,
       "params": {
         "expression": "round(alt_baro * 0.3048)",
         "name": "height_m"
@@ -93,8 +93,8 @@
       "id": "points",
       "type": "PointCreator",
       "name": "Create points from x and y",
-      "x": 933.0,
-      "y": 25.0,
+      "x": 1066,
+      "y": 25,
       "params": {
         "crs": "EPSG:4326",
         "x": "lon",
@@ -112,8 +112,8 @@
       "id": "sweref",
       "type": "Reprojector",
       "name": "Reproject",
-      "x": 1188.0,
-      "y": 25.0,
+      "x": 1341,
+      "y": 25,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -129,8 +129,8 @@
       "id": "box",
       "type": "BoundingBoxReplacer",
       "name": "Replace with bounding box",
-      "x": 1401.0,
-      "y": 227.0,
+      "x": 1616,
+      "y": 227,
       "params": {
         "for": "together"
       },
@@ -146,8 +146,8 @@
       "id": "near",
       "type": "Bufferer",
       "name": "Buffer",
-      "x": 1699.0,
-      "y": 228.0,
+      "x": 1914,
+      "y": 228,
       "params": {
         "corners": "mitre",
         "distance": "30000"
@@ -164,8 +164,8 @@
       "id": "land",
       "type": "Clipper",
       "name": "Clip",
-      "x": 1889.0,
-      "y": 394.0,
+      "x": 2182,
+      "y": 394,
       "params": {
         "_port_order": {
           "in": [
@@ -186,8 +186,8 @@
       "id": "map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 2122.0,
-      "y": 57.0,
+      "x": 2469,
+      "y": 57,
       "params": {
         "background": "colour",
         "background_colour": "#dbe7ee",
@@ -240,8 +240,8 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 2348.0,
-      "y": 89.0,
+      "x": 2700,
+      "y": 89,
       "params": {
         "path": "out/aircraft_now.png"
       },
@@ -399,36 +399,36 @@
   "groups": [
     {
       "name": "Input",
-      "x": -67.0,
-      "y": -150.0,
-      "w": 219.0,
-      "h": 597.0,
+      "x": -67,
+      "y": -150,
+      "w": 248,
+      "h": 599,
       "locked": true
     },
     {
       "name": "Output",
-      "x": 2328.0,
-      "y": 5.0,
-      "w": 168.0,
-      "h": 178.0,
+      "x": 2680,
+      "y": 1,
+      "w": 220,
+      "h": 189,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Prepare data for map",
-      "x": 208.0,
-      "y": -100.0,
-      "w": 1819.0,
-      "h": 634.0,
+      "x": 208,
+      "y": -101,
+      "w": 2181,
+      "h": 638,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Create map",
-      "x": 2071.0,
-      "y": -94.0,
-      "w": 206.0,
-      "h": 276.0,
+      "x": 2418,
+      "y": -97,
+      "w": 234,
+      "h": 298,
       "color": "orange",
       "locked": true
     }

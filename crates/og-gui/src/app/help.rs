@@ -309,16 +309,33 @@ impl App {
                         ui.columns(2, |cols| {
                             let ui = &mut cols[0];
                             ui.label(RichText::new("Begin").font(theme::strong(14.0)).color(pal.ink));
-                            if ui.button("Open a model…").clicked() {
-                                dialog = true;
-                            }
-                            if ui
-                                .button("An empty model")
-                                .on_hover_text("Add an input from the list on the left, or drop a data file or a folder on the canvas")
-                                .clicked()
-                            {
-                                close = true;
-                            }
+                            // The column stretches what is in it, so the two buttons get a layout
+                            // of their own: as wide as the wider of their words, no wider.
+                            const OPEN: &str = "Open a model…";
+                            const EMPTY: &str = "An empty model";
+                            let wide = [OPEN, EMPTY]
+                                .iter()
+                                .map(|t| {
+                                    egui::WidgetText::from(*t)
+                                        .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, egui::TextStyle::Button)
+                                        .size()
+                                        .x
+                                })
+                                .fold(0.0, f32::max)
+                                + 2.0 * ui.spacing().button_padding.x;
+                            ui.with_layout(Layout::top_down(Align::LEFT), |ui| {
+                                let size = egui::vec2(wide, 0.0);
+                                if ui.add(egui::Button::new(OPEN).min_size(size)).clicked() {
+                                    dialog = true;
+                                }
+                                if ui
+                                    .add(egui::Button::new(EMPTY).min_size(size))
+                                    .on_hover_text("Add an input from the list on the left, or drop a data file or a folder on the canvas")
+                                    .clicked()
+                                {
+                                    close = true;
+                                }
+                            });
                             ui.add_space(8.0);
                             ui.label(RichText::new("Latest").font(theme::strong(14.0)).color(pal.ink));
                             if self.recent.list.is_empty() {

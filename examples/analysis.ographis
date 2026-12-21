@@ -39,7 +39,7 @@
       "id": "moran_out",
       "type": "Writer",
       "comment": "Moran's I",
-      "x": 540,
+      "x": 555,
       "y": 260,
       "params": {
         "path": "out/analysis/morans_i.csv"
@@ -49,7 +49,7 @@
       "id": "hot_map",
       "type": "MapRenderer",
       "comment": "Map of hot spots",
-      "x": 540,
+      "x": 555,
       "y": 20,
       "params": {
         "width": "1000",
@@ -75,7 +75,7 @@
       "id": "hot_png",
       "type": "Writer",
       "comment": "Hot spots as PNG",
-      "x": 800,
+      "x": 830,
       "y": 20,
       "params": {
         "path": "out/analysis/hot_spots.png"
@@ -86,7 +86,7 @@
       "type": "Reader",
       "comment": "A walk with a GPS. A point every 20 seconds, with a coffee, a lost signal and a point that jumps",
       "x": 20,
-      "y": 460,
+      "y": 476,
       "params": {
         "path": "analysis/walk.csv",
         "x": "e",
@@ -99,7 +99,7 @@
       "type": "TrackBuilder",
       "comment": "Tracks and stops",
       "x": 280,
-      "y": 460,
+      "y": 476,
       "params": {
         "time": "time",
         "gap": "15",
@@ -112,8 +112,8 @@
       "id": "tracks_out",
       "type": "Writer",
       "comment": "Tracks",
-      "x": 540,
-      "y": 420,
+      "x": 555,
+      "y": 436,
       "params": {
         "path": "out/analysis/walk_tracks.csv"
       }
@@ -122,8 +122,8 @@
       "id": "clusters",
       "type": "PointClusters",
       "comment": "Where it lingered",
-      "x": 540,
-      "y": 540,
+      "x": 555,
+      "y": 612,
       "params": {
         "distance": "15",
         "min_points": "10"
@@ -133,8 +133,8 @@
       "id": "walk_map",
       "type": "MapRenderer",
       "comment": "Map of the walk",
-      "x": 800,
-      "y": 460,
+      "x": 830,
+      "y": 476,
       "params": {
         "width": "1000",
         "background": "#ffffff",
@@ -166,8 +166,8 @@
       "id": "walk_png",
       "type": "Writer",
       "comment": "Walk as PNG",
-      "x": 1060,
-      "y": 460,
+      "x": 1105,
+      "y": 476,
       "params": {
         "path": "out/analysis/walk.png"
       }
@@ -177,7 +177,7 @@
       "type": "Reader",
       "comment": "Wind",
       "x": 20,
-      "y": 700,
+      "y": 831,
       "params": {
         "path": "analysis/wind.csv",
         "x": "e",
@@ -190,7 +190,7 @@
       "type": "MapRenderer",
       "comment": "Map of the wind",
       "x": 280,
-      "y": 700,
+      "y": 831,
       "params": {
         "width": "800",
         "background": "#ffffff",
@@ -217,8 +217,8 @@
       "id": "wind_png",
       "type": "Writer",
       "comment": "Wind as PNG",
-      "x": 540,
-      "y": 700,
+      "x": 555,
+      "y": 831,
       "params": {
         "path": "out/analysis/wind.png"
       }
@@ -228,7 +228,7 @@
       "type": "Reader",
       "comment": "Terrain. The made-up terrain, 20 m",
       "x": 20,
-      "y": 900,
+      "y": 1050,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
@@ -239,7 +239,7 @@
       "type": "Depressions",
       "comment": "Hollows",
       "x": 280,
-      "y": 900,
+      "y": 1050,
       "params": {
         "min_depth": "1",
         "min_area": "10000"
@@ -249,8 +249,8 @@
       "id": "hollows_out",
       "type": "Writer",
       "comment": "Hollows",
-      "x": 540,
-      "y": 860,
+      "x": 555,
+      "y": 1007,
       "params": {
         "path": "out/analysis/hollows.gpkg"
       }
@@ -260,7 +260,7 @@
       "type": "Reader",
       "comment": "Streets",
       "x": 20,
-      "y": 1100,
+      "y": 1314,
       "params": {
         "path": "analysis/roads.geojson"
       }
@@ -269,8 +269,8 @@
       "id": "wet",
       "type": "SpatialJoiner",
       "comment": "Streets in hollows",
-      "x": 540,
-      "y": 1000,
+      "x": 555,
+      "y": 1183,
       "params": {
         "relation": "intersects",
         "mode": "first",
@@ -281,8 +281,8 @@
       "id": "wet_out",
       "type": "Writer",
       "comment": "Streets under water",
-      "x": 800,
-      "y": 1000,
+      "x": 830,
+      "y": 1183,
       "params": {
         "path": "out/analysis/streets_in_hollows.csv"
       }
@@ -292,7 +292,7 @@
       "type": "ImageClassifier",
       "comment": "Kinds of land. The terrain put in five groups by height, as a picture of several bands would be by colour",
       "x": 280,
-      "y": 1100,
+      "y": 1314,
       "params": {
         "method": "kmeans",
         "classes": "5"
@@ -302,8 +302,8 @@
       "id": "classes_out",
       "type": "Writer",
       "comment": "Kinds of land as GeoTIFF",
-      "x": 540,
-      "y": 1140,
+      "x": 555,
+      "y": 1440,
       "params": {
         "path": "out/analysis/terrain_classes.tif"
       }

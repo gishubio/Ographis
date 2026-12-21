@@ -16,7 +16,7 @@
     {
       "id": "pop",
       "type": "ChartDrawer",
-      "x": 260,
+      "x": 289,
       "y": 20,
       "params": {
         "category": "name",
@@ -38,7 +38,7 @@
     {
       "id": "pop_png",
       "type": "Writer",
-      "x": 520,
+      "x": 839,
       "y": 20,
       "params": {
         "path": "out/population.png"
@@ -49,7 +49,7 @@
       "id": "sub",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 233,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -58,8 +58,8 @@
     {
       "id": "sweref",
       "type": "Reprojector",
-      "x": 240,
-      "y": 200,
+      "x": 269,
+      "y": 233,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -68,8 +68,8 @@
     {
       "id": "area",
       "type": "AttributeCreator",
-      "x": 460,
-      "y": 200,
+      "x": 564,
+      "y": 233,
       "params": {
         "name": "area_km2",
         "expression": "$area / 1000000"
@@ -79,8 +79,8 @@
     {
       "id": "sub_chart",
       "type": "ChartDrawer",
-      "x": 680,
-      "y": 200,
+      "x": 1075,
+      "y": 233,
       "params": {
         "category": "subregion",
         "value": "area_km2",
@@ -97,8 +97,8 @@
     {
       "id": "sub_png",
       "type": "Writer",
-      "x": 920,
-      "y": 200,
+      "x": 1350,
+      "y": 233,
       "params": {
         "path": "out/subregions.png"
       },
@@ -107,7 +107,7 @@
     {
       "id": "slides",
       "type": "SlideWriter",
-      "x": 1180,
+      "x": 1610,
       "y": 20,
       "comment": "Both charts as slides for PowerPoint, after a first slide with a title",
       "params": {

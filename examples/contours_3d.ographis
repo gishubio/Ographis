@@ -25,7 +25,7 @@
     {
       "id": "up",
       "type": "HeightSetter",
-      "x": 520,
+      "x": 541,
       "y": 20,
       "comment": "At their height. Click it, and tick 3D above the map to turn it",
       "params": {
@@ -35,7 +35,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 760,
+      "x": 790,
       "y": 20,
       "params": {
         "path": "out/contours_3d.gpkg"
@@ -45,8 +45,8 @@
     {
       "id": "look",
       "type": "Viewer",
-      "x": 520,
-      "y": 200,
+      "x": 541,
+      "y": 239,
       "params": {},
       "comment": "Look at both"
     }

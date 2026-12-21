@@ -6,8 +6,8 @@
       "id": "areas",
       "type": "Reader",
       "name": "Input",
-      "x": 20.0,
-      "y": 40.0,
+      "x": 20,
+      "y": 40,
       "params": {
         "crs": "EPSG:3006",
         "path": "detailed_plan_areas.csv",
@@ -19,8 +19,8 @@
       "id": "plans",
       "type": "GeodataFetcher",
       "name": "Fetch geodata",
-      "x": 280.0,
-      "y": 40.0,
+      "x": 295,
+      "y": 40,
       "params": {
         "areas": "each",
         "connection": "Lantmäteriet",
@@ -34,8 +34,8 @@
       "id": "producer",
       "type": "JsonExtractor",
       "name": "Extract JSON values",
-      "x": 540.0,
-      "y": 40.0,
+      "x": 555,
+      "y": 40,
       "params": {
         "attribute": "providers",
         "paths": [
@@ -55,8 +55,8 @@
       "id": "own",
       "type": "Tester",
       "name": "Test",
-      "x": 800.0,
-      "y": 40.0,
+      "x": 830,
+      "y": 40,
       "params": {
         "test": "to_string(producer_code) = to_string(code)"
       },
@@ -66,8 +66,8 @@
       "id": "out",
       "type": "Writer",
       "name": "Output",
-      "x": 1076.0,
-      "y": 41.0,
+      "x": 1106,
+      "y": 41,
       "params": {
         "path": "out/detailed_plans.gpkg"
       },
@@ -77,8 +77,8 @@
       "id": "files",
       "type": "Writer",
       "name": "Output",
-      "x": 1076.0,
-      "y": 294.0,
+      "x": 1106,
+      "y": 294,
       "params": {
         "path": "out/detailed_plan_files.csv"
       },
@@ -146,27 +146,27 @@
   "groups": [
     {
       "name": "Input",
-      "x": 0.0,
-      "y": -89.0,
-      "w": 207.0,
-      "h": 236.0,
+      "x": 0,
+      "y": -89,
+      "w": 247,
+      "h": 251,
       "locked": true
     },
     {
       "name": "Fetch plans",
-      "x": 260.0,
-      "y": -126.0,
-      "w": 739.0,
-      "h": 305.0,
+      "x": 275,
+      "y": -126,
+      "w": 782,
+      "h": 325,
       "color": "orange",
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1050.0,
-      "y": -96.0,
-      "w": 201.0,
-      "h": 484.0,
+      "x": 1080,
+      "y": -96,
+      "w": 253,
+      "h": 491,
       "color": "pink",
       "locked": true
     }
@@ -174,8 +174,8 @@
   "notes": [
     {
       "text": "Task\nFetch detailed plans (\"detaljplaner\") for two municipalities in Sweden",
-      "x": 423.0,
-      "y": -241.0,
+      "x": 438,
+      "y": -241,
       "w": 429.0,
       "h": 16.0
     }

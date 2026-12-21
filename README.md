@@ -63,6 +63,46 @@ og run examples/skaraborg.ographis            the same model from the command li
 Passwords and API keys are kept in the Windows Credential Manager, not in the model or the
 settings file.
 
+## What it can make
+
+Each of these is made by one of the [examples](docs/EXAMPLES.md), named under the picture.
+Click a picture to see it in full.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/britain_bedrock.webp" alt="The rocks of Britain: the bedrock of Great Britain, Northern Ireland and the Isle of Man coloured by its age, with notes on places such as the Moine Thrust and the Jurassic Coast, and a section from Lewis to Kent"><br><sub>The bedrock of Britain by its age, for print on A1 · <code>britain_bedrock.ographis</code></sub></td>
+    <td width="50%"><img src="docs/images/jungfrau_aletsch.webp" alt="A topographic map of the Bernese Alps around the Jungfrau and the Great Aletsch Glacier, with contours, slopes in colour, railways, peaks with heights and a section from Interlaken"><br><sub>The Jungfrau and the Aletsch Glacier, with a section and an inset · <code>jungfrau_aletsch.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/bruges.webp" alt="A detailed map of the old town of Bruges within its canals, with buildings, landmarks, streets, a grid and an index of the streets"><br><sub>The old town of Bruges with an index of its streets · <code>bruges.ographis</code></sub></td>
+    <td><img src="docs/images/globe.webp" alt="The world seen from above Europe, with great circles from Gothenburg to New York, Tokyo and Cape Town"><br><sub>The world seen from above Europe, with great circles · <code>globe.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/isle_of_valda.webp" alt="A map in the old style of a made-up island, with hills drawn from the side, woods, rivers, towns, compass roses and a decorated border"><br><sub>A made-up island in the old style · <code>isle_of_valda.ographis</code></sub></td>
+    <td><img src="docs/images/lofoten_3d.webp" alt="The mountains of Moskenesøya in Lofoten in 3D in a low evening sun, rising straight from the sea"><br><sub>Lofoten in 3D, from the heights of Kartverket and the depths of EMODnet · <code>lofoten.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td colspan="2"><img src="docs/images/life_expectancy.webp" alt="A world map of life expectancy at birth by country, in seven classes, from the World Bank"><br><sub>Life expectancy at birth, read from the API of the World Bank · <code>life_expectancy.ographis</code></sub></td>
+  </tr>
+</table>
+
+### In the program
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/lofoten_2d.webp" alt="Ographis with the Lofoten model: the canvas above, the map of Moskenesøya below and the settings of the labels of the peaks to the right"><br><sub>The map of Lofoten and the labels of its peaks · <code>lofoten.ographis</code></sub></td>
+    <td width="50%"><img src="docs/images/gothenburg.webp" alt="Ographis with the map of Gothenburg within its moat, with buildings, landmarks and street names, and the settings of a layer"><br><sub>Gothenburg within its moat, from Overture Maps · <code>gothenburg.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/lynx_sweden.webp" alt="Ographis with a model that reads observations of lynx from GBIF, counts them in hexagons and draws a map of Sweden"><br><sub>Lynx in Sweden from GBIF, counted in hexagons · <code>lynx_sweden.ographis</code></sub></td>
+    <td><img src="docs/images/sea_floor_in_3d.webp" alt="Ographis with a made-up sea floor drawn in 3D in steps of 150 m, on a block that casts a shadow"><br><sub>A sea floor in steps, as layers cut from card · <code>sea_floor_in_3d.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/winter_village.webp" alt="Ographis with a made-up village in snow in 3D, drawn every hour of a short December day"><br><sub>A village in snow, every hour of a December day · <code>winter_village.ographis</code></sub></td>
+    <td><img src="docs/images/extrude_tin.webp" alt="Ographis with blocks extruded on a terrain at dusk, with lit windows and street lamps"><br><sub>Blocks on a terrain at dusk, with lit windows · <code>extrude_tin.ographis</code></sub></td>
+  </tr>
+</table>
+
 ## Getting started
 
 On Windows 11, download `Ographis-<version>-windows.zip` from the

@@ -19,7 +19,7 @@ the signatures their makers gave them, or none. All of them are open source; the
 
 ## How a release is built
 
-1. A tag with the version, such as `0.97.4`, is pushed to this repository.
+1. A tag with the version, such as `0.97.5`, is pushed to this repository.
 2. GitHub Actions builds the release on a Windows runner that GitHub provides, from that
    tag, and runs the tests.
 3. The workflow writes `SHA256SUMS`, attests the build and the SBOM, and makes a draft

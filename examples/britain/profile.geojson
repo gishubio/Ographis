@@ -1,0 +1,1 @@
+{"type":"FeatureCollection","name":"profile","crs":{"type":"name","properties":{"name":"urn:ogc:def:crs:EPSG::27700"}},"features":[{"type":"Feature","properties":{"name":"Lewis to Kent"},"geometry":{"type":"LineString","coordinates":[[150000,960000],[320000,760000],[420000,520000],[510000,300000],[630000,150000]]}}]}

@@ -5,56 +5,86 @@
     {
       "id": "dem",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
-      "comment": "Terrain model. Only the part around the blocks",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
-        "path": "terrain.tif",
-        "raster_as": "grid",
-        "within": "rectangle",
+        "max_x": "418550",
+        "max_y": "6472750",
         "min_x": "418050",
         "min_y": "6472350",
-        "max_x": "418550",
-        "max_y": "6472750"
-      }
+        "path": "terrain.tif",
+        "raster_as": "grid",
+        "within": "rectangle"
+      },
+      "comment": "Terrain model. Only the part around the blocks"
     },
     {
       "id": "blocks",
       "type": "Reader",
-      "x": 20,
-      "y": 220,
-      "comment": "Footprints. Made-up buildings with the number of floors",
+      "name": "Input",
+      "x": 20.0,
+      "y": 415.0,
       "params": {
         "path": "blocks.geojson"
-      }
+      },
+      "comment": "Footprints. Made-up buildings with the number of floors"
     },
     {
       "id": "lamps",
       "type": "Reader",
-      "x": 20,
-      "y": 400,
+      "name": "Input",
+      "x": 20.0,
+      "y": 642.0,
       "params": {
         "path": "lamps.geojson"
       },
       "comment": "Street lamps"
     },
     {
+      "id": "extrude",
+      "type": "Extruder",
+      "name": "Extrude",
+      "x": 280.0,
+      "y": 415.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Terrain",
+            "Input"
+          ]
+        },
+        "base": "terrain",
+        "height": "floors * 3.2",
+        "name": "id"
+      },
+      "comment": "Blocks on the terrain"
+    },
+    {
       "id": "tin",
       "type": "TinGenerator",
-      "x": 280,
-      "y": 20,
+      "name": "Generate TIN",
+      "x": 291.0,
+      "y": 223.0,
       "params": {
         "kind": "3d",
-        "tolerance": "1.5",
-        "most": "20000"
+        "most": "20000",
+        "tolerance": "1.5"
       },
-      "comment": "TIN, 3D"
+      "comment": "TIN, 3D",
+      "comment_box": [
+        31.0,
+        -41.0,
+        56.0,
+        26.0
+      ]
     },
     {
       "id": "tin2d",
       "type": "TinGenerator",
-      "x": 280,
-      "y": 120,
+      "name": "Generate TIN",
+      "x": 297.0,
+      "y": 25.0,
       "params": {
         "kind": "2d",
         "tolerance": "3"
@@ -62,118 +92,114 @@
       "comment": "TIN, 2D with slope"
     },
     {
-      "id": "extrude",
-      "type": "Extruder",
-      "x": 280,
-      "y": 220,
-      "params": {
-        "height": "floors * 3.2",
-        "base": "terrain",
-        "name": "id"
-      },
-      "comment": "Blocks on the terrain"
-    },
-    {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 540,
-      "y": 120,
+      "name": "Render 3D scene",
+      "x": 574.0,
+      "y": 270.0,
       "params": {
-        "width": "1400",
-        "height": "900",
-        "view_azimuth": "210",
-        "elevation": "28",
-        "zoom": "260",
-        "sun": "date",
-        "date": "2026-05-15",
-        "time": "16:00",
         "background": "sky",
-        "quality": "4"
+        "date": "2026-05-15",
+        "elevation": "28",
+        "height": "900",
+        "quality": "4",
+        "sun": "date",
+        "time": "16:00",
+        "view_azimuth": "210",
+        "width": "1400",
+        "zoom": "260"
       },
       "comment": "Blocks on the TIN"
     },
     {
+      "id": "dusk",
+      "type": "SceneRenderer",
+      "name": "Render 3D scene",
+      "x": 574.0,
+      "y": 666.0,
+      "params": {
+        "background": "sky",
+        "blur": "12",
+        "date": "2026-10-22",
+        "elevation": "14",
+        "height": "900",
+        "lit_windows": "45",
+        "quality": "16",
+        "sun": "date",
+        "time": "17:45",
+        "view_azimuth": "235",
+        "width": "1400",
+        "windows": "true",
+        "zoom": "300"
+      },
+      "comment": "At dusk. The sun just below the horizon: lit windows, street lamps and a shallow depth of field"
+    },
+    {
       "id": "png",
       "type": "Writer",
-      "x": 800,
-      "y": 120,
+      "name": "Output",
+      "x": 830.0,
+      "y": 217.0,
       "params": {
         "path": "out/blocks_on_tin.png"
       },
-      "comment": "Picture"
-    },
-    {
-      "id": "gpkg",
-      "type": "Writer",
-      "x": 540,
-      "y": 20,
-      "params": {
-        "path": "out/tin.gpkg"
-      },
-      "comment": "Triangles"
-    },
-    {
-      "id": "glb",
-      "type": "Writer",
-      "x": 540,
-      "y": 300,
-      "params": {
-        "path": "out/blocks.glb"
-      },
-      "comment": "Blocks as glTF"
-    },
-    {
-      "id": "dusk",
-      "type": "SceneRenderer",
-      "x": 540,
-      "y": 520,
-      "comment": "At dusk. The sun just below the horizon: lit windows, street lamps and a shallow depth of field",
-      "params": {
-        "width": "1400",
-        "height": "900",
-        "view_azimuth": "235",
-        "elevation": "14",
-        "zoom": "300",
-        "sun": "date",
-        "date": "2026-10-22",
-        "time": "17:45",
-        "background": "sky",
-        "windows": "true",
-        "lit_windows": "45",
-        "blur": "12",
-        "quality": "16"
-      }
+      "comment": "PNG",
+      "comment_box": [
+        38.0,
+        -43.0,
+        40.0,
+        26.0
+      ]
     },
     {
       "id": "duskpng",
       "type": "Writer",
-      "x": 800,
-      "y": 520,
+      "name": "Output",
+      "x": 830.0,
+      "y": 764.0,
       "params": {
         "path": "out/blocks_at_dusk.png"
       },
       "comment": "Dusk picture"
+    },
+    {
+      "id": "gpkg",
+      "type": "Writer",
+      "name": "Output",
+      "x": 832.0,
+      "y": 24.0,
+      "params": {
+        "path": "out/tin.gpkg"
+      },
+      "comment": "Triangles\nGeoPackage",
+      "comment_box": [
+        0.0,
+        -62.0,
+        84.0,
+        44.0
+      ]
+    },
+    {
+      "id": "glb",
+      "type": "Writer",
+      "name": "Output",
+      "x": 836.0,
+      "y": 531.0,
+      "params": {
+        "path": "out/blocks.glb"
+      },
+      "comment": "Blocks as glTF"
     }
   ],
   "edges": [
     {
       "from": [
-        "dem",
+        "blocks",
         "Output"
       ],
       "to": [
-        "tin",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
-        "dem",
-        "Output"
-      ],
-      "to": [
-        "tin2d",
-        "Heights"
+        "extrude",
+        "Input"
       ]
     },
     {
@@ -188,52 +214,42 @@
     },
     {
       "from": [
-        "blocks",
+        "dem",
         "Output"
       ],
       "to": [
-        "extrude",
-        "Input"
-      ]
-    },
-    {
-      "from": [
         "tin",
-        "TIN"
-      ],
-      "to": [
-        "scene",
-        "Models"
+        "Heights"
       ]
     },
     {
       "from": [
-        "extrude",
+        "dem",
         "Output"
       ],
       "to": [
-        "scene",
-        "Models"
+        "tin2d",
+        "Heights"
       ]
     },
     {
       "from": [
-        "scene",
+        "dusk",
         "Image"
       ],
       "to": [
-        "png",
+        "duskpng",
         "Input"
       ]
     },
     {
       "from": [
-        "tin2d",
-        "TIN"
+        "extrude",
+        "Output"
       ],
       "to": [
-        "gpkg",
-        "Input"
+        "dusk",
+        "Models"
       ]
     },
     {
@@ -248,21 +264,11 @@
     },
     {
       "from": [
-        "tin",
-        "TIN"
-      ],
-      "to": [
-        "dusk",
-        "Models"
-      ]
-    },
-    {
-      "from": [
         "extrude",
         "Output"
       ],
       "to": [
-        "dusk",
+        "scene",
         "Models"
       ]
     },
@@ -278,13 +284,80 @@
     },
     {
       "from": [
-        "dusk",
+        "scene",
         "Image"
       ],
       "to": [
-        "duskpng",
+        "png",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "tin",
+        "TIN"
+      ],
+      "to": [
+        "dusk",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "tin",
+        "TIN"
+      ],
+      "to": [
+        "scene",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "tin2d",
+        "TIN"
+      ],
+      "to": [
+        "gpkg",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -84.0,
+      "w": 204.0,
+      "h": 833.0,
+      "locked": true
+    },
+    {
+      "name": "Process",
+      "x": 260.0,
+      "y": -68.0,
+      "w": 219.0,
+      "h": 609.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Render 3D scenes",
+      "x": 554.0,
+      "y": 182.0,
+      "w": 200.0,
+      "h": 705.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 810.0,
+      "y": -73.0,
+      "w": 165.0,
+      "h": 931.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

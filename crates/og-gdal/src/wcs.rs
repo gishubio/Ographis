@@ -61,11 +61,30 @@ pub(crate) fn open(path: &Path) -> Result<Dataset> {
     let _ = std::fs::create_dir_all(&cache);
     let cache = format!("CACHE={}", cache.to_string_lossy());
     let options = [cache.as_str(), "REFRESH_CACHE=YES"];
-    Dataset::open_ex(
-        path,
-        DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, open_options: Some(&options), ..Default::default() },
-    )
-    .map_err(|e| GbError(format!("Cannot read {} as a coverage service: {}", service(path), crate::last_gdal_error().unwrap_or_else(|| e.to_string()))))
+    // A service that does not answer in time, or fails for a moment, is asked again, twice.
+    let mut attempt = 0;
+    loop {
+        attempt += 1;
+        let opened = Dataset::open_ex(
+            path,
+            DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, open_options: Some(&options), ..Default::default() },
+        );
+        match opened {
+            Ok(ds) => return Ok(ds),
+            Err(e) => {
+                let why = crate::last_gdal_error().unwrap_or_else(|| e.to_string());
+                let low = why.to_lowercase();
+                let passing = low.contains("timed out")
+                    || low.contains("timeout")
+                    || ["500", "502", "503", "504", "429"].iter().any(|c| low.contains(&format!("code : {}", c)) || low.contains(&format!("code {}", c)));
+                if passing && attempt < 3 {
+                    std::thread::sleep(std::time::Duration::from_secs(5 * attempt));
+                    continue;
+                }
+                return Err(GbError(format!("Cannot read {} as a coverage service: {}", service(path), why)));
+            }
+        }
+    }
 }
 
 /// The coverages of the service: their names and titles.

@@ -43,7 +43,7 @@
     {
       "id": "model",
       "type": "TerrainModel",
-      "x": 540,
+      "x": 555,
       "y": 20,
       "params": {
         "most": "300",
@@ -67,7 +67,7 @@
     {
       "id": "walk",
       "type": "Writer",
-      "x": 760,
+      "x": 830,
       "y": 200,
       "params": {
         "path": "out/walk_blocks",

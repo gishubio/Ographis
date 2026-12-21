@@ -1,0 +1,721 @@
+{
+  "format": "ographis/1",
+  "name": "The Rocks of Britain",
+  "description": "A geological map of Great Britain, Northern Ireland and the Isle of Man for print on A1, from the bedrock of BGS Geology 625k: every area coloured by the age of its rock in the colours of the International Commission on Stratigraphy, from the Lewisian gneiss of 3 000 million years to the Neogene, with the intrusions by their rock; lavas, granites and limestones in their patterns; dykes; faults, and thrusts with their teeth; soft relief from Copernicus GLO-90; a legend that is a time scale, the eras over their periods and their ages; notes on what geologists come to see, from the Moine Thrust to Siccar Point and the white cliffs; and a section from Lewis to Kent whose ground is coloured by the rocks it crosses: 3 000 million years in 950 km. The letters are Source Sans 3 (fonts/, SIL Open Font License). The data is made by tools/make_britain.py; contains British Geological Survey materials © UKRI 2026.",
+  "nodes": [
+    {
+      "id": "bedrock",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 87.0,
+      "params": {
+        "path": "britain/bedrock.geojson"
+      },
+      "comment": "The bedrock of BGS Geology 625k, each area by the age of its rock, or its kind for intrusions"
+    },
+    {
+      "id": "dykes",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 562.0,
+      "params": {
+        "path": "britain/dykes.geojson"
+      },
+      "comment": "Dykes: sheets of once molten rock that cut across the rest"
+    },
+    {
+      "id": "faults",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 800.0,
+      "params": {
+        "path": "britain/faults.geojson"
+      },
+      "comment": "Faults"
+    },
+    {
+      "id": "heights",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1031.0,
+      "params": {
+        "path": "britain/heights.tif",
+        "raster_as": "grid"
+      },
+      "comment": "Heights of Copernicus GLO-90 on cells of 500 m, for the relief and the section"
+    },
+    {
+      "id": "land",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1248.0,
+      "params": {
+        "path": "britain/land.geojson"
+      },
+      "comment": "The land around: Ireland and France"
+    },
+    {
+      "id": "places",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1449.0,
+      "params": {
+        "path": "britain/places.geojson"
+      },
+      "comment": "Towns of Natural Earth"
+    },
+    {
+      "id": "section",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1666.0,
+      "params": {
+        "path": "britain/profile.geojson"
+      },
+      "comment": "The line of the section, from Lewis to Kent"
+    },
+    {
+      "id": "limestone",
+      "type": "Tester",
+      "name": "Test",
+      "x": 262.0,
+      "y": 87.0,
+      "params": {
+        "test": "rock = 'limestone'"
+      },
+      "comment": "Limestones, for their pattern of bricks"
+    },
+    {
+      "id": "granite",
+      "type": "Tester",
+      "name": "Test",
+      "x": 262.0,
+      "y": 562.0,
+      "params": {
+        "test": "rock = 'granite'"
+      },
+      "comment": "Granites, for their pattern of crosses"
+    },
+    {
+      "id": "thrusts",
+      "type": "Tester",
+      "name": "Test",
+      "x": 262.0,
+      "y": 800.0,
+      "params": {
+        "test": "kind = 'thrust'"
+      },
+      "comment": "Thrusts, where older rocks were pushed over younger"
+    },
+    {
+      "id": "plainfaults",
+      "type": "Tester",
+      "name": "Test",
+      "x": 262.0,
+      "y": 1023.0,
+      "params": {
+        "test": "kind = 'fault'"
+      },
+      "comment": "The other faults"
+    },
+    {
+      "id": "volcanic",
+      "type": "Tester",
+      "name": "Test",
+      "x": 265.0,
+      "y": 294.0,
+      "params": {
+        "test": "rock = 'volcanic'"
+      },
+      "comment": "Lavas and tuffs, for their pattern of v's"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 539.0,
+      "y": 804.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#dfe7ea",
+        "knockout": "yes",
+        "layers": [
+          {
+            "from": "section:Output",
+            "name": "Section Lewis to Kent",
+            "stroke": "#2d2620",
+            "width": 1.4,
+            "dash": "dash",
+            "legend": false
+          },
+          {
+            "from": "places:Output",
+            "name": "Towns",
+            "size": 4,
+            "fill": "#ffffff",
+            "stroke": "#2d2620",
+            "width": 1,
+            "label": "name",
+            "label_size": 11,
+            "label_colour": "#2d2620",
+            "label_halo": "#ffffffd0",
+            "label_halo_width": 2.2,
+            "label_rank": 5,
+            "legend": false,
+            "label_priority": "rank"
+          },
+          {
+            "from": "thrusts:Passed",
+            "name": "Thrust, teeth on the rocks pushed over",
+            "stroke": "#3a1c12",
+            "width": 1.3,
+            "dash": "thrust"
+          },
+          {
+            "from": "plainfaults:Passed",
+            "name": "Fault",
+            "stroke": "#3a2a2080",
+            "width": 0.5
+          },
+          {
+            "from": "dykes:Output",
+            "name": "Dyke",
+            "fill": "#2a2622",
+            "stroke": "#2a2622",
+            "width": 0.4
+          },
+          {
+            "from": "granite:Passed",
+            "name": "Granite",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "granite",
+            "pattern_colour": "#5a101890",
+            "legend": false
+          },
+          {
+            "from": "volcanic:Passed",
+            "name": "Lavas and tuffs",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "volcanic",
+            "pattern_colour": "#2a201890"
+          },
+          {
+            "from": "limestone:Passed",
+            "name": "Limestone",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "limestone",
+            "pattern_colour": "#1f3a2a60"
+          },
+          {
+            "from": "heights:Output",
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0,
+            "opacity": 65,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "bedrock:Output",
+            "name": "The rocks by their age, the youngest at the top",
+            "stroke": "#2d262040",
+            "width": 0.4,
+            "color_by": "unit",
+            "ramp": "own",
+            "color_values": [
+              [
+                "",
+                "none",
+                "CENOZOIC · 66 million years ago to today"
+              ],
+              [
+                "N",
+                "#ffe619",
+                "Neogene and Quaternary · 23–0 Ma (N)"
+              ],
+              [
+                "Pg",
+                "#fd9a52",
+                "Palaeogene · 66–23 Ma (Pg)"
+              ],
+              [
+                "",
+                "none",
+                "MESOZOIC · 252–66 million years ago"
+              ],
+              [
+                "K2",
+                "#a6d84a",
+                "Late Cretaceous: the Chalk · 100–66 Ma (K2)"
+              ],
+              [
+                "K1",
+                "#8ccd57",
+                "Early Cretaceous · 145–100 Ma (K1)"
+              ],
+              [
+                "J3",
+                "#b3e3ee",
+                "Late Jurassic · 161–145 Ma (J3)"
+              ],
+              [
+                "J2",
+                "#80cfd8",
+                "Middle Jurassic · 175–161 Ma (J2)"
+              ],
+              [
+                "J1",
+                "#42aed0",
+                "Early Jurassic · 201–175 Ma (J1)"
+              ],
+              [
+                "T",
+                "#812b92",
+                "Triassic · 252–201 Ma (T)"
+              ],
+              [
+                "",
+                "none",
+                "PALAEOZOIC · 539–252 million years ago"
+              ],
+              [
+                "P",
+                "#f04028",
+                "Permian · 299–252 Ma (P)"
+              ],
+              [
+                "C2",
+                "#99c2b5",
+                "Late Carboniferous: Coal Measures · 323–299 Ma (C2)"
+              ],
+              [
+                "C1",
+                "#678f66",
+                "Early Carboniferous · 359–323 Ma (C1)"
+              ],
+              [
+                "D",
+                "#cb8c37",
+                "Devonian: Old Red Sandstone · 419–359 Ma (D)"
+              ],
+              [
+                "S",
+                "#b3e1b6",
+                "Silurian · 444–419 Ma (S)"
+              ],
+              [
+                "O",
+                "#009270",
+                "Ordovician · 485–444 Ma (O)"
+              ],
+              [
+                "Cm",
+                "#7fa056",
+                "Cambrian · 539–485 Ma (Cm)"
+              ],
+              [
+                "",
+                "none",
+                "PRECAMBRIAN · older than 539 million years"
+              ],
+              [
+                "Ndr",
+                "#fecc5c",
+                "Dalradian · 800–540 Ma (Ndr)"
+              ],
+              [
+                "Nmo",
+                "#febf4e",
+                "Moine · 1 000–800 Ma (Nmo)"
+              ],
+              [
+                "Mto",
+                "#fdb462",
+                "Torridonian · 1 200–1 000 Ma (Mto)"
+              ],
+              [
+                "Ppr",
+                "#f74370",
+                "Palaeoproterozoic · 2 500–1 600 Ma (Ppr)"
+              ],
+              [
+                "Ale",
+                "#f0047f",
+                "Lewisian gneiss · 3 100–2 500 Ma (Ale)"
+              ],
+              [
+                "",
+                "none",
+                "ROCKS ONCE MOLTEN, OF ANY AGE"
+              ],
+              [
+                "Ife",
+                "#e5545f",
+                "Granite and other felsic intrusions (Ife)"
+              ],
+              [
+                "Ima",
+                "#2f6b5e",
+                "Gabbro, dolerite and mafic intrusions (Ima)"
+              ],
+              [
+                "Ium",
+                "#6a3d9a",
+                "Ultramafic rocks (Ium)"
+              ],
+              [
+                "F",
+                "#9a9a9a",
+                "Fault rocks (F)"
+              ]
+            ],
+            "waterlines": true
+          },
+          {
+            "from": "land:Output",
+            "name": "Land around",
+            "fill": "#ebe7de",
+            "stroke": "#b9b2a4",
+            "width": 0.5,
+            "legend": false
+          }
+        ],
+        "legend": "top-right",
+        "legend_columns": "1",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "legend_size": "150",
+        "legend_title": "Key",
+        "map_font": "fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "rose",
+        "notes": "153317 931159 Lewisian gneiss, about 3 000 million years old: among the oldest rocks of Europe\n220603 921959 The Moine Thrust: older rocks pushed tens of kilometres west over younger ones, 430 million years ago\n252280 820360 The Great Glen Fault: the north of Scotland slid along it past the south\n257962 719893 The Highland Boundary Fault: the Highlands to the north, the lowlands to the south\n146551 822180 Skye: volcanoes of 60 million years ago, as the North Atlantic opened\n113419 603256 The Giant's Causeway: columns of basalt from the same volcanoes\n381329 665245 Siccar Point: where James Hutton saw deep time in 1788\n380906 567310 The Whin Sill: molten rock forced between the layers, carrying Hadrian's Wall\n433108 422734 Coal Measures: tropical swamp forests of 310 million years ago\n350576 80266 The Jurassic Coast: 185 million years of rocks along the shore\n634485 142083 The Chalk: the shells of plankton in a warm sea, 90 million years ago, now the white cliffs",
+        "notes_size": "130",
+        "print_dpi": "200",
+        "print_mm": "480",
+        "profile_corner": "bottom-left",
+        "profile_from": "Section Lewis to Kent",
+        "profile_places": "Towns",
+        "profile_rocks": "The rocks by their age, the youngest at the top",
+        "profile_size": "46",
+        "profile_title": "The rocks at the surface from Lewis to Kent: 3 000 million years in 950 km",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Contains British Geological Survey materials © UKRI 2026 (BGS Geology 625k) · Heights: Copernicus GLO-90 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA · Natural Earth",
+        "subtitle": "The bedrock of Great Britain, Northern Ireland and the Isle of Man, coloured by its age",
+        "subtitle_size": "24",
+        "title": "The Rocks of Britain",
+        "title_colour": "#2d2620",
+        "title_fill": "#f6f3ecf0",
+        "title_font": "fonts/SourceSans3-VF.ttf",
+        "title_line": "#2d2620",
+        "title_place": "top-left",
+        "title_size": "64"
+      },
+      "comment": "The map, its layers from the top down",
+      "comment_box": [
+        -4.0,
+        -60.0,
+        166.0,
+        42.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 788.0,
+      "y": 756.0,
+      "params": {
+        "path": "out/britain_bedrock.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        42.0,
+        -45.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 788.0,
+      "y": 899.0,
+      "params": {
+        "path": "out/britain_bedrock.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a1",
+        "pdf_title": "The Rocks of Britain"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        46.0,
+        -42.0,
+        37.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "britain_bedrock",
+      "x": 789.0,
+      "y": 615.0,
+      "params": {
+        "format": "webp",
+        "path": "out/britain_bedrock.webp"
+      },
+      "comment": "WebP",
+      "comment_box": [
+        40.0,
+        -44.0,
+        47.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "bedrock",
+        "Output"
+      ],
+      "to": [
+        "granite",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bedrock",
+        "Output"
+      ],
+      "to": [
+        "limestone",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bedrock",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "bedrock",
+        "Output"
+      ],
+      "to": [
+        "volcanic",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dykes",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "faults",
+        "Output"
+      ],
+      "to": [
+        "plainfaults",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "faults",
+        "Output"
+      ],
+      "to": [
+        "thrusts",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "granite",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "limestone",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "plainfaults",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "section",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "thrusts",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "volcanic",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -20.0,
+      "y": -49.0,
+      "w": 204.0,
+      "h": 1822.0,
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 506.0,
+      "y": 687.0,
+      "w": 207.0,
+      "h": 267.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 760.0,
+      "y": 529.0,
+      "w": 226.0,
+      "h": 465.0,
+      "locked": true
+    },
+    {
+      "name": "Filter features",
+      "x": 242.0,
+      "y": -17.0,
+      "w": 205.0,
+      "h": 1166.0,
+      "color": "teal",
+      "locked": true
+    }
+  ]
+}

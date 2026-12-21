@@ -378,7 +378,11 @@ impl Grid {
     /// first with a value wins. At most `max_cells` cells: a larger result gets coarser cells.
     pub fn mosaic(grids: &[&Grid], max_cells: usize) -> Option<Grid> {
         let first = grids.first()?;
-        let mut size = grids.iter().map(|g| g.cell_size().0.max(g.cell_size().1)).fold(0.0, f64::max);
+        // Cells across and down each as large as the largest grid has them: tiles in degrees
+        // are often twice as wide as they are high, as in the far north, and a square of the
+        // larger would lose every other row and make the terrain step.
+        let mut sx = grids.iter().map(|g| g.cell_size().0).fold(0.0, f64::max);
+        let mut sy = grids.iter().map(|g| g.cell_size().1).fold(0.0, f64::max);
         let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
         for g in grids {
             let t = &g.geotransform;
@@ -389,26 +393,27 @@ impl Grid {
             y0 = y0.min(ay.min(by));
             y1 = y1.max(ay.max(by));
         }
-        let cells = |s: f64| ((x1 - x0) / s).ceil() * ((y1 - y0) / s).ceil();
-        while cells(size) > max_cells as f64 {
-            size *= 1.25;
+        let cells = |sx: f64, sy: f64| ((x1 - x0) / sx).ceil() * ((y1 - y0) / sy).ceil();
+        while cells(sx, sy) > max_cells as f64 {
+            sx *= 1.25;
+            sy *= 1.25;
         }
         // Lined up with the corner of the first grid.
         let fx = first.geotransform[0];
         let fy = first.geotransform[3];
-        let left = fx - ((fx - x0) / size).ceil() * size;
-        let top = fy + ((y1 - fy) / size).ceil() * size;
-        let width = ((x1 - left) / size).ceil().max(1.0) as usize;
-        let height = ((top - y0) / size).ceil().max(1.0) as usize;
+        let left = fx - ((fx - x0) / sx).ceil() * sx;
+        let top = fy + ((y1 - fy) / sy).ceil() * sy;
+        let width = ((x1 - left) / sx).ceil().max(1.0) as usize;
+        let height = ((top - y0) / sy).ceil().max(1.0) as usize;
         let mut values = vec![f32::NAN; width * height];
         for row in 0..height {
-            let y = top - (row as f64 + 0.5) * size;
+            let y = top - (row as f64 + 0.5) * sy;
             for col in 0..width {
-                let x = left + (col as f64 + 0.5) * size;
+                let x = left + (col as f64 + 0.5) * sx;
                 values[row * width + col] = grids.iter().find_map(|g| g.at(x, y)).unwrap_or(f32::NAN);
             }
         }
-        Some(Grid { bands: Vec::new(), meta: Default::default(), width, height, values, geotransform: [left, size, 0.0, top, 0.0, -size], crs: first.crs })
+        Some(Grid { bands: Vec::new(), meta: Default::default(), width, height, values, geotransform: [left, sx, 0.0, top, 0.0, -sy], crs: first.crs })
     }
 
     /// The grid as a stream: one feature, its outline, with its size and the range of values.

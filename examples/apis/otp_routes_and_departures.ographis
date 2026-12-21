@@ -58,7 +58,7 @@
     {
       "id": "stops",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "params": {
         "attribute": "_response",
@@ -69,7 +69,7 @@
     {
       "id": "stop_points",
       "type": "PointCreator",
-      "x": 540,
+      "x": 570,
       "y": 20,
       "params": {
         "x": "lon",
@@ -81,7 +81,7 @@
     {
       "id": "stops_out",
       "type": "Writer",
-      "x": 800,
+      "x": 845,
       "y": 20,
       "params": {
         "path": "out/otp_stops.gpkg",
@@ -93,7 +93,7 @@
       "id": "plan_ask",
       "type": "HttpCaller",
       "x": 20,
-      "y": 200,
+      "y": 284,
       "comment": "Plan a trip. From and to are latitude,longitude. Use the coordinates of two stops to plan from stop to stop",
       "params": {
         "url": "'$(otp)/plan?fromPlace=$(from)&toPlace=$(to)&date=$(date)&time=$(time)&mode=TRANSIT,WALK&numItineraries=3'",
@@ -103,8 +103,8 @@
     {
       "id": "itins",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 200,
+      "x": 295,
+      "y": 284,
       "params": {
         "attribute": "_response",
         "path": "plan.itineraries",
@@ -116,8 +116,8 @@
     {
       "id": "legs",
       "type": "JsonExploder",
-      "x": 540,
-      "y": 200,
+      "x": 570,
+      "y": 284,
       "params": {
         "attribute": "trip.legs",
         "path": "",
@@ -129,8 +129,8 @@
     {
       "id": "leg_geom",
       "type": "GeometryFromText",
-      "x": 1060,
-      "y": 200,
+      "x": 1120,
+      "y": 284,
       "params": {
         "attribute": "leg.legGeometry.points",
         "kind": "polyline",
@@ -141,8 +141,8 @@
     {
       "id": "leg_times",
       "type": "AttributeManager",
-      "x": 1320,
-      "y": 200,
+      "x": 1395,
+      "y": 284,
       "params": {
         "attributes": [],
         "create": [
@@ -169,8 +169,8 @@
     {
       "id": "leg_keep",
       "type": "AttributeKeeper",
-      "x": 1580,
-      "y": 200,
+      "x": 1670,
+      "y": 284,
       "params": {
         "keep": "itinerary, leg, leg.mode, leg.routeShortName, leaves, arrives, minutes, trip_minutes, trip.transfers, leg.distance"
       },
@@ -179,8 +179,8 @@
     {
       "id": "leg_3006",
       "type": "Reprojector",
-      "x": 1840,
-      "y": 200,
+      "x": 1945,
+      "y": 284,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -189,8 +189,8 @@
     {
       "id": "routes_out",
       "type": "Writer",
-      "x": 2100,
-      "y": 200,
+      "x": 2220,
+      "y": 284,
       "params": {
         "path": "out/otp_stops.gpkg",
         "layer": "routes"
@@ -200,8 +200,8 @@
     {
       "id": "stop_a",
       "type": "Tester",
-      "x": 540,
-      "y": 420,
+      "x": 570,
+      "y": 563,
       "comment": "Stop A. A stop is a feature with id, name, lat and lon. Several stops can share a name, one per platform: each gets its departures",
       "params": {
         "test": "name = '$(stop_a)'"
@@ -210,8 +210,8 @@
     {
       "id": "deps_ask",
       "type": "HttpCaller",
-      "x": 800,
-      "y": 420,
+      "x": 845,
+      "y": 563,
       "comment": "Departures that day. numberOfDepartures is per pattern, 2 if not given",
       "params": {
         "url": "'$(otp)/index/stops/' || id || '/stoptimes?startTime=' || epoch('$(date)T00:00:00$(zone)') || '&timeRange=86400&numberOfDepartures=1000&omitNonPickups=true'",
@@ -221,8 +221,8 @@
     {
       "id": "patterns",
       "type": "JsonExploder",
-      "x": 1060,
-      "y": 420,
+      "x": 1120,
+      "y": 563,
       "params": {
         "attribute": "_response",
         "path": "",
@@ -233,8 +233,8 @@
     {
       "id": "times",
       "type": "JsonExploder",
-      "x": 1320,
-      "y": 420,
+      "x": 1395,
+      "y": 563,
       "params": {
         "attribute": "p.times",
         "path": "",
@@ -245,8 +245,8 @@
     {
       "id": "dep_time",
       "type": "AttributeManager",
-      "x": 1580,
-      "y": 420,
+      "x": 1670,
+      "y": 563,
       "params": {
         "attributes": [],
         "create": [
@@ -269,8 +269,8 @@
     {
       "id": "dep_sort",
       "type": "Sorter",
-      "x": 1840,
-      "y": 420,
+      "x": 1945,
+      "y": 563,
       "params": {
         "sort_keys": [
           [
@@ -284,8 +284,8 @@
     {
       "id": "deps_keep",
       "type": "AttributeKeeper",
-      "x": 2100,
-      "y": 420,
+      "x": 2220,
+      "y": 563,
       "params": {
         "keep": "name, departure, t.headsign, p.pattern.desc, t.tripId, delay_s, leaves_at"
       },
@@ -294,8 +294,8 @@
     {
       "id": "deps_out",
       "type": "Writer",
-      "x": 2360,
-      "y": 420,
+      "x": 2495,
+      "y": 563,
       "params": {
         "path": "out/otp_departures.csv"
       },
@@ -304,8 +304,8 @@
     {
       "id": "window",
       "type": "Tester",
-      "x": 1840,
-      "y": 640,
+      "x": 1945,
+      "y": 837,
       "params": {
         "test": "leaves_at >= epoch('$(date)T$(from_time):00$(zone)') AND leaves_at < epoch('$(date)T$(to_time):00$(zone)')"
       },
@@ -314,8 +314,8 @@
     {
       "id": "trip_ask",
       "type": "HttpCaller",
-      "x": 2100,
-      "y": 640,
+      "x": 2220,
+      "y": 837,
       "comment": "The stops of each trip. One request per departure, eight at a time; the answers are kept in http-cache",
       "params": {
         "url": "'$(otp)/index/trips/' || \"t.tripId\" || '/stoptimes'",
@@ -327,8 +327,8 @@
     {
       "id": "trip_stops",
       "type": "JsonExploder",
-      "x": 2360,
-      "y": 640,
+      "x": 2495,
+      "y": 837,
       "params": {
         "attribute": "_response",
         "path": "",
@@ -339,8 +339,8 @@
     {
       "id": "named",
       "type": "FeatureMerger",
-      "x": 2620,
-      "y": 640,
+      "x": 2769,
+      "y": 837,
       "params": {
         "requestor_key": "s.stopId",
         "supplier_key": "id",
@@ -351,8 +351,8 @@
     {
       "id": "reaches_b",
       "type": "Tester",
-      "x": 2880,
-      "y": 640,
+      "x": 3044,
+      "y": 837,
       "params": {
         "test": "b_name = '$(stop_b)' AND \"s.stopIndex\" > \"t.stopIndex\""
       },
@@ -361,8 +361,8 @@
     {
       "id": "once",
       "type": "DuplicateFilter",
-      "x": 3140,
-      "y": 640,
+      "x": 3319,
+      "y": 837,
       "params": {
         "key": "t.tripId"
       },
@@ -371,8 +371,8 @@
     {
       "id": "ab_arrive",
       "type": "AttributeManager",
-      "x": 3400,
-      "y": 800,
+      "x": 3594,
+      "y": 1056,
       "params": {
         "attributes": [],
         "create": [
@@ -391,8 +391,8 @@
     {
       "id": "ab_keep",
       "type": "AttributeKeeper",
-      "x": 3660,
-      "y": 800,
+      "x": 3869,
+      "y": 1056,
       "params": {
         "keep": "name, departure, t.headsign, t.tripId, arrives_b, stop_b"
       },
@@ -401,16 +401,16 @@
     {
       "id": "count",
       "type": "StatisticsCalculator",
-      "x": 3400,
-      "y": 640,
+      "x": 3594,
+      "y": 837,
       "params": {},
       "comment": "Count"
     },
     {
       "id": "count_out",
       "type": "Writer",
-      "x": 3660,
-      "y": 640,
+      "x": 3869,
+      "y": 837,
       "params": {
         "path": "out/otp_count_a_to_b.csv"
       },
@@ -419,8 +419,8 @@
     {
       "id": "ab_out",
       "type": "Writer",
-      "x": 3920,
-      "y": 800,
+      "x": 4144,
+      "y": 1056,
       "params": {
         "path": "out/otp_departures_a_to_b.csv"
       },

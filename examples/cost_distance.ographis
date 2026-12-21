@@ -18,7 +18,7 @@
       "id": "slope",
       "type": "TerrainAnalyzer",
       "comment": "Slope. The slope of each cell in degrees",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "params": {
         "measure": "slope"
@@ -28,7 +28,7 @@
       "id": "cost",
       "type": "RasterCalculator",
       "comment": "Minutes a metre on foot. Tobler's hiking function: about 5 km/h on flat ground, slower up and down steep slopes. As minutes for each metre",
-      "x": 540,
+      "x": 566,
       "y": 20,
       "params": {
         "expression": "60 / (6000 * exp(-3.5 * abs(tan(radians(A)) + 0.05)))"
@@ -48,7 +48,7 @@
       "id": "reach",
       "type": "CostDistance",
       "comment": "Minutes on foot from them. The quickest way across the terrain from the nearest health centre, without roads, up to an hour and a half",
-      "x": 800,
+      "x": 841,
       "y": 140,
       "params": {
         "reach": "90"
@@ -58,7 +58,7 @@
       "id": "lines",
       "type": "ContourGenerator",
       "comment": "Every 15 minutes",
-      "x": 1060,
+      "x": 1101,
       "y": 20,
       "params": {
         "interval": "15",
@@ -69,7 +69,7 @@
       "id": "bands",
       "type": "ContourGenerator",
       "comment": "Bands of 15 minutes",
-      "x": 1060,
+      "x": 1101,
       "y": 260,
       "params": {
         "interval": "15",
@@ -81,7 +81,7 @@
       "id": "raster_out",
       "type": "Writer",
       "comment": "Minutes as a GeoTIFF",
-      "x": 1060,
+      "x": 1101,
       "y": 500,
       "params": {
         "path": "out/cost_distance/minutes_on_foot.tif"
@@ -91,7 +91,7 @@
       "id": "map",
       "type": "MapRenderer",
       "comment": "Map",
-      "x": 1320,
+      "x": 1366,
       "y": 140,
       "params": {
         "width": "1400",
@@ -133,7 +133,7 @@
       "id": "map_out",
       "type": "Writer",
       "comment": "Map as PNG",
-      "x": 1580,
+      "x": 1626,
       "y": 140,
       "params": {
         "path": "out/cost_distance/minutes_on_foot.png"

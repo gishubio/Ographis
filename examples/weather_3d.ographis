@@ -21,7 +21,7 @@
       "id": "town",
       "type": "Reader",
       "x": 40,
-      "y": 200,
+      "y": 415,
       "params": {
         "path": "town.geojson"
       }
@@ -29,15 +29,15 @@
     {
       "id": "make",
       "type": "BuildingMaker",
-      "x": 300,
-      "y": 200,
+      "x": 315,
+      "y": 415,
       "params": {}
     },
     {
       "id": "names",
       "type": "Reader",
       "x": 40,
-      "y": 420,
+      "y": 835,
       "comment": "Places to name in the pictures",
       "params": {
         "path": "village_names.geojson"
@@ -47,7 +47,7 @@
       "id": "trees",
       "type": "Reader",
       "x": 40,
-      "y": 520,
+      "y": 1135,
       "comment": "Trees, with their kind",
       "params": {
         "path": "village_trees.geojson"
@@ -57,7 +57,7 @@
       "id": "lamps",
       "type": "Reader",
       "x": 40,
-      "y": 620,
+      "y": 1435,
       "comment": "Street lamps, for the night",
       "params": {
         "path": "lamps.geojson"
@@ -66,7 +66,7 @@
     {
       "id": "winter",
       "type": "SceneRenderer",
-      "x": 560,
+      "x": 582,
       "y": 60,
       "comment": "Falling snow, snow on the roofs and the ground, bare trees",
       "params": {
@@ -87,7 +87,7 @@
     {
       "id": "png_winter",
       "type": "Writer",
-      "x": 860,
+      "x": 882,
       "y": 60,
       "params": {
         "path": "out/weather_winter.png"
@@ -96,8 +96,8 @@
     {
       "id": "night",
       "type": "SceneRenderer",
-      "x": 560,
-      "y": 200,
+      "x": 582,
+      "y": 415,
       "comment": "A winter night with northern lights: lit windows and street lamps",
       "params": {
         "width": "1200",
@@ -122,8 +122,8 @@
     {
       "id": "png_night",
       "type": "Writer",
-      "x": 860,
-      "y": 200,
+      "x": 882,
+      "y": 415,
       "params": {
         "path": "out/weather_night.png"
       }
@@ -131,8 +131,8 @@
     {
       "id": "storm",
       "type": "SceneRenderer",
-      "x": 560,
-      "y": 340,
+      "x": 582,
+      "y": 755,
       "comment": "A thunderstorm: rain, wet streets and lightning",
       "params": {
         "width": "1200",
@@ -151,8 +151,8 @@
     {
       "id": "png_storm",
       "type": "Writer",
-      "x": 860,
-      "y": 340,
+      "x": 882,
+      "y": 755,
       "params": {
         "path": "out/weather_storm.png"
       }
@@ -160,8 +160,8 @@
     {
       "id": "autumn",
       "type": "SceneRenderer",
-      "x": 560,
-      "y": 480,
+      "x": 582,
+      "y": 1095,
       "comment": "An autumn morning with mist in the low parts",
       "params": {
         "width": "1200",
@@ -182,8 +182,8 @@
     {
       "id": "png_autumn",
       "type": "Writer",
-      "x": 860,
-      "y": 480,
+      "x": 882,
+      "y": 1095,
       "params": {
         "path": "out/weather_autumn.png"
       }
@@ -191,8 +191,8 @@
     {
       "id": "sketch",
       "type": "SceneRenderer",
-      "x": 560,
-      "y": 620,
+      "x": 582,
+      "y": 1435,
       "comment": "As a drawing, for a sketch of a plan",
       "params": {
         "width": "1200",
@@ -211,8 +211,8 @@
     {
       "id": "png_sketch",
       "type": "Writer",
-      "x": 860,
-      "y": 620,
+      "x": 882,
+      "y": 1435,
       "params": {
         "path": "out/weather_sketch.png"
       }

@@ -400,6 +400,22 @@ pub fn check(text: &str) -> Vec<Finding> {
                 for (k, row) in rows.iter().enumerate() {
                     let Some(row) = row.as_object() else { continue };
                     let name = row.get("from").and_then(|f| f.as_str()).unwrap_or("?");
+                    // Opacity is in percent: 0.9 is almost nothing, which is seldom meant.
+                    if let Some(o) = row.get("opacity").and_then(|v| v.as_f64().or_else(|| v.as_str().and_then(crate::model::parse_number))) {
+                        if o > 0.0 && o <= 1.0 {
+                            out.push(warn(
+                                at,
+                                format!(
+                                    "The layer {} ({}) of \"{}\" has the opacity {}, which is in percent from 0 to 100, so it is almost not seen. Did you mean {}?",
+                                    k + 1,
+                                    name,
+                                    n.id,
+                                    o,
+                                    (o * 100.0).round()
+                                ),
+                            ));
+                        }
+                    }
                     for key in row.keys().filter(|k| !crate::nodes::LAYER_KEYS.contains(&k.as_str())) {
                         out.push(err(
                             at,

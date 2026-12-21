@@ -33,7 +33,7 @@
       "id": "north_atlantic_isotherms",
       "type": "ContourGenerator",
       "name": "Contour lines",
-      "x": 223.0,
+      "x": 230.0,
       "y": 506.0,
       "params": {
         "interval": "3",
@@ -52,7 +52,7 @@
       "id": "mediterranean_isotherms",
       "type": "ContourGenerator",
       "name": "Contour lines",
-      "x": 226.0,
+      "x": 233.0,
       "y": 185.0,
       "params": {
         "interval": "2",
@@ -71,7 +71,7 @@
       "id": "north_atlantic_map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 475.0,
+      "x": 578.0,
       "y": 348.0,
       "params": {
         "background": "colour",
@@ -113,7 +113,7 @@
       "id": "mediterranean_map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 478.0,
+      "x": 581.0,
       "y": 13.0,
       "params": {
         "background": "colour",
@@ -155,34 +155,34 @@
       "id": "mediterranean_png",
       "type": "Writer",
       "name": "Output",
-      "x": 752.0,
+      "x": 879.0,
       "y": 26.0,
       "params": {
         "path": "out/sea_temperature_mediterranean.png"
       },
-      "comment": "Map as PNG",
+      "comment": "The Mediterranean\nPNG",
       "comment_box": [
-        12.0,
-        -42.0,
-        84.0,
-        26.0
+        0.0,
+        -56.0,
+        121.0,
+        44.0
       ]
     },
     {
       "id": "north_atlantic_png",
       "type": "Writer",
       "name": "Output",
-      "x": 752.0,
+      "x": 879.0,
       "y": 326.0,
       "params": {
         "path": "out/sea_temperature_north_atlantic.png"
       },
-      "comment": "Map as PNG",
+      "comment": "The North Atlantic\nPNG",
       "comment_box": [
-        32.0,
-        -44.0,
-        82.0,
-        26.0
+        21.0,
+        -57.0,
+        115.0,
+        41.0
       ]
     }
   ],
@@ -271,27 +271,27 @@
   "groups": [
     {
       "name": "Output",
-      "x": 732.0,
-      "y": -60.0,
-      "w": 189.0,
-      "h": 493.0,
+      "x": 853.0,
+      "y": -64.0,
+      "w": 253.0,
+      "h": 507.0,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Input",
       "x": -90.0,
-      "y": -143.0,
-      "w": 219.0,
-      "h": 584.0,
+      "y": -145.0,
+      "w": 247.0,
+      "h": 604.0,
       "locked": true
     },
     {
       "name": "Draw maps",
-      "x": 178.0,
-      "y": -124.0,
-      "w": 512.0,
-      "h": 737.0,
+      "x": 185.0,
+      "y": -128.0,
+      "w": 646.0,
+      "h": 756.0,
       "color": "purple",
       "locked": true
     }

@@ -1,0 +1,1288 @@
+{
+  "format": "ographis/1",
+  "name": "The Rocks of Britain, read from the web",
+  "description": "The Rocks of Britain, as britain_bedrock.ographis, with nothing of its own but the letters: every run reads what it needs from the web and keeps it after the first. The bedrock, dykes and faults from the OGC API of the British Geological Survey, the unit of each area worked out from its ages and its rock by an expression, made one where it touches and simplified without gaps; the heights from the tiles of Copernicus GLO-90 on Amazon S3, a tile for each square degree with land, read where they are at about 500 m; the land around and the towns from Natural Earth on GitHub. The first run takes some minutes. Contains British Geological Survey materials © UKRI 2026.",
+  "nodes": [
+    {
+      "id": "bgs_bed",
+      "type": "Reader",
+      "x": 0,
+      "y": 102,
+      "params": {
+        "path": "https://ogcapi.bgs.ac.uk/collections/bgsgeology625kbedrock",
+        "keep_download": "true",
+        "web_as": "ogcapi"
+      },
+      "comment": "The bedrock of BGS Geology 625k, from the OGC API of the BGS, kept after the first run"
+    },
+    {
+      "id": "ma",
+      "type": "AttributeCreator",
+      "x": 338,
+      "y": 102,
+      "params": {
+        "name": "ma",
+        "expression": "(max_time_y + CASE WHEN min_time_y > 0 THEN min_time_y ELSE max_time_y END) / 2000000"
+      },
+      "comment": "The age in the middle of the range of the rock, in millions of years"
+    },
+    {
+      "id": "unit",
+      "type": "AttributeCreator",
+      "x": 616,
+      "y": 102,
+      "params": {
+        "name": "unit",
+        "expression": "CASE\n WHEN (rank = 'INTRUSION' OR lex_d LIKE 'UNNAMED IGNEOUS INTRUSION%') AND NOT (rcs_d LIKE '%LAVA%' OR rcs_d LIKE '%TUFF%' OR rcs_d LIKE '%PYROCLASTIC%' OR rcs_d LIKE '%VOLCANICLASTIC%' OR lex_d LIKE 'UNNAMED EXTRUSIVE%') THEN\n  CASE WHEN rcs_d LIKE '%ULTRAMAF%' THEN 'Ium' WHEN rcs_d LIKE '%FELSIC%' OR rcs_d LIKE '%SYENITIC%' THEN 'Ife' ELSE 'Ima' END\n WHEN max_period = 'UNDIFF' THEN 'F'\n WHEN trim(max_period) <> '' AND max_time_y > 0 THEN\n  CASE WHEN ma < 23 THEN 'N' WHEN ma < 66 THEN 'Pg' WHEN ma < 100.5 THEN 'K2' WHEN ma < 145 THEN 'K1' WHEN ma < 161.5 THEN 'J3'\n   WHEN ma < 174.7 THEN 'J2' WHEN ma < 201.4 THEN 'J1' WHEN ma < 251.9 THEN 'T' WHEN ma < 298.9 THEN 'P' WHEN ma < 323.2 THEN 'C2'\n   WHEN ma < 358.9 THEN 'C1' WHEN ma < 419.2 THEN 'D' WHEN ma < 443.8 THEN 'S' WHEN ma < 485.4 THEN 'O' ELSE 'Cm' END\n WHEN trim(max_period) <> '' THEN\n  CASE WHEN max_period IN ('NEOGENE', 'QUATERNARY') THEN 'N' WHEN max_period = 'PALAEOGENE' THEN 'Pg' WHEN max_period = 'CRETACEOUS' THEN 'K1'\n   WHEN max_period = 'JURASSIC' THEN 'J2' WHEN max_period = 'TRIASSIC' THEN 'T' WHEN max_period = 'PERMIAN' THEN 'P'\n   WHEN max_period = 'CARBONIFEROUS' THEN 'C1' WHEN max_period = 'DEVONIAN' THEN 'D' WHEN max_period = 'SILURIAN' THEN 'S'\n   WHEN max_period = 'ORDOVICIAN' THEN 'O' ELSE 'Cm' END\n WHEN lex_d LIKE '%TORRIDON GROUP%' OR lex_d LIKE '%SLEAT GROUP%' OR lex_d LIKE '%STOER GROUP%' THEN 'Mto'\n WHEN lex_d LIKE '%GRAMPIAN GROUP%' OR lex_d LIKE '%APPIN GROUP%' OR lex_d LIKE '%ARGYLL GROUP%' OR lex_d LIKE '%SOUTHERN HIGHLAND GROUP%'\n  OR lex_d LIKE '%BOUNDARY ZONE COMPLEX%' OR lex_d LIKE '%DALRADIAN%' OR (min_era = 'PALAEOZOIC' AND max_era = 'NEOPROTEROZOIC') THEN 'Ndr'\n WHEN max_eon = 'ARCHAEAN' OR lex_d LIKE '%LEWISIAN%' THEN 'Ale'\n WHEN max_era = 'PALAEOPROTEROZOIC' THEN 'Ppr'\n WHEN max_era = 'MESOPROTEROZOIC' THEN 'Mto'\n ELSE 'Nmo' END"
+      },
+      "comment": "The unit of the legend: the period of the middle of its age, the Precambrian by its groups, intrusions by their rock"
+    },
+    {
+      "id": "rock",
+      "type": "AttributeCreator",
+      "x": 894,
+      "y": 102,
+      "params": {
+        "name": "rock",
+        "expression": "CASE\n WHEN unit = 'Ife' THEN 'granite'\n WHEN unit IN ('Ima', 'Ium', 'F', 'Mto', 'Ale') THEN ''\n WHEN rcs_d LIKE '%LAVA%' OR rcs_d LIKE '%TUFF%' OR rcs_d LIKE '%PYROCLASTIC%' OR rcs_d LIKE '%VOLCANICLASTIC%' OR lex_d LIKE 'UNNAMED EXTRUSIVE%' THEN 'volcanic'\n WHEN rcs_d LIKE 'LIMESTONE%' OR rcs_d LIKE 'METALIMESTONE%' OR rcs_d LIKE 'DOLOMIT%' THEN 'limestone'\n ELSE '' END"
+      },
+      "comment": "The rock its pattern shows: limestone, lava and tuff, or granite"
+    },
+    {
+      "id": "bed_bng",
+      "type": "Reprojector",
+      "x": 1284,
+      "y": 102,
+      "params": {
+        "crs": "EPSG:27700"
+      },
+      "comment": "In the British National Grid"
+    },
+    {
+      "id": "bed_cut",
+      "type": "Clipper",
+      "x": 1559,
+      "y": 102,
+      "params": {},
+      "comment": "Cut to the map, without Shetland"
+    },
+    {
+      "id": "bed_one",
+      "type": "Dissolver",
+      "x": 1825,
+      "y": 102,
+      "params": {
+        "group_by": [
+          "unit",
+          "rock"
+        ],
+        "parts": "apart"
+      },
+      "comment": "The areas of a unit that touch made one"
+    },
+    {
+      "id": "bed_simple",
+      "type": "Generalizer",
+      "x": 2103,
+      "y": 102,
+      "params": {
+        "tolerance": "150",
+        "method": "dp",
+        "topology": "true",
+        "min_area": "20000"
+      },
+      "comment": "Simplified to 150 m all together, so that the areas still meet without gaps"
+    },
+    {
+      "id": "bgs_dykes",
+      "type": "Reader",
+      "x": 0,
+      "y": 1511,
+      "params": {
+        "path": "https://ogcapi.bgs.ac.uk/collections/bgsgeology625kdykes",
+        "keep_download": "true",
+        "web_as": "ogcapi"
+      },
+      "comment": "The dykes of BGS Geology 625k"
+    },
+    {
+      "id": "dykes_bng",
+      "type": "Reprojector",
+      "x": 338,
+      "y": 1511,
+      "params": {
+        "crs": "EPSG:27700"
+      },
+      "comment": "In the British National Grid"
+    },
+    {
+      "id": "dykes_cut",
+      "type": "Clipper",
+      "x": 616,
+      "y": 1511,
+      "params": {},
+      "comment": "Cut to the map"
+    },
+    {
+      "id": "bgs_faults",
+      "type": "Reader",
+      "x": 0,
+      "y": 1732,
+      "params": {
+        "path": "https://ogcapi.bgs.ac.uk/collections/bgsgeology625kfaults",
+        "keep_download": "true",
+        "web_as": "ogcapi"
+      },
+      "comment": "The faults of BGS Geology 625k"
+    },
+    {
+      "id": "fault_kind",
+      "type": "AttributeCreator",
+      "x": 338,
+      "y": 1732,
+      "params": {
+        "name": "kind",
+        "expression": "CASE WHEN feature_d LIKE '%Thrust%' THEN 'thrust' ELSE 'fault' END"
+      },
+      "comment": "Thrust or fault"
+    },
+    {
+      "id": "faults_bng",
+      "type": "Reprojector",
+      "x": 616,
+      "y": 1732,
+      "params": {
+        "crs": "EPSG:27700"
+      },
+      "comment": "In the British National Grid"
+    },
+    {
+      "id": "ne_units",
+      "type": "Reader",
+      "x": 0,
+      "y": 1979,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_map_units.geojson",
+        "keep_download": "true",
+        "web_as": "file",
+        "within": "rectangle",
+        "min_x": "-12",
+        "min_y": "48",
+        "max_x": "4",
+        "max_y": "62",
+        "within_crs": "EPSG:4326"
+      },
+      "comment": "The countries of Natural Earth around Britain, for the land around and the coast"
+    },
+    {
+      "id": "ne_bng",
+      "type": "Reprojector",
+      "x": 338,
+      "y": 1979,
+      "params": {
+        "crs": "EPSG:27700"
+      },
+      "comment": "In the British National Grid"
+    },
+    {
+      "id": "uk",
+      "type": "Tester",
+      "x": 616,
+      "y": 1979,
+      "params": {
+        "test": "ADM0_A3 IN ('GBR', 'IMN')"
+      },
+      "comment": "Great Britain, Northern Ireland and the Isle of Man"
+    },
+    {
+      "id": "faults_land",
+      "type": "Clipper",
+      "x": 894,
+      "y": 1732,
+      "params": {},
+      "comment": "The faults on the land, not out at sea"
+    },
+    {
+      "id": "faults_cut",
+      "type": "Clipper",
+      "x": 1284,
+      "y": 1732,
+      "params": {},
+      "comment": "Cut to the map"
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 338,
+      "y": 2211,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "-60000 -20000, 700000 -20000, 700000 1060000, -60000 1060000",
+        "crs": "EPSG:27700",
+        "name": "map"
+      },
+      "comment": "The area of the map: Great Britain with Orkney, without Shetland"
+    },
+    {
+      "id": "around",
+      "type": "Tester",
+      "x": 616,
+      "y": 2211,
+      "params": {
+        "test": "ADM0_A3 IN ('IRL', 'FRA')"
+      },
+      "comment": "Ireland and France"
+    },
+    {
+      "id": "land_cut",
+      "type": "Clipper",
+      "x": 894,
+      "y": 2211,
+      "params": {},
+      "comment": "Cut to the map"
+    },
+    {
+      "id": "ne_towns",
+      "type": "Reader",
+      "x": 0,
+      "y": 2448,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson",
+        "keep_download": "true",
+        "web_as": "file",
+        "within": "rectangle",
+        "min_x": "-12",
+        "min_y": "48",
+        "max_x": "4",
+        "max_y": "62",
+        "within_crs": "EPSG:4326"
+      },
+      "comment": "The towns of Natural Earth around Britain"
+    },
+    {
+      "id": "uk_towns",
+      "type": "Tester",
+      "x": 338,
+      "y": 2448,
+      "params": {
+        "test": "adm0name = 'United Kingdom' AND scalerank <= 7"
+      },
+      "comment": "The larger towns of the United Kingdom"
+    },
+    {
+      "id": "towns_rank",
+      "type": "AttributeCreator",
+      "x": 616,
+      "y": 2448,
+      "params": {
+        "name": "rank",
+        "expression": "10 - scalerank"
+      },
+      "comment": "The larger, the higher, for their labels"
+    },
+    {
+      "id": "towns_bng",
+      "type": "Reprojector",
+      "x": 894,
+      "y": 2448,
+      "params": {
+        "crs": "EPSG:27700"
+      },
+      "comment": "In the British National Grid"
+    },
+    {
+      "id": "towns_cut",
+      "type": "Clipper",
+      "x": 1284,
+      "y": 2448,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "uk_wgs",
+      "type": "Tester",
+      "x": 338,
+      "y": 2715,
+      "params": {
+        "test": "ADM0_A3 IN ('GBR', 'IMN', 'IRL')"
+      },
+      "comment": "The land the heights are wanted for"
+    },
+    {
+      "id": "degrees",
+      "type": "GridCreator",
+      "x": 616,
+      "y": 2715,
+      "params": {
+        "shape": "square",
+        "size": "1",
+        "keep": "touching",
+        "snap": "true"
+      },
+      "comment": "A square for each degree of latitude and longitude with land"
+    },
+    {
+      "id": "tile_url",
+      "type": "AttributeCreator",
+      "x": 894,
+      "y": 2715,
+      "params": {
+        "name": "url",
+        "expression": "'https://copernicus-dem-90m.s3.amazonaws.com/' || 'Copernicus_DSM_COG_30_N' || lpad(to_int(floor($ymin + 0.5)), 2, '0') || '_00_' || CASE WHEN $xmin < -0.5 THEN 'W' || lpad(to_int(-floor($xmin + 0.5)), 3, '0') ELSE 'E' || lpad(to_int(floor($xmin + 0.5)), 3, '0') END || '_00_DEM' || '/' || 'Copernicus_DSM_COG_30_N' || lpad(to_int(floor($ymin + 0.5)), 2, '0') || '_00_' || CASE WHEN $xmin < -0.5 THEN 'W' || lpad(to_int(-floor($xmin + 0.5)), 3, '0') ELSE 'E' || lpad(to_int(floor($xmin + 0.5)), 3, '0') END || '_00_DEM' || '.tif'"
+      },
+      "comment": "The address of the tile of Copernicus GLO-90 for each square"
+    },
+    {
+      "id": "dem",
+      "type": "Reader",
+      "x": 1284,
+      "y": 2715,
+      "params": {
+        "path_attribute": "url",
+        "raster_as": "grid",
+        "cell_size": "0.005"
+      },
+      "comment": "The tiles read where they are, from their overviews at about 500 m, put together; a square with only sea has none"
+    },
+    {
+      "id": "dem_bng",
+      "type": "Reprojector",
+      "x": 1825,
+      "y": 2715,
+      "params": {
+        "crs": "EPSG:27700",
+        "cell": "500"
+      },
+      "comment": "In the British National Grid, on cells of 500 m"
+    },
+    {
+      "id": "sea0",
+      "type": "RasterCalculator",
+      "x": 2103,
+      "y": 2715,
+      "params": {
+        "expression": "coalesce(A, 0)"
+      },
+      "comment": "The sea at 0, so that the section crosses it at sea level"
+    },
+    {
+      "id": "heights_cut",
+      "type": "Clipper",
+      "x": 2378,
+      "y": 2715,
+      "params": {
+        "crop": "yes"
+      },
+      "comment": "Cut to the map"
+    },
+    {
+      "id": "section",
+      "type": "FeatureCreator",
+      "x": 894,
+      "y": 3272,
+      "params": {
+        "kind": "line",
+        "coordinates": "150000 960000, 320000 760000, 420000 520000, 510000 300000, 630000 150000",
+        "crs": "EPSG:27700",
+        "name": "Lewis to Kent"
+      },
+      "comment": "The line of the section, from Lewis to Kent"
+    },
+    {
+      "id": "limestone",
+      "type": "Tester",
+      "x": 2633,
+      "y": 102,
+      "params": {
+        "test": "rock = 'limestone'"
+      },
+      "comment": "Limestones, for their pattern of bricks"
+    },
+    {
+      "id": "volcanic",
+      "type": "Tester",
+      "x": 2633,
+      "y": 340,
+      "params": {
+        "test": "rock = 'volcanic'"
+      },
+      "comment": "Lavas and tuffs, for their pattern of v's"
+    },
+    {
+      "id": "granite",
+      "type": "Tester",
+      "x": 2633,
+      "y": 577,
+      "params": {
+        "test": "rock = 'granite'"
+      },
+      "comment": "Granites, for their pattern of crosses"
+    },
+    {
+      "id": "thrusts",
+      "type": "Tester",
+      "x": 2633,
+      "y": 1732,
+      "params": {
+        "test": "kind = 'thrust'"
+      },
+      "comment": "Thrusts, where older rocks were pushed over younger"
+    },
+    {
+      "id": "plainfaults",
+      "type": "Tester",
+      "x": 2633,
+      "y": 1979,
+      "params": {
+        "test": "kind = 'fault'"
+      },
+      "comment": "The other faults"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 2898,
+      "y": 1732,
+      "params": {
+        "size_as": "print",
+        "print_mm": "480",
+        "print_dpi": "200",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#dfe7ea",
+        "map_font": "fonts/SourceSans3-VF.ttf",
+        "title_font": "fonts/SourceSans3-VF.ttf",
+        "title": "The Rocks of Britain",
+        "subtitle": "The bedrock of Great Britain, Northern Ireland and the Isle of Man, coloured by its age",
+        "title_place": "top-left",
+        "title_size": "64",
+        "subtitle_size": "24",
+        "title_colour": "#2d2620",
+        "title_fill": "#f6f3ecf0",
+        "title_line": "#2d2620",
+        "legend": "top-right",
+        "legend_size": "150",
+        "notes_size": "130",
+        "legend_title": "Key",
+        "legend_columns": "1",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "scale_bar": "bottom-right",
+        "scale_style": "line",
+        "scale_number": "both",
+        "scale_unit": "km",
+        "north_arrow": "bottom-right",
+        "north_style": "rose",
+        "profile_from": "Section Lewis to Kent",
+        "profile_places": "Towns",
+        "profile_rocks": "The rocks by their age, the youngest at the top",
+        "profile_corner": "bottom-left",
+        "profile_title": "The rocks at the surface from Lewis to Kent: 3 000 million years in 950 km",
+        "profile_size": "46",
+        "notes": "153317 931159 Lewisian gneiss, about 3 000 million years old: among the oldest rocks of Europe\n220603 921959 The Moine Thrust: older rocks pushed tens of kilometres west over younger ones, 430 million years ago\n252280 820360 The Great Glen Fault: the north of Scotland slid along it past the south\n257962 719893 The Highland Boundary Fault: the Highlands to the north, the lowlands to the south\n146551 822180 Skye: volcanoes of 60 million years ago, as the North Atlantic opened\n113419 603256 The Giant's Causeway: columns of basalt from the same volcanoes\n381329 665245 Siccar Point: where James Hutton saw deep time in 1788\n380906 567310 The Whin Sill: molten rock forced between the layers, carrying Hadrian's Wall\n433108 422734 Coal Measures: tropical swamp forests of 310 million years ago\n350576 80266 The Jurassic Coast: 185 million years of rocks along the shore\n634485 142083 The Chalk: the shells of plankton in a warm sea, 90 million years ago, now the white cliffs",
+        "knockout": "yes",
+        "source": "Contains British Geological Survey materials © UKRI 2026 (BGS Geology 625k) · Heights: Copernicus GLO-90 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA · Natural Earth",
+        "layers": [
+          {
+            "from": "section:Output",
+            "name": "Section Lewis to Kent",
+            "stroke": "#2d2620",
+            "width": 1.4,
+            "dash": "dash",
+            "legend": false
+          },
+          {
+            "from": "towns_cut:Inside",
+            "name": "Towns",
+            "size": 4,
+            "fill": "#ffffff",
+            "stroke": "#2d2620",
+            "width": 1,
+            "label": "name",
+            "label_size": 11,
+            "label_colour": "#2d2620",
+            "label_halo": "#ffffffd0",
+            "label_halo_width": 2.2,
+            "label_rank": 5,
+            "legend": false,
+            "label_priority": "rank"
+          },
+          {
+            "from": "thrusts:Passed",
+            "name": "Thrust, teeth on the rocks pushed over",
+            "stroke": "#3a1c12",
+            "width": 1.3,
+            "dash": "thrust"
+          },
+          {
+            "from": "plainfaults:Passed",
+            "name": "Fault",
+            "stroke": "#3a2a2080",
+            "width": 0.5
+          },
+          {
+            "from": "dykes_cut:Inside",
+            "name": "Dyke",
+            "fill": "#2a2622",
+            "stroke": "#2a2622",
+            "width": 0.4
+          },
+          {
+            "from": "granite:Passed",
+            "name": "Granite",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "granite",
+            "pattern_colour": "#5a101890",
+            "legend": false
+          },
+          {
+            "from": "volcanic:Passed",
+            "name": "Lavas and tuffs",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "volcanic",
+            "pattern_colour": "#2a201890"
+          },
+          {
+            "from": "limestone:Passed",
+            "name": "Limestone",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "limestone",
+            "pattern_colour": "#1f3a2a60"
+          },
+          {
+            "from": "heights_cut:Inside",
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0,
+            "opacity": 65,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "bed_simple:Generalized",
+            "name": "The rocks by their age, the youngest at the top",
+            "stroke": "#2d262040",
+            "width": 0.4,
+            "color_by": "unit",
+            "ramp": "own",
+            "color_values": [
+              [
+                "",
+                "none",
+                "CENOZOIC · 66 million years ago to today"
+              ],
+              [
+                "N",
+                "#ffe619",
+                "Neogene and Quaternary · 23–0 Ma (N)"
+              ],
+              [
+                "Pg",
+                "#fd9a52",
+                "Palaeogene · 66–23 Ma (Pg)"
+              ],
+              [
+                "",
+                "none",
+                "MESOZOIC · 252–66 million years ago"
+              ],
+              [
+                "K2",
+                "#a6d84a",
+                "Late Cretaceous: the Chalk · 100–66 Ma (K2)"
+              ],
+              [
+                "K1",
+                "#8ccd57",
+                "Early Cretaceous · 145–100 Ma (K1)"
+              ],
+              [
+                "J3",
+                "#b3e3ee",
+                "Late Jurassic · 161–145 Ma (J3)"
+              ],
+              [
+                "J2",
+                "#80cfd8",
+                "Middle Jurassic · 175–161 Ma (J2)"
+              ],
+              [
+                "J1",
+                "#42aed0",
+                "Early Jurassic · 201–175 Ma (J1)"
+              ],
+              [
+                "T",
+                "#812b92",
+                "Triassic · 252–201 Ma (T)"
+              ],
+              [
+                "",
+                "none",
+                "PALAEOZOIC · 539–252 million years ago"
+              ],
+              [
+                "P",
+                "#f04028",
+                "Permian · 299–252 Ma (P)"
+              ],
+              [
+                "C2",
+                "#99c2b5",
+                "Late Carboniferous: Coal Measures · 323–299 Ma (C2)"
+              ],
+              [
+                "C1",
+                "#678f66",
+                "Early Carboniferous · 359–323 Ma (C1)"
+              ],
+              [
+                "D",
+                "#cb8c37",
+                "Devonian: Old Red Sandstone · 419–359 Ma (D)"
+              ],
+              [
+                "S",
+                "#b3e1b6",
+                "Silurian · 444–419 Ma (S)"
+              ],
+              [
+                "O",
+                "#009270",
+                "Ordovician · 485–444 Ma (O)"
+              ],
+              [
+                "Cm",
+                "#7fa056",
+                "Cambrian · 539–485 Ma (Cm)"
+              ],
+              [
+                "",
+                "none",
+                "PRECAMBRIAN · older than 539 million years"
+              ],
+              [
+                "Ndr",
+                "#fecc5c",
+                "Dalradian · 800–540 Ma (Ndr)"
+              ],
+              [
+                "Nmo",
+                "#febf4e",
+                "Moine · 1 000–800 Ma (Nmo)"
+              ],
+              [
+                "Mto",
+                "#fdb462",
+                "Torridonian · 1 200–1 000 Ma (Mto)"
+              ],
+              [
+                "Ppr",
+                "#f74370",
+                "Palaeoproterozoic · 2 500–1 600 Ma (Ppr)"
+              ],
+              [
+                "Ale",
+                "#f0047f",
+                "Lewisian gneiss · 3 100–2 500 Ma (Ale)"
+              ],
+              [
+                "",
+                "none",
+                "ROCKS ONCE MOLTEN, OF ANY AGE"
+              ],
+              [
+                "Ife",
+                "#e5545f",
+                "Granite and other felsic intrusions (Ife)"
+              ],
+              [
+                "Ima",
+                "#2f6b5e",
+                "Gabbro, dolerite and mafic intrusions (Ima)"
+              ],
+              [
+                "Ium",
+                "#6a3d9a",
+                "Ultramafic rocks (Ium)"
+              ],
+              [
+                "F",
+                "#9a9a9a",
+                "Fault rocks (F)"
+              ]
+            ],
+            "waterlines": true
+          },
+          {
+            "from": "land_cut:Inside",
+            "name": "Land around",
+            "fill": "#ebe7de",
+            "stroke": "#b9b2a4",
+            "width": 0.5,
+            "legend": false
+          }
+        ]
+      },
+      "comment": "The map, its layers from the top down"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 3159,
+      "y": 1511,
+      "params": {
+        "path": "out/britain_bedrock_live.png"
+      },
+      "comment": "The map as a picture"
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 3159,
+      "y": 1732,
+      "params": {
+        "path": "out/britain_bedrock_live.pdf",
+        "pdf_size": "a1",
+        "pdf_orientation": "portrait",
+        "pdf_title": "The Rocks of Britain"
+      },
+      "comment": "The map as a PDF of lines, areas and text, for print on A1"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "bgs_bed",
+        "Output"
+      ],
+      "to": [
+        "ma",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ma",
+        "Output"
+      ],
+      "to": [
+        "unit",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "unit",
+        "Output"
+      ],
+      "to": [
+        "rock",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rock",
+        "Output"
+      ],
+      "to": [
+        "bed_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "bed_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "bed_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "bed_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "bed_cut",
+        "Inside"
+      ],
+      "to": [
+        "bed_one",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bed_one",
+        "Dissolved"
+      ],
+      "to": [
+        "bed_simple",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bgs_dykes",
+        "Output"
+      ],
+      "to": [
+        "dykes_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "dykes_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "dykes_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "dykes_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "bgs_faults",
+        "Output"
+      ],
+      "to": [
+        "fault_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "fault_kind",
+        "Output"
+      ],
+      "to": [
+        "faults_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ne_units",
+        "Output"
+      ],
+      "to": [
+        "ne_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ne_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "uk",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "uk",
+        "Passed"
+      ],
+      "to": [
+        "faults_land",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "faults_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "faults_land",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "faults_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "faults_land",
+        "Inside"
+      ],
+      "to": [
+        "faults_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "ne_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "around",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "land_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "around",
+        "Passed"
+      ],
+      "to": [
+        "land_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "ne_towns",
+        "Output"
+      ],
+      "to": [
+        "uk_towns",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "uk_towns",
+        "Passed"
+      ],
+      "to": [
+        "towns_rank",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towns_rank",
+        "Output"
+      ],
+      "to": [
+        "towns_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "towns_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "towns_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "towns_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "ne_units",
+        "Output"
+      ],
+      "to": [
+        "uk_wgs",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "uk_wgs",
+        "Passed"
+      ],
+      "to": [
+        "degrees",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "degrees",
+        "Grid"
+      ],
+      "to": [
+        "tile_url",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "tile_url",
+        "Output"
+      ],
+      "to": [
+        "dem",
+        "Paths"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "dem_bng",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem_bng",
+        "Reprojected"
+      ],
+      "to": [
+        "sea0",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "heights_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "sea0",
+        "Raster"
+      ],
+      "to": [
+        "heights_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "bed_simple",
+        "Generalized"
+      ],
+      "to": [
+        "limestone",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bed_simple",
+        "Generalized"
+      ],
+      "to": [
+        "volcanic",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "bed_simple",
+        "Generalized"
+      ],
+      "to": [
+        "granite",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "faults_cut",
+        "Inside"
+      ],
+      "to": [
+        "thrusts",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "faults_cut",
+        "Inside"
+      ],
+      "to": [
+        "plainfaults",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "section",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "towns_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "thrusts",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "plainfaults",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "dykes_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "granite",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "volcanic",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "limestone",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "bed_simple",
+        "Generalized"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    }
+  ]
+}

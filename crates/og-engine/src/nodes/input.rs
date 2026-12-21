@@ -68,7 +68,7 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         label: "Keep the fetched file",
         kind: ParamKind::Choice(YES_NO),
         default: "false",
-        hint: "No fetches the file again in every run. Yes fetches it once and reads the copy after that",
+        hint: "No fetches the file again in every run. Yes fetches it once and reads the copy after that, also what is read from a service such as OGC API Features",
     },
     ParamSpec {
         key: "pattern",
@@ -964,7 +964,24 @@ fn read_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx, remarks: &mut Option<Table
                     progress("read", done, total);
                     gate.going()
                 };
+                // Kept: read once from the service, and from a copy on this computer after that.
+                let kept = p.flag("keep_download").then(|| service_copy(file, layer.as_deref(), &within, room));
+                if let Some(copy) = kept.as_ref().filter(|c| c.exists()) {
+                    let local = ReadOpts { crs, limit: room, raster, ..Default::default() };
+                    if let Ok(t) = b.read_with(copy, &local, &mut notes, &going) {
+                        notes.info("read from the copy kept of the service".to_string());
+                        read.push((t, layer));
+                        continue;
+                    }
+                }
                 let t = b.read_with(file, &opts, &mut notes, &going).map_err(|e| GbError(e.0.replace(&file.to_string_lossy().to_string(), "the service")))?;
+                if let Some(copy) = kept.filter(|_| t.grid.is_none() && !t.features.is_empty()) {
+                    let _ = std::fs::remove_dir_all(copy.parent().unwrap_or(&copy));
+                    let made = copy.parent().map(std::fs::create_dir_all).transpose().is_ok();
+                    if !made || b.write(&t, &copy, &crate::io::WriteOpts::default(), &mut Notes::default()).is_err() {
+                        notes.warn("The copy of the service could not be kept, so it is read from the service again next time.".to_string());
+                    }
+                }
                 read.push((t, layer));
             }
         } else if ext == "spz" || ext == "ply" {
@@ -1848,6 +1865,15 @@ pub(super) const FILE_READER_PARAMS: &[ParamSpec] = &[
     ParamSpec { key: "crs", label: "Coordinate system", kind: ParamKind::Crs, default: "", hint: "For files that do not say. Empty: as the files say" },
 ];
 
+/// Where the copy of what was read from a service is kept, by the address, the layer, the
+/// rectangle and how many were read: a GeoPackage in a folder of its own among the downloads.
+fn service_copy(service: &Path, layer: Option<&str>, within: &Option<([f64; 4], Option<u32>)>, limit: Option<usize>) -> PathBuf {
+    let key = format!("{}|{:?}|{:?}|{:?}", service.to_string_lossy(), layer, within, limit);
+    // FNV-1a: the name only has to be the same for the same reading.
+    let hash = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    std::env::temp_dir().join("ographis-downloads").join(format!("service-{:016x}", hash)).join("kept.gpkg")
+}
+
 /// The files named in an attribute of each feature: for Input with a stream on Paths, and
 /// for the tool it took the place of in 0.94, which models from before still open as.
 pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
@@ -1862,8 +1888,10 @@ pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         _ => RasterMode::Grid,
     };
     let crs = p.crs("crs")?;
+    let cell_size = number_param(p, "cell_size", "The cell size")?.filter(|c| *c > 0.0);
     let mut parts: Vec<Table> = Vec::new();
     let mut origins: Vec<usize> = Vec::new();
+    let mut left_out: Vec<String> = Vec::new();
     let total = table.len() as u64;
     for (i, f) in table.features.iter().enumerate() {
         (ctx.progress)("read files for", i as u64, Some(total));
@@ -1874,9 +1902,26 @@ pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         if path.trim().is_empty() {
             continue;
         }
-        let file = ctx.resolve(&path);
-        let ext = ext_of(&file);
+        // An address on the web: a GeoTIFF read where it is, from its overviews when read
+        // coarser, as one address is; another file fetched first. One that cannot be had,
+        // such as a tile of a terrain model where there is only sea, is left out and named.
+        let path = path.trim();
+        let web = path.starts_with("https://") || path.starts_with("http://");
         let mut notes = Notes::default();
+        let file = if !web {
+            ctx.resolve(path)
+        } else if matches!(source_ext(path).as_str(), "tif" | "tiff") {
+            PathBuf::from(format!("/vsicurl/{}", path))
+        } else {
+            match ctx.backend("Reading from the web")?.fetch_with(path, &[], p.flag("keep_download"), &mut notes) {
+                Ok(f) => f,
+                Err(_) => {
+                    left_out.push(path.to_string());
+                    continue;
+                }
+            }
+        };
+        let ext = ext_of(&file);
         let t = if ext == "e57" {
             crate::pointcloud::read_e57(&file, &crate::pointcloud::LasOpts { every: 1, crs, ..Default::default() }, &mut notes, &|_, _| true)
         } else if matches!(ext.as_str(), "las" | "laz") {
@@ -1884,15 +1929,32 @@ pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
         } else if is_text_format(&ext) {
             csv_io::read_csv_with(&file, &CsvReadOpts { crs, ..Default::default() }, &mut notes, &|_, _| true)
         } else {
-            let opts = ReadOpts { crs, raster, ..Default::default() };
+            let opts = ReadOpts { crs, raster, cell_size, ..Default::default() };
             ctx.backend(&format!("The format .{}", ext))?.read_with(&file, &opts, &mut notes, &|_, _| true)
-        }
-        .map_err(|e| GbError(format!("{}: {}", file.display(), e.0)))?;
+        };
+        let t = match t {
+            Ok(t) => t,
+            Err(_) if web => {
+                left_out.push(path.to_string());
+                continue;
+            }
+            Err(e) => return Err(GbError(format!("{}: {}", file.display(), e.0))),
+        };
         for w in notes.warnings {
             ctx.notes.warn(w);
         }
         parts.push(t);
         origins.push(i);
+    }
+    if !left_out.is_empty() {
+        ctx.notes.warn(format!(
+            "{} {} on the web could not be had and {} left out: {}{}",
+            fmt_count(left_out.len() as u64),
+            if left_out.len() == 1 { "address" } else { "addresses" },
+            if left_out.len() == 1 { "is" } else { "are" },
+            left_out.iter().take(3).cloned().collect::<Vec<_>>().join(", "),
+            if left_out.len() > 3 { ", …" } else { "" }
+        ));
     }
     // Grids: put together into one, as tiles of a raster.
     let grids: Vec<&crate::model::Grid> = parts.iter().filter_map(|t| t.grid.as_deref()).collect();

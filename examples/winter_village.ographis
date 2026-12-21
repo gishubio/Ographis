@@ -18,7 +18,7 @@
       "id": "town",
       "type": "Reader",
       "x": 40,
-      "y": 180,
+      "y": 395,
       "comment": "The houses of the village",
       "params": {
         "path": "town.geojson"
@@ -27,8 +27,8 @@
     {
       "id": "make",
       "type": "BuildingMaker",
-      "x": 300,
-      "y": 180,
+      "x": 315,
+      "y": 395,
       "comment": "Houses with roofs, on the terrain",
       "params": {}
     },
@@ -36,7 +36,7 @@
       "id": "trees",
       "type": "Reader",
       "x": 40,
-      "y": 320,
+      "y": 780,
       "comment": "Trees",
       "params": {
         "path": "village_trees.geojson"
@@ -46,7 +46,7 @@
       "id": "lamps",
       "type": "Reader",
       "x": 40,
-      "y": 460,
+      "y": 1120,
       "comment": "Street lamps",
       "params": {
         "path": "lamps.geojson"
@@ -56,7 +56,7 @@
       "id": "road",
       "type": "Reader",
       "x": 40,
-      "y": 600,
+      "y": 1490,
       "comment": "The village street, for the trails of car lights",
       "params": {
         "path": "village_road.geojson"
@@ -66,7 +66,7 @@
       "id": "pond",
       "type": "Reader",
       "x": 40,
-      "y": 740,
+      "y": 1845,
       "comment": "The pond",
       "params": {
         "path": "village_pond.geojson"
@@ -75,7 +75,7 @@
     {
       "id": "frost",
       "type": "SceneRenderer",
-      "x": 600,
+      "x": 615,
       "y": 40,
       "comment": "Rime on everything, icicles under the eaves, the pond frozen with cracks and snow blown over it, and smoke rising straight up in the still cold air",
       "params": {
@@ -106,7 +106,7 @@
     {
       "id": "w_frost",
       "type": "Writer",
-      "x": 900,
+      "x": 915,
       "y": 40,
       "comment": "",
       "params": {
@@ -116,8 +116,8 @@
     {
       "id": "sunrise",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 180,
+      "x": 615,
+      "y": 395,
       "comment": "Rays of the low sun through cloud and mist over the frosty village",
       "params": {
         "width": "1280",
@@ -145,8 +145,8 @@
     {
       "id": "w_sunrise",
       "type": "Writer",
-      "x": 900,
-      "y": 180,
+      "x": 915,
+      "y": 395,
       "comment": "",
       "params": {
         "path": "out/winter_village/sunrise.png"
@@ -155,8 +155,8 @@
     {
       "id": "advent",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 320,
+      "x": 615,
+      "y": 780,
       "comment": "Candles and stars in the windows, cones of light under the lamps in falling snow, frost on the panes and the trails of cars",
       "params": {
         "width": "1280",
@@ -188,8 +188,8 @@
     {
       "id": "w_advent",
       "type": "Writer",
-      "x": 900,
-      "y": 320,
+      "x": 915,
+      "y": 780,
       "comment": "",
       "params": {
         "path": "out/winter_village/advent.png"
@@ -198,8 +198,8 @@
     {
       "id": "new_year",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 460,
+      "x": 615,
+      "y": 1120,
       "comment": "Fireworks over the village on a snowy night",
       "params": {
         "width": "1280",
@@ -225,8 +225,8 @@
     {
       "id": "w_new_year",
       "type": "Writer",
-      "x": 900,
-      "y": 460,
+      "x": 915,
+      "y": 1120,
       "comment": "",
       "params": {
         "path": "out/winter_village/new_year.png"
@@ -235,8 +235,8 @@
     {
       "id": "rainbow",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 600,
+      "x": 615,
+      "y": 1490,
       "comment": "A rainbow opposite a low evening sun, the shadows of clouds drifting over the land, and the ground still wet",
       "params": {
         "width": "1280",
@@ -266,8 +266,8 @@
     {
       "id": "w_rainbow",
       "type": "Writer",
-      "x": 900,
-      "y": 600,
+      "x": 915,
+      "y": 1490,
       "comment": "",
       "params": {
         "path": "out/winter_village/rainbow.png"
@@ -276,8 +276,8 @@
     {
       "id": "gale",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 740,
+      "x": 615,
+      "y": 1845,
       "comment": "Rain slanting in the wind, trees bending, waves on the pond and smoke laid down",
       "params": {
         "width": "1280",
@@ -304,8 +304,8 @@
     {
       "id": "w_gale",
       "type": "Writer",
-      "x": 900,
-      "y": 740,
+      "x": 915,
+      "y": 1845,
       "comment": "",
       "params": {
         "path": "out/winter_village/gale.png"
@@ -314,8 +314,8 @@
     {
       "id": "model",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 880,
+      "x": 615,
+      "y": 2200,
       "comment": "Tilt-shift: sharp in a band across the middle and blurred above and below, from high above",
       "params": {
         "width": "1280",
@@ -338,8 +338,8 @@
     {
       "id": "w_model",
       "type": "Writer",
-      "x": 900,
-      "y": 880,
+      "x": 915,
+      "y": 2200,
       "comment": "",
       "params": {
         "path": "out/winter_village/model.png"
@@ -348,8 +348,8 @@
     {
       "id": "day",
       "type": "SceneRenderer",
-      "x": 600,
-      "y": 1020,
+      "x": 615,
+      "y": 2556,
       "comment": "A short day in December, from sunrise to sunset every hour, as a sheet and as a moving picture",
       "params": {
         "width": "800",
@@ -374,8 +374,8 @@
     {
       "id": "w_day",
       "type": "Writer",
-      "x": 900,
-      "y": 1020,
+      "x": 915,
+      "y": 2556,
       "comment": "",
       "params": {
         "path": "out/winter_village/the_day_sheet.png"

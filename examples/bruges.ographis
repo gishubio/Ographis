@@ -1,0 +1,1032 @@
+{
+  "format": "ographis/1",
+  "name": "Brugge",
+  "description": "A detailed map of the old town of Bruges within its ring of canals, from OpenStreetMap, for print on A1: every building standing up by its height with its shadow, the towers of the Belfort and the churches above the roofs, churches and landmarks in brick red and named, gardens behind the houses, parks, woods and the trees one by one, the canals with their names bending along them and fine lines along the quays, streets with their names, squares, bridges, the quarters named in spaced small capitals, and the town around paler, the old town raised over it with a shadow. A title in a cartouche with a double edge, a compass rose in a corner, an inset of the Markt and the Burg, a scale bar, a legend under the map, squares A to F across with a frame, and an index of the streets and squares with their squares printed beside the map, and written to a CSV file too. The letters are EB Garamond (SIL Open Font License, in fonts/). The data is made by tools/make_brugge.py; map data © OpenStreetMap contributors, ODbL.",
+  "nodes": [
+    {
+      "id": "town",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 310.0,
+      "params": {
+        "path": "bruges/town.geojson"
+      },
+      "comment": "The old town, Brugge-Centrum, and its quarters"
+    },
+    {
+      "id": "buildings",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 532.0,
+      "params": {
+        "path": "bruges/buildings.geojson"
+      },
+      "comment": "The buildings; churches and landmarks each on their own"
+    },
+    {
+      "id": "water",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1230.0,
+      "params": {
+        "path": "bruges/water.geojson"
+      },
+      "comment": "The canals, the Minnewater and the ponds"
+    },
+    {
+      "id": "canals",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1447.0,
+      "params": {
+        "path": "bruges/canals.geojson"
+      },
+      "comment": "The middle lines of the canals, for their names"
+    },
+    {
+      "id": "bridges",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1648.0,
+      "params": {
+        "path": "bruges/bridges.geojson"
+      },
+      "comment": "The bridges over the canals"
+    },
+    {
+      "id": "green",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1865.0,
+      "params": {
+        "path": "bruges/green.geojson"
+      },
+      "comment": "Parks, gardens, grass and woods"
+    },
+    {
+      "id": "squares",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2109.0,
+      "params": {
+        "path": "bruges/squares.geojson"
+      },
+      "comment": "Squares and streets for those on foot"
+    },
+    {
+      "id": "streets",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2331.0,
+      "params": {
+        "path": "bruges/streets.geojson"
+      },
+      "comment": "Streets, lanes and paths, with their names"
+    },
+    {
+      "id": "trees",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2999.0,
+      "params": {
+        "path": "bruges/trees.geojson"
+      },
+      "comment": "The trees, one by one"
+    },
+    {
+      "id": "hedges",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3201.0,
+      "params": {
+        "path": "bruges/hedges.geojson"
+      },
+      "comment": "Hedges and rows of trees"
+    },
+    {
+      "id": "railways",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3402.0,
+      "params": {
+        "path": "bruges/railways.geojson"
+      },
+      "comment": "The railways around the station"
+    },
+    {
+      "id": "oldtown",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 72.0,
+      "params": {
+        "test": "kind = 'town'"
+      },
+      "comment": "The old town as a whole, which the map is about"
+    },
+    {
+      "id": "quarters",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 310.0,
+      "params": {
+        "test": "kind = 'quarter'"
+      },
+      "comment": "The quarters, named across them"
+    },
+    {
+      "id": "plain",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 532.0,
+      "params": {
+        "test": "kind = 'building'"
+      },
+      "comment": "The houses and the rest"
+    },
+    {
+      "id": "churches",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 755.0,
+      "params": {
+        "test": "kind = 'church'"
+      },
+      "comment": "Churches, chapels and cloisters"
+    },
+    {
+      "id": "landmarks",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 993.0,
+      "params": {
+        "test": "kind = 'landmark'"
+      },
+      "comment": "The landmarks, named on the map"
+    },
+    {
+      "id": "towers",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 1230.0,
+      "params": {
+        "test": "kind = 'tower'"
+      },
+      "comment": "Towers taller than their buildings, such as the Belfort's"
+    },
+    {
+      "id": "parks",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 1648.0,
+      "params": {
+        "test": "kind IN ('park', 'grass')"
+      },
+      "comment": "Parks and grass"
+    },
+    {
+      "id": "gardens",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 1886.0,
+      "params": {
+        "test": "kind = 'garden'"
+      },
+      "comment": "Gardens, often behind the houses"
+    },
+    {
+      "id": "woods",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 2109.0,
+      "params": {
+        "test": "kind = 'wood'"
+      },
+      "comment": "Woods"
+    },
+    {
+      "id": "s_main",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 2331.0,
+      "params": {
+        "test": "kind = 'main'"
+      },
+      "comment": "The main streets"
+    },
+    {
+      "id": "s_street",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 2554.0,
+      "params": {
+        "test": "kind = 'street'"
+      },
+      "comment": "The streets"
+    },
+    {
+      "id": "s_lane",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 2777.0,
+      "params": {
+        "test": "kind = 'lane'"
+      },
+      "comment": "Lanes and yards"
+    },
+    {
+      "id": "s_path",
+      "type": "Tester",
+      "name": "Test",
+      "x": 266.0,
+      "y": 2999.0,
+      "params": {
+        "test": "kind = 'path'"
+      },
+      "comment": "Paths"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 556.0,
+      "y": 1446.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f6f1e7",
+        "focus": "kind = 'town'",
+        "focus_effect": "shadow",
+        "focus_fade": "45",
+        "focus_line": "#8a6a48",
+        "focus_line_width": "1.6",
+        "index_grid": "6",
+        "index_list": "beside",
+        "index_list_of": "Main streets, Streets, Squares",
+        "index_list_title": "Streets and squares",
+        "inset": "69880, 211380, 70380, 211780",
+        "inset_corner": "top-right",
+        "inset_size": "30",
+        "knockout": "yes",
+        "layers": [
+          {
+            "from": "quarters:Passed",
+            "name": "Quarters",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "replace(name, 'kwartier', '')",
+            "label_small_caps": true,
+            "label_tracking": 0.55,
+            "label_size": 22,
+            "label_colour": "#9b8466",
+            "label_rank": 5,
+            "label_curved": true
+          },
+          {
+            "from": "towers:Passed",
+            "name": "Towers",
+            "fill": "#b4613f",
+            "stroke": "#6a2c1d",
+            "width": 0.6,
+            "legend": false,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "landmarks:Passed",
+            "name": "Landmarks",
+            "fill": "#a64b33",
+            "stroke": "#6a2c1d",
+            "width": 0.7,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true,
+            "label": "name",
+            "label_size": 13,
+            "label_bold": true,
+            "label_colour": "#5c2416",
+            "label_halo": "#fffaf0",
+            "label_halo_width": 2.5,
+            "label_rank": 6,
+            "label_leaders": true
+          },
+          {
+            "from": "churches:Passed",
+            "name": "Churches and cloisters",
+            "fill": "#c47a5a",
+            "stroke": "#7d3f28",
+            "width": 0.6,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "plain:Passed",
+            "name": "Buildings",
+            "fill": "#e2c7a6",
+            "stroke": "#b0906c",
+            "width": 0.45,
+            "extrude_by": "height",
+            "extrude_scale": 0.5,
+            "extrude_shadow": true
+          },
+          {
+            "from": "bridges:Output",
+            "name": "Bridges",
+            "fill": "#f1eadb",
+            "stroke": "#8a7a63",
+            "width": 0.6,
+            "legend": false
+          },
+          {
+            "from": "canals:Output",
+            "name": "Canal names",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "name",
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_size": 13,
+            "label_tracking": 0.12,
+            "label_colour": "#3c6f80",
+            "label_halo": "#c4dbe0",
+            "label_halo_width": 1.5,
+            "label_rank": 4,
+            "label_repeat": 900
+          },
+          {
+            "from": "s_main:Passed",
+            "name": "Main streets",
+            "stroke": "#fffdf8",
+            "width": 6.5,
+            "casing": "#b7a283",
+            "casing_width": 0.8,
+            "smooth": true,
+            "label": "name",
+            "label_size": 11,
+            "label_colour": "#5b4a39",
+            "label_halo": "#fffdf8",
+            "label_halo_width": 2,
+            "label_repeat": 600,
+            "label_rank": 2,
+            "label_size_min": 7,
+            "label_unique": 90
+          },
+          {
+            "from": "s_street:Passed",
+            "name": "Streets",
+            "stroke": "#fffdf8",
+            "width": 4.4,
+            "casing": "#c2ae90",
+            "casing_width": 0.7,
+            "smooth": true,
+            "label": "name",
+            "label_size": 10,
+            "label_colour": "#5b4a39",
+            "label_halo": "#fffdf8",
+            "label_halo_width": 2,
+            "label_repeat": 600,
+            "label_rank": 2,
+            "label_size_min": 7,
+            "label_unique": 90
+          },
+          {
+            "from": "s_lane:Passed",
+            "name": "Lanes and yards",
+            "stroke": "#fbf6ec",
+            "width": 2.2,
+            "casing": "#cdbb9f",
+            "casing_width": 0.5,
+            "smooth": true,
+            "legend": false
+          },
+          {
+            "from": "s_path:Passed",
+            "name": "Paths",
+            "stroke": "#a8916f",
+            "width": 0.8,
+            "dash": "dot",
+            "smooth": true
+          },
+          {
+            "from": "railways:Output",
+            "name": "Railways",
+            "stroke": "#7a7066",
+            "width": 1.8,
+            "dash": "rail"
+          },
+          {
+            "from": "trees:Output",
+            "name": "Trees",
+            "fill": "#9dbb86",
+            "stroke": "#6c8f58",
+            "width": 0.5,
+            "size": 5.5,
+            "opacity": 85
+          },
+          {
+            "from": "hedges:Output",
+            "name": "Hedges",
+            "stroke": "#93b27c",
+            "width": 1.6,
+            "legend": false
+          },
+          {
+            "from": "squares:Output",
+            "name": "Squares",
+            "fill": "#efe5d1",
+            "stroke": "#d4c3a5",
+            "width": 0.5,
+            "label": "name",
+            "label_size": 12,
+            "label_italic": true,
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_colour": "#6b5538",
+            "label_halo": "#efe5d1",
+            "label_rank": 3,
+            "label_min_px": 25,
+            "label_size_min": 7.5,
+            "label_unique": 90
+          },
+          {
+            "from": "water:Output",
+            "name": "Canals and water",
+            "fill": "#c4dbe0",
+            "stroke": "#6f9aa6",
+            "width": 0.8,
+            "waterlines_in": true,
+            "label": "name",
+            "label_curved": true,
+            "label_font": "fonts/EBGaramond-Italic-VF.ttf",
+            "label_size": 15,
+            "label_tracking": 0.2,
+            "label_colour": "#3c6f80",
+            "label_min_px": 30
+          },
+          {
+            "from": "woods:Passed",
+            "name": "Woods",
+            "fill": "#c5d6ab",
+            "stroke": "#a9c090",
+            "width": 0.5,
+            "pattern": "deciduous",
+            "pattern_colour": "#8aa877"
+          },
+          {
+            "from": "gardens:Passed",
+            "name": "Gardens",
+            "fill": "#e2e8cd",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "parks:Passed",
+            "name": "Parks and grass",
+            "fill": "#d4e0bc",
+            "stroke": "#bccca0",
+            "width": 0.5
+          },
+          {
+            "from": "oldtown:Passed",
+            "name": "Old town",
+            "fill": "#f6f1e7",
+            "stroke": "none",
+            "width": 0,
+            "legend": false
+          }
+        ],
+        "legend": "under",
+        "legend_columns": "5",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "legend_title": "Key",
+        "map_font": "fonts/EBGaramond-VF.ttf",
+        "map_frame": "frame",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "rose",
+        "print_check": "true",
+        "print_dpi": "200",
+        "print_mm": "400",
+        "scale_bar": "bottom-left",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "m",
+        "size_as": "print",
+        "source": "Map data © OpenStreetMap contributors (ODbL), through Overture Maps",
+        "subtitle": "The old town within its canals",
+        "subtitle_size": "24",
+        "title": "Brugge",
+        "title_bold": "no",
+        "title_border": "double",
+        "title_colour": "#3b2a1a",
+        "title_fill": "#f6f1e7f2",
+        "title_font": "fonts/EBGaramond-VF.ttf",
+        "title_line": "#7b6650",
+        "title_place": "top-left",
+        "title_size": "110"
+      },
+      "comment": "The map, its layers from the top down"
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 802.0,
+      "y": 1447.0,
+      "params": {
+        "path": "out/bruges.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a1",
+        "pdf_title": "Brugge"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        17.0,
+        -42.0,
+        37.0,
+        26.0
+      ]
+    },
+    {
+      "id": "index",
+      "type": "Writer",
+      "name": "Output",
+      "x": 802.0,
+      "y": 1657.0,
+      "params": {
+        "path": "out/bruges_index.csv"
+      },
+      "comment": "The index of names: each street, square and landmark with its square on the map"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 803.0,
+      "y": 1302.0,
+      "params": {
+        "path": "out/bruges.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        17.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "Output",
+      "x": 809.0,
+      "y": 1171.0,
+      "params": {
+        "format": "webp",
+        "path": "out/bruges.webp"
+      },
+      "comment": "WebP",
+      "comment_box": [
+        17.0,
+        -44.0,
+        51.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "bridges",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "buildings",
+        "Output"
+      ],
+      "to": [
+        "churches",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "buildings",
+        "Output"
+      ],
+      "to": [
+        "landmarks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "buildings",
+        "Output"
+      ],
+      "to": [
+        "plain",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "buildings",
+        "Output"
+      ],
+      "to": [
+        "towers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "canals",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "churches",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "gardens",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "green",
+        "Output"
+      ],
+      "to": [
+        "gardens",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "green",
+        "Output"
+      ],
+      "to": [
+        "parks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "green",
+        "Output"
+      ],
+      "to": [
+        "woods",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "hedges",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "landmarks",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Register"
+      ],
+      "to": [
+        "index",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "oldtown",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "parks",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "plain",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "quarters",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "railways",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_lane",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_main",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_path",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "s_street",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "squares",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "streets",
+        "Output"
+      ],
+      "to": [
+        "s_lane",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "streets",
+        "Output"
+      ],
+      "to": [
+        "s_main",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "streets",
+        "Output"
+      ],
+      "to": [
+        "s_path",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "streets",
+        "Output"
+      ],
+      "to": [
+        "s_street",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towers",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "town",
+        "Output"
+      ],
+      "to": [
+        "oldtown",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "town",
+        "Output"
+      ],
+      "to": [
+        "quarters",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "trees",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "water",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "woods",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 782.0,
+      "y": 1092.0,
+      "w": 203.0,
+      "h": 659.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -20.0,
+      "y": 190.0,
+      "w": 205.0,
+      "h": 3325.0,
+      "locked": true
+    },
+    {
+      "name": "Filter features",
+      "x": 246.0,
+      "y": -32.0,
+      "w": 207.0,
+      "h": 3180.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 536.0,
+      "y": 1342.0,
+      "w": 202.0,
+      "h": 249.0,
+      "color": "teal",
+      "locked": true
+    }
+  ]
+}

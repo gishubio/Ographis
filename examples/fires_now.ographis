@@ -20,7 +20,7 @@
     {
       "id": "equal_area",
       "type": "Reprojector",
-      "x": 240,
+      "x": 295,
       "y": 20,
       "comment": "Equal Earth, so that each square of the grid is as large on the ground everywhere",
       "params": {
@@ -30,7 +30,7 @@
     {
       "id": "squares",
       "type": "GridCreator",
-      "x": 460,
+      "x": 570,
       "y": 120,
       "comment": "Squares of 200 km where there are fires",
       "params": {
@@ -41,7 +41,7 @@
     {
       "id": "power",
       "type": "SpatialJoiner",
-      "x": 680,
+      "x": 823,
       "y": 120,
       "comment": "The power of the fires in each square, added up, and how many they are",
       "params": {
@@ -55,7 +55,7 @@
     {
       "id": "most_power",
       "type": "Sorter",
-      "x": 900,
+      "x": 1098,
       "y": 120,
       "comment": "The square where it burns the most first",
       "params": {
@@ -70,7 +70,7 @@
     {
       "id": "hottest",
       "type": "Sampler",
-      "x": 1120,
+      "x": 1347,
       "y": 120,
       "comment": "The square where it burns the most",
       "params": {
@@ -80,7 +80,7 @@
     {
       "id": "window",
       "type": "Bufferer",
-      "x": 1340,
+      "x": 1590,
       "y": 120,
       "comment": "The area of the map: 600 km around that square, with sharp corners, 1 400 km across. Make it larger or smaller here",
       "params": {
@@ -91,7 +91,7 @@
     {
       "id": "fires_there",
       "type": "LocationFilter",
-      "x": 1560,
+      "x": 1865,
       "y": 20,
       "comment": "The fires in the area of the map",
       "params": {
@@ -101,7 +101,7 @@
     {
       "id": "countries",
       "type": "Reader",
-      "x": 1340,
+      "x": 1590,
       "y": 320,
       "comment": "Countries of the world",
       "params": {
@@ -113,7 +113,7 @@
     {
       "id": "countries_equal_area",
       "type": "Reprojector",
-      "x": 1560,
+      "x": 1865,
       "y": 320,
       "params": {
         "crs": "EPSG:8857"
@@ -122,7 +122,7 @@
     {
       "id": "countries_there",
       "type": "Clipper",
-      "x": 1780,
+      "x": 2140,
       "y": 220,
       "comment": "The countries cut to the area of the map",
       "params": {}
@@ -130,7 +130,7 @@
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 2000,
+      "x": 2395,
       "y": 20,
       "comment": "Map of the fires on the countries, dark, each fire as large as its power with the strongest on top",
       "params": {
@@ -176,7 +176,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 2220,
+      "x": 2626,
       "y": 20,
       "comment": "Map as PNG",
       "params": {

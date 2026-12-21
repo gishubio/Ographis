@@ -27,7 +27,7 @@
     {
       "id": "relief",
       "type": "RasterCalculator",
-      "x": 540,
+      "x": 555,
       "y": 20,
       "comment": "Above or below the surroundings. A is the terrain, B the mean of each 80 m square: what sticks up is positive",
       "params": {
@@ -38,7 +38,7 @@
       "id": "classes",
       "type": "RasterCalculator",
       "x": 280,
-      "y": 200,
+      "y": 239,
       "params": {
         "expression": "CASE WHEN A < 100 THEN 1 WHEN A < 150 THEN 2 WHEN A < 200 THEN 3 ELSE 4 END"
       },
@@ -47,8 +47,8 @@
     {
       "id": "major",
       "type": "RasterResampler",
-      "x": 540,
-      "y": 200,
+      "x": 555,
+      "y": 239,
       "params": {
         "factor": "16",
         "method": "majority"
@@ -58,7 +58,7 @@
     {
       "id": "view",
       "type": "Viewer",
-      "x": 800,
+      "x": 824,
       "y": 100,
       "params": {},
       "comment": "Look at it"
@@ -66,8 +66,8 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 800,
-      "y": 260,
+      "x": 824,
+      "y": 299,
       "params": {
         "path": "out/relief.tif"
       },

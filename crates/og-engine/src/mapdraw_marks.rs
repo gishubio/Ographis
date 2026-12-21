@@ -124,7 +124,7 @@ pub fn cliffs(g: &Grid, origin: [f64; 2], px: f64, size: (usize, usize), every: 
 /// Draws the cliffs of a grid of heights in dark grey, or as the style draws lines: the
 /// line along the tops, and the teeth as thin wedges down the slope.
 pub fn draw_cliffs(pixmap: &mut Canvas, g: &Grid, origin: [f64; 2], px: f64, degrees: f32, style: &str) {
-    let k = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.6, 4.0);
+    let k = super::ui_k(pixmap.width() as f32, pixmap.height() as f32);
     let (edges, teeth) = cliffs(g, origin, px, (pixmap.width() as usize, pixmap.height() as usize), 3.0 * k, degrees);
     if edges.is_empty() && teeth.is_empty() {
         return;
@@ -273,7 +273,7 @@ pub fn place_spots(pm: &mut Canvas, text: &crate::chart::Text, req: &Request, li
     let Some(r) = req.rasters.get(li).and_then(|r| r.as_ref()) else { return };
     let Some(g) = req.layers[li].0.grid.as_deref() else { return };
     let marks = &r.marks;
-    let k = (pm.width().min(pm.height()) as f32 / 800.0).clamp(0.6, 4.0);
+    let k = super::ui_k(pm.width() as f32, pm.height() as f32);
     let size = (pm.width() as usize, pm.height() as usize);
     let (pw, ph) = (pm.width() as f32, pm.height() as f32);
     let style = &req.map_style;

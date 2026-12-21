@@ -112,6 +112,13 @@ pub(super) const SCENE_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "From the middle of the models, in metres. Empty stands the camera where the models are seen whole, by the zoom",
     },
+    ParamSpec {
+        key: "aim",
+        label: "Look at",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "A point to look at, x and y in the coordinate system of the models or the terrain, such as a village in a large terrain. Empty looks at the middle",
+    },
     ParamSpec { key: "sun", label: "Sun", kind: ParamKind::Choice(SUN_MODES), default: "angles", hint: "From the date and time, for shadow studies" },
     ParamSpec { key: "sun_azimuth", label: "Sun from", kind: ParamKind::Text, default: "160", hint: "Degrees clockwise from north" },
     ParamSpec { key: "sun_altitude", label: "Sun height", kind: ParamKind::Text, default: "45", hint: "Degrees above the horizon" },
@@ -671,6 +678,16 @@ pub(super) fn run_scene(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Output
         distance: match number_param(p, "distance", "The camera distance")? {
             Some(d) if d <= 0.0 => return err("The camera distance must be more than 0 metres, or empty."),
             d => d,
+        },
+        aim: match p.get("aim").map(|a| a.trim().to_string()).filter(|a| !a.is_empty()) {
+            None => None,
+            Some(a) => {
+                let v: Vec<f64> = a.split([' ', ',', ';']).filter(|t| !t.is_empty()).filter_map(|t| t.parse().ok()).collect();
+                match v.as_slice() {
+                    [x, y] => Some([*x, *y]),
+                    _ => return err(format!("Look at is x and y, such as 419800 7536600: \"{}\" is not.", a)),
+                }
+            }
         },
         terrain_colours: match p.get("terrain_colours").as_deref() {
             Some("land") => Some(crate::terrain::Colours::Land),

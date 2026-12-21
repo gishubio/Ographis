@@ -8,7 +8,7 @@
       "id": "vehicles",
       "type": "PositionCollector",
       "x": 40,
-      "y": 40,
+      "y": 111,
       "comment": "The vehicles within the area, every ten seconds. The API gives at most 200 at a time, so the area is kept small",
       "params": {
         "source": "web",
@@ -35,7 +35,7 @@
       "id": "play",
       "type": "PositionAnimator",
       "x": 360,
-      "y": 40,
+      "y": 111,
       "comment": "A frame every five seconds, with a minute of the way behind",
       "params": {
         "frames": "120",
@@ -48,7 +48,7 @@
       "id": "map",
       "type": "MapRenderer",
       "x": 680,
-      "y": 40,
+      "y": 111,
       "params": {
         "width": "1280",
         "title": "Västtrafik on the move",
@@ -83,7 +83,7 @@
       "id": "mp4",
       "type": "Writer",
       "x": 1000,
-      "y": 40,
+      "y": 111,
       "params": {
         "path": "out/vasttrafik/vasttrafik.mp4",
         "fps": "12"

@@ -15,7 +15,7 @@
     {
       "id": "points",
       "type": "PointCreator",
-      "x": 260,
+      "x": 295,
       "y": 20,
       "params": {
         "x": "ykoord",
@@ -27,7 +27,7 @@
     {
       "id": "gpkg",
       "type": "Writer",
-      "x": 520,
+      "x": 570,
       "y": 20,
       "params": {
         "path": "out/hospitals.gpkg"
@@ -37,8 +37,8 @@
     {
       "id": "json",
       "type": "JsonBuilder",
-      "x": 520,
-      "y": 160,
+      "x": 570,
+      "y": 196,
       "params": {
         "attributes": [
           "namn",
@@ -54,8 +54,8 @@
     {
       "id": "csv",
       "type": "Writer",
-      "x": 760,
-      "y": 160,
+      "x": 835,
+      "y": 196,
       "params": {
         "path": "out/hospitals_json.csv"
       },

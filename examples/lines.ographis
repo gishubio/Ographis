@@ -6,7 +6,7 @@
       "id": "stops",
       "type": "Reader",
       "x": 20,
-      "y": 120,
+      "y": 186,
       "params": {
         "path": "stops",
         "pattern": "*.csv"
@@ -16,8 +16,8 @@
     {
       "id": "split",
       "type": "AttributeSplitter",
-      "x": 232,
-      "y": 120,
+      "x": 269,
+      "y": 186,
       "comment": "One row per line. A stop on lines 1 and 2 becomes two features",
       "params": {
         "attribute": "lines",
@@ -28,8 +28,8 @@
     {
       "id": "filter",
       "type": "ValueFilter",
-      "x": 444,
-      "y": 120,
+      "x": 544,
+      "y": 186,
       "params": {
         "attribute": "line",
         "values": [
@@ -43,7 +43,7 @@
     {
       "id": "line1",
       "type": "Writer",
-      "x": 680,
+      "x": 797,
       "y": 20,
       "params": {
         "path": "out/lines.xlsx",
@@ -56,8 +56,8 @@
     {
       "id": "line2",
       "type": "Writer",
-      "x": 680,
-      "y": 130,
+      "x": 797,
+      "y": 196,
       "params": {
         "path": "out/lines.xlsx",
         "layer": "Line 2",
@@ -69,8 +69,8 @@
     {
       "id": "line3",
       "type": "Writer",
-      "x": 680,
-      "y": 240,
+      "x": 797,
+      "y": 372,
       "params": {
         "path": "out/lines.xlsx",
         "layer": "Line 3",
@@ -82,8 +82,8 @@
     {
       "id": "other",
       "type": "Writer",
-      "x": 680,
-      "y": 350,
+      "x": 797,
+      "y": 548,
       "params": {
         "path": "out/other_lines.ods",
         "layer": "Other lines",

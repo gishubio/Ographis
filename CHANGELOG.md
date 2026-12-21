@@ -3,6 +3,189 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.5
+
+- **Old maps in Draw map.** Heights as **hills seen from the side** (molehills), larger the
+  higher the ground, each covering those behind, or as **hachures in rows**, engraved from
+  each contour down to the next, closer and thicker where it is steeper. **Compass roses**
+  at the points of a layer, with their **rhumb lines** out over the map in the 32 winds
+  (or as many as asked), drawn where the layer lies among the others, so that the lines can
+  go under the land. A **frame with dark and light fields** between the lines of the grid.
+  **Degrees and minutes** in the edge, such as 5°15′E, with seconds where the lines need
+  them. A box for the title with a **double edge**, as a cartouche.
+- **A raster only above a value** (*Only above* under the raster of a layer): cells at or
+  below it are not drawn, such as the sea of a grid of heights, without cutting it to the
+  land first.
+- **A font for each layer** of labels, such as small capitals for the names of mountains,
+  found beside the model as the font of the map is. A letter the font lacks, such as ′ in
+  an old typeface, is taken from the built-in font rather than shown as a box.
+- **Names in the legend for icons**: *Called* under Icons, such as castle=City,
+  church=Town, in place of the values of the attribute.
+- **Cost distance finds the way.** Places on the new input *To* get the way of least cost
+  there on the new output *Paths*, from the nearest place on *From*, as a line with what it
+  costs and their attributes, such as roads over the easiest ground. A place on an empty
+  cell, such as a town on the coast of a raster cut to the land, starts from the nearest
+  cell that is not.
+- **Make up terrain** (`TerrainMaker`), a new tool: a grid of heights from noise, with
+  hills, ridges and winding valleys, as land all over, an island or islands in a sea. The
+  same seed gives the same terrain. The new example `made_up_island.ographis` draws one.
+- **og check warns about an opacity from 0 to 1** on a layer of Draw map, which is given
+  from 0 to 100, so that 0.9 is almost nothing.
+- The frame around a map now takes the colour of its background rather than white.
+- **Sharper maps for print** (found while drawing the Jungfrau): a raster ramp of **colours
+  of one's own** at values of one's own (*Colours of my own*), such as greens in the
+  valleys and white on the tops; rasters **smooth between the cells** when asked, values
+  read between them and the edges of classes curved rather than squares; a **legend beside
+  or under the map** in a space of its own, the picture larger by it; **notes that keep
+  clear** of the legend, the inset and each other; an **overview where an area stands out**
+  (*Overview stands out*, such as `name = 'Switzerland'`); an **inset of a rectangle** of
+  the map as well as of what an expression picks out; and the patterns **glacier** and
+  **scree**.
+- For print, the legend, the scale bar, the north arrow, notes, the frame and the rest are
+  **as large on any paper**, by the pixels to the inch, rather than growing with the
+  picture: on an A2 sheet they are now about half as large as before, and on an A4 sheet as
+  before.
+- The names that had no room are counted also when the map has an inset; before, the inset
+  made the map forget them.
+- **Names along lines with repeats** (*again and again*) were left off lines shorter than
+  half the distance between them, such as most streets of a town; such a line now gets its
+  one name.
+- A **title in a box** of its own colour is written without a halo.
+- The **check before print** names a layer by its name in the legend.
+- *Reclassify raster* tells how many cells were in no range rather than warning about it,
+  as they are made empty as chosen, and Draw map writes the width on paper rounded to a
+  tenth of a millimetre.
+- **Town maps** (found while drawing Bruges): areas **raised by their heights** (*raised by*
+  under the finer settings of a layer), as buildings seen at a slant from the south, the
+  walls lit from the west, the roofs of the tall ones a little lighter and a soft **shadow
+  on the ground**; raised layers next to each other are drawn together, so that a house in
+  front covers a tower behind it whatever layer each is in. **The index printed with the
+  map** (*Index printed*), beside it or under it in columns, of the layers chosen, each name
+  with its squares. Labels that **shrink before they are left out** (*shrink to*), and the
+  **same name not again** close by (*not again within*), such as a street named as its
+  square. **Variable fonts** have their weights: bold is heavier in the font itself, a
+  layer of labels can have a weight of its own, such as 300 or 600, and a font whose own weight
+  is lighter than regular, as Source Sans 3 is, is written at the regular weight. The line around **the
+  areas the map is about** in a colour and width of its own, or none, and its **shadow falls
+  outwards** only, over the rest of the map, so that nothing within the areas is darker.
+  **Waterlines inside** areas along their shores, as along the quays of a canal: they run on
+  where two pieces of a canal meet, the shore goes around the pieces as one, and neither
+  is broken under the labels. A **compass
+  rose** in a corner as the north arrow. The hint of the *rank* of labels says that the
+  highest is placed first.
+- **Geological maps** (found while drawing the rocks of Britain): **colours of one's own** for
+  the values of a layer (*Colours of my own* under Values), each value with its colour and its
+  name in the legend in the order given, such as the periods of a time scale, and rows with no
+  colour that are **headings in the legend**, such as the eras over their periods; the patterns
+  **lavas and tuffs** (v's), **granite** (crosses) and **limestone** (bricks); lines drawn as
+  **thrusts**, with teeth on the left or the right; a height profile with **its ground coloured
+  by the areas it crosses** (*Profile coloured by*), such as the rocks at the surface, as a
+  simple section with their names where there is room; the **legend** and the **notes larger**
+  for a poster (*Legend size in %*, *Notes size in %*). A long note is **wrapped**, the words
+  before its first colon in bold on a line of their own.
+- A height profile takes its heights from the grid as it is, also where the grid is drawn
+  only above a value, so that it crosses the sea at sea level; and land a little below the
+  sea, as the Fens, no longer makes the profile reach down to -500 m.
+- **Reading from the web, steadier** (found while reading the rocks of Britain from the
+  British Geological Survey): OGC API Features in longitude and latitude (CRS84) is read as
+  WGS 84 rather than stopping with an unknown coordinate system; a hundred features a page
+  rather than a thousand, so that a page of large areas is not too long an answer; a service
+  that is busy for a moment is asked again; and a page that never comes, or an answer that
+  breaks off, is an error rather than fewer features without a word. *Keep the download*
+  keeps what was read from a service too, and reads the copy in later runs.
+- **Input with a stream on Paths reads addresses on the web**: other files are fetched, and
+  GeoTIFFs read where they are, from their overviews at the *Cell size* asked, such as the
+  tiles of a terrain model for each square degree. An address that cannot be had, such as a
+  tile where there is only sea, is left out and named rather than stopping the run.
+- A PDF or SVG of a map with **lines broken under the labels** keeps for each line only the
+  labels it reaches, which makes the file of a detailed map much smaller and quicker to
+  write, a third of the size for Bruges.
+- **A node is made wider or narrower by its right edge** on the canvas, so that a long
+  expression in its settings is written on fewer lines, or a wide node takes less room. The
+  width is kept in the model (`width`), drawn alike in the picture of the model and taken into
+  account by `og tidy`; *As wide as it needs* in the menu of the node lets it go back.
+- **A comment is as wide as its words**: a short comment above a node no longer fills the
+  width of the node with empty room; a longer one is wrapped as before, at the width of the
+  node, and the box then fits the longest line. The same in the picture of a model.
+- **`og tidy model.ographis`** lays a model out so that no node, comment, note or group
+  lies over another: the columns are made wider and the rows higher where they need it, in
+  the same order, with the room the model already had kept where it was enough. Groups are
+  fitted around their nodes again, and notes follow the place they stood in. Only the places
+  change in the file. A model an assistant saves through `og mcp` is laid out the same way.
+- **All the examples are laid out with room between the nodes**, by `og tidy`, and tested
+  for it, on the canvas and in the picture of the model.
+- **The example `retro_64.ographis` is now `retro_computer_map.ographis`.** What it does is
+  the same.
+- **The maps of `britain_bedrock`, `bruges`, `gothenburg` and `jungfrau_aletsch` are also
+  written as WebP**, next to the PNG and the PDF.
+- **The picture of a model** (`og picture`) breaks a web address in the settings of a node
+  where it must, as the canvas does, instead of drawing the node as wide as the address.
+- **The buttons on the start screen** (*Open a model…* and *An empty model*) are as wide as
+  their words, and no longer stretch across the whole column.
+- **A new example, `britain_bedrock.ographis`**: the rocks of Great Britain, Northern Ireland and
+  the Isle of Man for print on A1, from the bedrock of BGS Geology 625k: each area by the age
+  of its rock in the colours of the International Commission on Stratigraphy, intrusions by
+  their rock, lavas, granites and limestones in their patterns, dykes, faults and thrusts,
+  soft relief, a legend that is a time scale, notes on what geologists come to see, and a
+  section from Lewis to Kent coloured by the rocks it crosses. The letters are Source Sans 3
+  (SIL Open Font License). Its data is made by `tools/make_britain.py`.
+- **A new example, `britain_bedrock_live.ographis`**: the same map with no data of its own: it
+  reads the bedrock, dykes and faults from the OGC API of the British Geological Survey, works
+  out the unit of each area by an expression, makes the areas of a unit one and simplifies
+  them without gaps, reads the heights from the tiles of Copernicus GLO-90 on Amazon S3 and
+  the land and towns from Natural Earth, and keeps what it read after the first run.
+- **A new example, `lofoten.ographis`**: Moskenesøya in Lofoten in 2D and 3D, read in every
+  run from the web: the heights of Kartverket's terrain model in cells of 10 m and the depths of
+  EMODnet Bathymetry as one grid, relief over land and sea floor, rock walls, contours above and
+  below the sea, Overture Maps for the rest, a section from the open sea to the deep of
+  Vestfjorden, and Reine in 3D in a low evening sun.
+- **Render 3D scene looks where you say**: *Look at* takes a point, x and y, such as a village
+  in a large terrain, and the camera looks at it instead of at the middle of the scene.
+- **A terrain in 3D is finer**: up to 2.5 million cells of it are made triangles, where it was
+  600 on a side, and so the map laid over it shows more of itself and the ridges are sharper.
+- **Merge rasters keeps every row** of tiles whose cells are wider than they are high, as tiles
+  in degrees are in the far north. It made the cells square, lost every other row, and the
+  terrain came out in steps.
+- **A coverage of a WCS read with larger cells** is asked of the server at those cells, in strips
+  of rows, as GDAL's own tools do. It was averaged here, so that GDAL asked for every cell of the
+  coverage in the rectangle at once, which failed.
+- **Services and files on the web are asked again** when they do not answer in time or fail for
+  a moment (429, 500, 502, 503, 504), twice, after a while; a file on the web is waited for up to
+  five minutes, as a server that cuts a coverage out of a large one may think a long time.
+- **The height profile of a map** is drawn from the first grid of heights among the layers, not
+  from a grid drawn as classes above them, such as slopes in bands.
+- **A new example, `gothenburg.ographis`**: Göteborg inom Vallgraven, the old town within its
+  moat, in the manner of the map of Brugge and read in every run from Overture Maps: every
+  building standing up by its height, the landmarks and churches in green copper and named,
+  the ships of the maritime museum in the harbour, the river, the moat and the canals with
+  their names, the tram lines, the parts of the town around it named, an inset of Gustaf
+  Adolfs torg and an index of the streets and squares, for print on A2.
+- **A new example, `bruges_live.ographis`**: Brugge with no data of its own, read in every run
+  from the latest release of Overture Maps: the landmarks and churches found by their names and
+  kinds, a height for each building by an expression, the towers that are taller than their
+  buildings standing on their own, the streets and canals joined piece by piece, and all of it
+  cut to the old town and 120 m around it.
+- **A new example, `bruges.ographis`**: a detailed map of the old town of Bruges within its
+  canals, from OpenStreetMap, for print on A1: every building standing up by its height with
+  its shadow, the towers of the Belfort and the churches above the roofs, landmarks named
+  beside them, gardens, parks and trees one by one, the canals with lines along their quays
+  and the streets with their names, the quarters in spaced small capitals, the town around
+  paler, an inset of the Markt and an index of the streets and squares beside the map. The
+  letters are EB Garamond (SIL Open Font License). Its data is made by
+  `tools/make_brugge.py`.
+- **A new example, `jungfrau_aletsch.ographis`**: a modern topographic map of the Bernese
+  Alps around the Jungfrau and the Great Aletsch Glacier on A2, from real data (Copernicus
+  DEM, OpenStreetMap through Overture Maps), with nearly everything Draw map can do: relief
+  over heights in colours of its own, contours cut by ice and rock, slope classes, crevasses,
+  a height profile, an overview map with Switzerland standing out, an inset, notes, a legend
+  under the map and a PDF for print. Its data is made by `tools/make_jungfrau.py`.
+- **A new example, `isle_of_valda.ographis`**: a detailed map in the old style of a made-up
+  island, with hills and hachures, forests and marsh in their old symbols, rivers found
+  from the heights and named after their mouths, roads the way of least cost, seas named
+  along curves, compass roses with their rhumb lines, a cartouche and the letters of IM
+  FELL English, a typeface of the 1670s (SIL Open Font License). Its data is made by
+  `tools/make_valda.py`.
+
 ## 0.97.4
 
 - **QGIS styles on layers.** A layer of Draw map, the QGIS project, the web map and SLD

@@ -28,7 +28,7 @@
     {
       "id": "sex",
       "type": "JsonExploder",
-      "x": 560,
+      "x": 574,
       "y": 40,
       "params": {
         "attribute": "values",
@@ -40,7 +40,7 @@
     {
       "id": "total",
       "type": "Tester",
-      "x": 820,
+      "x": 848,
       "y": 40,
       "params": {
         "test": "\"v.gender\" = 'T'"
@@ -50,7 +50,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1080,
+      "x": 1108,
       "y": 40,
       "params": {
         "path": "out/kolada.csv"

@@ -84,6 +84,7 @@ pub mod surface_fit;
 pub mod tanaka;
 pub mod terrain;
 pub mod thematic;
+pub mod tidy;
 pub mod tiles3d;
 pub mod tiles3d_write;
 pub mod toolmaking;

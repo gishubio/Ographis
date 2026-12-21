@@ -65,7 +65,9 @@ The program draws it on a canvas, and `og run model.ographis` runs it from the c
 - **Coordinate systems** are written `EPSG:3006` (SWEREF 99 TM) or `EPSG:4326` (degrees).
 - **An input port may take several connections**; their streams are put together.
 - **x and y** place the nodes on the canvas. Put them about 260 apart from left to right,
-  in the order the data flows.
+  in the order the data flows, and then run `og tidy model.ographis`: it moves them apart
+  where a node or its comment would lie over another, and keeps their order. The examples
+  are tested for it.
 - Keep the names of the tools on the nodes, so that it shows which tools a model uses: do
   not give a node a `name`. Say what it does in this model in its `comment`.
 

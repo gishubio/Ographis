@@ -40,6 +40,7 @@ five models.
 | Switch a node off | Right-click it and choose *Disable*. It does not run and lets nothing through |
 | Play an animation | Click a node whose stream has frames, as Animate positions, or a picture with frames, as Draw map or Render 3D scene with *Frames by*. A bar over the map plays and pauses them, steps a frame at a time, drags to a frame and sets how many a second, with the time of each frame. The map and the 3D view stand still while the frames change |
 | Let a tool go on past features it cannot handle | Tick *Send what it fails on to Rejected* at the foot of its form. The features it stops on, such as a text in a calculation, go to the new port Rejected with why in rejected_why, and the tool works on the rest. When it stops on every feature, the setup is at fault and the run stops as before |
+| Make a node wider or narrower | Drag its right edge, between its ports: its settings are written at that width, on fewer lines or more. The width is kept in the model. *As wide as it needs* in the menu of the node lets it go back |
 | Comment a node | Write in *Comment* in its form. The comment is shown in a box above the node, with a thin line to it. Drag the box to move it and an edge or a corner to resize it, down to the width of its longest word. It starts as high as its text. It follows when the node is moved |
 | Add a free-standing note | Edit → Add a note, or *Note* in the list on the left. Write the text in the panel on the right. Drag any edge or corner of the note to make it larger or smaller, as with the comment of a node |
 | Open a link in a comment or a note | Click it. Addresses that start with `https://`, `http://` or `www.` are underlined and open in the browser |
@@ -250,6 +251,7 @@ og schema                              a JSON Schema of the model format
 og connections                         the database connections of the settings, without passwords
 og picture <model> <file.png|.jpg|.webp|.pdf>
                                        the model drawn as on the canvas, for documentation
+og tidy <model> [out]                  the model laid out so that nothing lies over anything else
 og doc <model> [file.html]             the model described as one web page
 og formats [--html file]               the formats read and written, and whether GDAL or Ographis handles them
 og doctor                              tests GDAL and PROJ in the installation

@@ -2,73 +2,80 @@
   "format": "ographis/1",
   "name": "Terrain in 16 colours",
   "description": "The made-up terrain as on a home computer of the 1980s: coarse pixels, ten bands of height in the colours of a 16-colour palette, the lakes in blue, on a dark blue screen with a light blue border and a title as the start screen of the time.",
-  "variables": [],
   "nodes": [
     {
       "id": "dem",
       "type": "Reader",
-      "x": 40,
-      "y": 40,
-      "comment": "The made-up terrain, 20 m cells",
+      "name": "Input",
+      "x": 40.0,
+      "y": 40.0,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
-      }
-    },
-    {
-      "id": "chunky",
-      "type": "RasterResampler",
-      "x": 310,
-      "y": 40,
-      "comment": "Coarse pixels: 100 m, 128 × 96 of them",
-      "params": {
-        "factor": "5",
-        "method": "mean"
-      }
-    },
-    {
-      "id": "bands",
-      "type": "RasterCalculator",
-      "x": 580,
-      "y": 40,
-      "comment": "Ten bands of height",
-      "params": {
-        "expression": "CASE WHEN A < 45 THEN 1 WHEN A < 55 THEN 2 WHEN A < 65 THEN 3 WHEN A < 80 THEN 4 WHEN A < 100 THEN 5 WHEN A < 125 THEN 6 WHEN A < 160 THEN 7 WHEN A < 200 THEN 8 WHEN A < 235 THEN 9 ELSE 10 END"
-      }
+      },
+      "comment": "The made-up terrain, 20 m cells",
+      "comment_box": [
+        -33.0,
+        -41.0,
+        186.0,
+        26.0
+      ]
     },
     {
       "id": "water",
       "type": "Reader",
-      "x": 850,
-      "y": 40,
-      "comment": "Lakes and the river",
+      "name": "Input",
+      "x": 46.0,
+      "y": 271.0,
       "params": {
         "path": "water.geojson"
-      }
+      },
+      "comment": "Lakes and the river"
+    },
+    {
+      "id": "chunky",
+      "type": "RasterResampler",
+      "name": "Resample raster",
+      "x": 310.0,
+      "y": 40.0,
+      "params": {
+        "factor": "5",
+        "method": "mean"
+      },
+      "comment": "Coarse pixels: 100 m, 128 × 96 of them",
+      "comment_box": [
+        2.0,
+        -55.0,
+        134.0,
+        42.0
+      ]
+    },
+    {
+      "id": "bands",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 517.0,
+      "y": 40.0,
+      "params": {
+        "expression": "CASE WHEN A < 45 THEN 1 WHEN A < 55 THEN 2 WHEN A < 65 THEN 3 WHEN A < 80 THEN 4 WHEN A < 100 THEN 5 WHEN A < 125 THEN 6 WHEN A < 160 THEN 7 WHEN A < 200 THEN 8 WHEN A < 235 THEN 9 ELSE 10 END"
+      },
+      "comment": "Ten bands of height",
+      "comment_box": [
+        19.0,
+        -44.0,
+        121.0,
+        26.0
+      ]
     },
     {
       "id": "screen",
       "type": "MapRenderer",
-      "x": 1120,
-      "y": 40,
-      "comment": "The screen",
+      "name": "Draw map",
+      "x": 787.0,
+      "y": 218.0,
       "params": {
-        "width": "1600",
-        "margin": "5",
         "background": "colour",
         "background_colour": "#0088ff",
-        "map_frame": "none",
-        "title": "**** OGRAPHIS 64 BASIC V2 ****",
-        "subtitle": "64K RAM SYSTEM  38911 HEIGHT BYTES FREE.  READY.",
-        "title_place": "top-center",
-        "title_fill": "#0000aaff",
-        "title_line": "#0088ff",
-        "title_colour": "#0088ff",
-        "subtitle_colour": "#0088ff",
-        "legend": "bottom-right",
-        "legend_title": "HEIGHT",
-        "legend_fill": "#aaffeeee",
-        "legend_line": "#0000aa",
         "layers": [
           {
             "from": "water:Output",
@@ -134,29 +141,51 @@
               ]
             ]
           }
-        ]
-      }
+        ],
+        "legend": "bottom-right",
+        "legend_fill": "#aaffeeee",
+        "legend_line": "#0000aa",
+        "legend_title": "HEIGHT",
+        "map_frame": "none",
+        "margin": "5",
+        "subtitle": "64K RAM SYSTEM  38911 HEIGHT BYTES FREE.  READY.",
+        "subtitle_colour": "#0088ff",
+        "title": "**** OGRAPHIS 64 BASIC V2 ****",
+        "title_colour": "#0088ff",
+        "title_fill": "#0000aaff",
+        "title_line": "#0088ff",
+        "title_place": "top-center",
+        "width": "1600"
+      },
+      "comment": "The screen"
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 40,
-      "y": 210,
-      "comment": "The picture",
+      "name": "Output",
+      "x": 980.0,
+      "y": 222.0,
       "params": {
         "path": "out/terrain_64.png"
-      }
+      },
+      "comment": "PNG",
+      "comment_box": [
+        30.0,
+        -40.0,
+        40.0,
+        26.0
+      ]
     }
   ],
   "edges": [
     {
       "from": [
-        "dem",
-        "Output"
+        "bands",
+        "Raster"
       ],
       "to": [
-        "chunky",
-        "Raster"
+        "screen",
+        "Layers"
       ]
     },
     {
@@ -171,22 +200,12 @@
     },
     {
       "from": [
-        "water",
+        "dem",
         "Output"
       ],
       "to": [
-        "screen",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "bands",
+        "chunky",
         "Raster"
-      ],
-      "to": [
-        "screen",
-        "Layers"
       ]
     },
     {
@@ -198,6 +217,44 @@
         "png",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "water",
+        "Output"
+      ],
+      "to": [
+        "screen",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -13.0,
+      "y": -45.0,
+      "w": 222.0,
+      "h": 423.0,
+      "locked": true
+    },
+    {
+      "name": "Create retro computer map",
+      "x": 290.0,
+      "y": -59.0,
+      "w": 612.0,
+      "h": 403.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 960.0,
+      "y": 138.0,
+      "w": 141.0,
+      "h": 178.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

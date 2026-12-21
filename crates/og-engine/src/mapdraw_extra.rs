@@ -318,15 +318,67 @@ pub(super) fn shields(pixmap: &mut Canvas, table: &Table, style: &LayerStyle, to
     }
 }
 
+/// The lines of a geometry, each on its own.
+pub(super) fn lines_of(g: &Geometry<f64>) -> Vec<geo::LineString<f64>> {
+    match g {
+        Geometry::LineString(l) => vec![l.clone()],
+        Geometry::MultiLineString(m) => m.0.clone(),
+        Geometry::Line(l) => vec![geo::LineString::from(*l)],
+        Geometry::GeometryCollection(c) => c.0.iter().flat_map(lines_of).collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// Teeth along a line in pixels, as a thrust is drawn: small filled triangles on its left as
+/// it is drawn, or on its right, on the side of the rocks that were pushed over.
+pub(super) fn teeth(pixmap: &mut Canvas, pts: &[(f32, f32)], width: f32, colour: [u8; 4], right: bool) {
+    let w = width.max(0.6);
+    let (every, base, high) = ((w * 9.0).max(9.0), (w * 3.2).max(3.2), (w * 2.8).max(2.8));
+    let side = if right { -1.0 } else { 1.0 };
+    let mut pb = PathBuilder::new();
+    // From half a step in, a tooth every step along the line.
+    let mut next = every / 2.0;
+    let mut walked = 0.0f32;
+    for seg in pts.windows(2) {
+        let (a, b) = (seg[0], seg[1]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        if len <= 0.0 {
+            continue;
+        }
+        let (dx, dy) = ((b.0 - a.0) / len, (b.1 - a.1) / len);
+        // Left of the way the line runs, on a picture with y downwards.
+        let (nx, ny) = (dy * side, -dx * side);
+        while next <= walked + len {
+            let t = next - walked;
+            let (cx, cy) = (a.0 + dx * t, a.1 + dy * t);
+            pb.move_to(cx - dx * base / 2.0, cy - dy * base / 2.0);
+            pb.line_to(cx + dx * base / 2.0, cy + dy * base / 2.0);
+            pb.line_to(cx + nx * high, cy + ny * high);
+            pb.close();
+            next += every;
+        }
+        walked += len;
+    }
+    if let Some(p) = pb.finish() {
+        pixmap.fill_path(&p, &paint(colour), FillRule::Winding, Transform::identity(), None);
+    }
+}
+
 /// The symbols of a pattern over an area, `area` in pixels with `b` its bounds: tufts of
 /// marsh, trees, orchards in rows, rock and sand, on a staggered lattice `every` apart.
 pub(super) fn symbol_pattern(pixmap: &mut Canvas, area: &geo::Polygon<f64>, b: geo::Rect<f64>, kind: &str, every: f32, colour: [u8; 4]) {
     use geo::Contains;
     let step = match kind {
         "sand" => every.max(3.0) * 0.6,
-        "marsh" | "conifers" | "deciduous" | "orchard" => every.max(6.0) * 1.8,
+        "scree" => every.max(3.0) * 0.9,
+        "marsh" | "conifers" | "deciduous" | "orchard" | "ice" => every.max(6.0) * 1.8,
+        "volcanic" | "granite" => every.max(4.0) * 1.5,
+        "limestone" => every.max(4.0) * 1.6,
         _ => every.max(4.0) * 1.4,
     } as f64;
+    // The symbols of geological maps stand in even rows, as they are drawn by hand with a
+    // stencil; the rest of the symbols a little uneven, as in nature.
+    let even = matches!(kind, "orchard" | "volcanic" | "granite" | "limestone");
     let s = step as f32;
     let (mut lines, mut dots) = (PathBuilder::new(), PathBuilder::new());
     let mut row = 0u32;
@@ -338,7 +390,7 @@ pub(super) fn symbol_pattern(pixmap: &mut Canvas, area: &geo::Polygon<f64>, b: g
         let mut col = 0u32;
         while x <= b.max().x {
             let h = ((col.wrapping_mul(73_856_093) ^ row.wrapping_mul(19_349_663)) % 1000) as f32 / 1000.0;
-            let (jx, jy) = if kind == "orchard" { (0.0, 0.0) } else { ((h - 0.5) * s * 0.35, (((h * 7.0) % 1.0) - 0.5) * s * 0.3) };
+            let (jx, jy) = if even { (0.0, 0.0) } else { ((h - 0.5) * s * 0.35, (((h * 7.0) % 1.0) - 0.5) * s * 0.3) };
             let (px, py) = (x as f32 + jx, y as f32 + jy);
             if area.contains(&geo::Point::new(px as f64, py as f64)) {
                 match kind {
@@ -383,6 +435,45 @@ pub(super) fn symbol_pattern(pixmap: &mut Canvas, area: &geo::Polygon<f64>, b: g
                             }
                         }
                         lines.close();
+                    }
+                    "ice" => {
+                        // A crevasse: a short stroke, gently bent, across the ice.
+                        let w = s * (0.22 + 0.14 * h);
+                        let a = (h - 0.5) * 0.9;
+                        let (c, sn) = (a.cos(), a.sin());
+                        lines.move_to(px - c * w, py - sn * w);
+                        lines.quad_to(px - sn * w * 0.35, py + c * w * 0.35, px + c * w, py + sn * w);
+                    }
+                    "volcanic" => {
+                        // A small v, as lavas and tuffs are marked.
+                        let w = s * 0.17;
+                        lines.move_to(px - w, py - w);
+                        lines.line_to(px, py + w);
+                        lines.line_to(px + w, py - w);
+                    }
+                    "granite" => {
+                        // A small cross, as granites and other intrusions are marked.
+                        let w = s * 0.16;
+                        lines.move_to(px - w, py);
+                        lines.line_to(px + w, py);
+                        lines.move_to(px, py - w);
+                        lines.line_to(px, py + w);
+                    }
+                    "limestone" => {
+                        // Bricks: a course along the top of each cell and a joint down its
+                        // middle, the joints of each course between those of the one above.
+                        let (w, hgt) = (s * 0.5, s * 0.4);
+                        lines.move_to(px - w, py - hgt);
+                        lines.line_to(px + w, py - hgt);
+                        lines.move_to(px, py - hgt);
+                        lines.line_to(px, py + hgt);
+                    }
+                    "scree" => {
+                        // Stones: dots of every size, now and then a small one beside.
+                        dots.push_circle(px, py, (s * (0.05 + 0.12 * h)).max(0.4));
+                        if h > 0.55 {
+                            dots.push_circle(px + s * 0.3, py + s * 0.18, (s * 0.05).max(0.35));
+                        }
                     }
                     _ => {
                         dots.push_circle(px, py, (s * 0.07).max(0.45));
@@ -565,8 +656,12 @@ pub(super) fn draw_profile(pixmap: &mut Canvas, pr: &Profile, at: (f32, f32)) ->
     }
     let (mut lo, mut hi) = pts.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |a, p| (a.0.min(p.1), a.1.max(p.1)));
     // Under the sea, the surface is the top; on land, the lowest point the bottom of a ground
-    // that is shown down to round steps.
-    let sea = lo < 0.0;
+    // that is shown down to round steps. Land a little below the sea, as fens and polders
+    // are, is still land.
+    let sea = lo < -0.05 * (hi - lo).max(1.0);
+    if !sea {
+        lo = lo.max(0.0);
+    }
     if sea {
         hi = hi.max(0.0);
     }
@@ -624,7 +719,39 @@ pub(super) fn draw_profile(pixmap: &mut Canvas, pr: &Profile, at: (f32, f32)) ->
     ground.line_to(px1, py1);
     ground.close();
     if let Some(p) = ground.finish() {
-        pixmap.fill_path(&p, &paint([0xd9, 0xc8, 0xa4, 255]), FillRule::Winding, Transform::identity(), None);
+        // Coloured by what it crosses, the ground crosses nothing where it is under water.
+        let base = if pr.bands.is_empty() { [0xd9, 0xc8, 0xa4, 255] } else { [0xdd, 0xe6, 0xea, 255] };
+        pixmap.fill_path(&p, &paint(base), FillRule::Winding, Transform::identity(), None);
+    }
+    // The ground in the colours of what the line crosses, each stretch down from the line,
+    // with its name in it where it has room.
+    let mut named_right = f32::NEG_INFINITY;
+    for (d0, d1, colour, name) in &pr.bands {
+        let mut pb = PathBuilder::new();
+        let (xa, _) = at_xy(*d0, 0.0);
+        pb.move_to(xa, py1);
+        let step = (total / 600.0).max(1e-9);
+        let mut d = *d0;
+        while d < *d1 {
+            let (x, y) = at_xy(d, height_along(&pts, d));
+            pb.line_to(x, y);
+            d += step;
+        }
+        let (xb, yb) = at_xy(*d1, height_along(&pts, *d1));
+        pb.line_to(xb, yb);
+        pb.line_to(xb, py1);
+        pb.close();
+        if let Some(p) = pb.finish() {
+            pixmap.fill_path(&p, &paint(*colour), FillRule::Winding, Transform::identity(), None);
+        }
+        let nw = t.width(name, size * 0.8, false);
+        let mid = (xa + xb) / 2.0;
+        if !name.is_empty() && xb - xa > nw + size * 0.5 && mid - nw / 2.0 > named_right + size * 0.3 {
+            let light = (0.299 * colour[0] as f32 + 0.587 * colour[1] as f32 + 0.114 * colour[2] as f32) > 120.0;
+            let ink_on = if light { [0x2a, 0x24, 0x1e] } else { [0xff, 0xff, 0xff] };
+            write_text(pixmap, &t, name, mid, py1 - size * 0.45, size * 0.8, false, ink_on, 0.5);
+            named_right = mid + nw / 2.0;
+        }
     }
     if let Some(p) = line.finish() {
         pixmap.stroke_path(
@@ -718,7 +845,7 @@ fn height_along(pts: &[(f64, f64)], d: f64) -> f64 {
 /// The start and the end of the line of a height profile on the map, marked A and B.
 pub(super) fn profile_ends(pixmap: &mut Canvas, pr: &Profile, to_px: &dyn Fn(f64, f64) -> (f32, f32)) -> Result<()> {
     let t = crate::chart::Text::new()?;
-    let size = (pixmap.width().min(pixmap.height()) as f32 / 800.0).clamp(0.7, 3.0) * 11.0;
+    let size = super::ui_k_by(pixmap.width() as f32, pixmap.height() as f32, 800.0, 0.7, 3.0) * 11.0;
     for (p, name) in pr.ends.iter().zip(["A", "B"]) {
         let (x, y) = to_px(p.0, p.1);
         end_mark(pixmap, &t, name, x, y, size)?;
@@ -1057,7 +1184,7 @@ mod tests {
     fn symbols_fill_an_area_and_colours_are_seen_as_others_see_them() {
         let area = polygon![(x: 0.0, y: 0.0), (x: 100.0, y: 0.0), (x: 100.0, y: 100.0), (x: 0.0, y: 100.0), (x: 0.0, y: 0.0)];
         let b = geo::Rect::new((0.0, 0.0), (100.0, 100.0));
-        for kind in ["marsh", "conifers", "deciduous", "orchard", "rock", "sand"] {
+        for kind in ["marsh", "conifers", "deciduous", "orchard", "rock", "sand", "ice", "scree", "volcanic", "granite", "limestone"] {
             let mut c = Canvas::new(100, 100, false).unwrap();
             symbol_pattern(&mut c, &area, b, kind, 8.0, [0, 0, 0, 255]);
             let inked = colours(&c).iter().filter(|p| p[3] > 0).count();

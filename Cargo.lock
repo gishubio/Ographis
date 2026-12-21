@@ -4393,7 +4393,7 @@ dependencies = [
 
 [[package]]
 name = "og-cli"
-version = "0.97.4"
+version = "0.97.5"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "og-engine"
-version = "0.97.4"
+version = "0.97.5"
 dependencies = [
  "ab_glyph",
  "acadrust",
@@ -4453,7 +4453,7 @@ dependencies = [
 
 [[package]]
 name = "og-gdal"
-version = "0.97.4"
+version = "0.97.5"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4476,7 +4476,7 @@ dependencies = [
 
 [[package]]
 name = "og-gui"
-version = "0.97.4"
+version = "0.97.5"
 dependencies = [
  "arboard",
  "chrono",

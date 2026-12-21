@@ -255,7 +255,7 @@ fn the_stops_example_shows_what_is_new() {
     let row = |i: usize| t.features[i].attrs.iter().map(|v| v.to_text()).collect::<Vec<_>>();
     // The first four characters of the file name, the name from the joined table, and the id without spaces.
     assert_eq!(row(1)[4..7], ["1494", "Lidköping", "1494-Nyastadenstorg"]);
-    assert_eq!(row(6)[4..7], ["1496", "Skövde", "1496-Skaraborgssjukhus"]);
+    assert_eq!(row(6)[4..7], ["1496", "Skövde", "1496-Sjukhuset"]);
     assert_eq!(row(0)[7], chrono_today());
     // Both writers wrote: a sheet without geometry and a layer with points.
     let dir = h.state().base_dir();

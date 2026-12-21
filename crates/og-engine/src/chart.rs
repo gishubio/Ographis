@@ -220,16 +220,19 @@ pub(crate) struct Text {
     regular: FontArc,
     bold: FontArc,
     mono: FontArc,
+    /// For letters a font of one's own does not have, such as ′ in an old typeface: the
+    /// built-in one.
+    fallback: Option<FontArc>,
 }
 
 thread_local! {
     /// The font of a map being drawn on this thread, in place of the built-in one.
-    static OWN: std::cell::RefCell<Option<FontArc>> = const { std::cell::RefCell::new(None) };
+    static OWN: std::cell::RefCell<Option<(FontArc, FontArc)>> = const { std::cell::RefCell::new(None) };
 }
 
 /// While it lives, text on this thread is in the font of this file, such as the font of a
 /// map; then as before.
-pub(crate) struct OwnFont(Option<FontArc>);
+pub(crate) struct OwnFont(Option<(FontArc, FontArc)>);
 
 impl Drop for OwnFont {
     fn drop(&mut self) {
@@ -244,32 +247,63 @@ pub(crate) fn own_font(path: &str) -> Result<OwnFont> {
     let before = OWN.with(|o| o.borrow().clone());
     if !path.trim().is_empty() {
         let bytes = std::fs::read(path.trim()).map_err(|e| GbError(format!("The font {} cannot be read: {}", path.trim(), e)))?;
-        let f = FontArc::try_from_vec(bytes).map_err(|_| GbError("The font cannot be read: choose a TTF or an OTF file.".into()))?;
+        let f = regular_and_bold(bytes)?;
         OWN.with(|o| *o.borrow_mut() = Some(f));
     }
     Ok(OwnFont(before))
+}
+
+/// The regular and the bold of a font file: of a variable font with a weight, the bold at a
+/// weight of 650, a little heavier than semibold; of any other the same letters for both.
+fn regular_and_bold(bytes: Vec<u8>) -> Result<(FontArc, FontArc)> {
+    weighted(bytes, 0.0)
+}
+
+/// As `regular_and_bold`, with the regular of a variable font at a weight of its own, such as
+/// 500 for a little heavier, and the bold heavier than that. 0: regular, 400, as text is
+/// written, also of a font whose own weight is lighter, such as Source Sans 3 at 200.
+fn weighted(bytes: Vec<u8>, weight: f32) -> Result<(FontArc, FontArc)> {
+    use ab_glyph::VariableFont;
+    let bad = |_| GbError("The font cannot be read: choose a TTF or an OTF file.".into());
+    let mut regular = ab_glyph::FontVec::try_from_vec(bytes.clone()).map_err(bad)?;
+    let mut bold = ab_glyph::FontVec::try_from_vec(bytes).map_err(bad)?;
+    let axis = bold.variations().into_iter().find(|v| &v.tag == b"wght");
+    let weight = if weight > 0.0 { weight } else { 400.0 };
+    if let Some(a) = axis.as_ref() {
+        regular.set_variation(b"wght", weight.clamp(a.min_value, a.max_value));
+    }
+    let heavier = axis.map(|v| (weight + 250.0).max(650.0).clamp(v.min_value, v.max_value));
+    let regular = FontArc::new(regular);
+    let bold = match heavier {
+        Some(w) if bold.set_variation(b"wght", w) => FontArc::new(bold),
+        _ => regular.clone(),
+    };
+    Ok((regular, bold))
 }
 
 impl Text {
     pub(crate) fn new() -> Result<Text> {
         let f = |b: &'static [u8]| FontArc::try_from_slice(b).map_err(|_| GbError("The built-in font cannot be read.".into()));
         let mono = f(MONO)?;
-        if let Some(own) = OWN.with(|o| o.borrow().clone()) {
-            return Ok(Text { regular: own.clone(), bold: own, mono });
+        if let Some((regular, bold)) = OWN.with(|o| o.borrow().clone()) {
+            return Ok(Text { regular, bold, mono, fallback: Some(f(REGULAR)?) });
         }
-        Ok(Text { regular: f(REGULAR)?, bold: f(SEMIBOLD)?, mono })
+        Ok(Text { regular: f(REGULAR)?, bold: f(SEMIBOLD)?, mono, fallback: None })
     }
 
-    /// Text in letters of a font file of one's own, such as a TTF or an OTF: the same letters
-    /// whether bold or not, as the file has them.
+    /// Text in letters of a font file of one's own, such as a TTF or an OTF: bold heavier in a
+    /// variable font with a weight, else the same letters whether bold or not.
     pub(crate) fn with_font(bytes: Vec<u8>) -> Result<Text> {
-        let own = FontArc::try_from_vec(bytes).map_err(|_| GbError("The font cannot be read: choose a TTF or an OTF file.".into()))?;
-        let built_in = Text::new()?;
-        Ok(Text { regular: own.clone(), bold: own, mono: built_in.mono })
+        Text::with_font_weight(bytes, 0.0)
     }
 
-    fn font(&self, bold: bool) -> &FontArc {
-        self.face(if bold { Face::Bold } else { Face::Regular })
+    /// As `with_font`, with the letters of a variable font at a weight, such as 300 for light
+    /// or 600 for semibold. 0: regular, 400; a font without weights is as it is.
+    pub(crate) fn with_font_weight(bytes: Vec<u8>, weight: f32) -> Result<Text> {
+        let (regular, bold) = weighted(bytes, weight)?;
+        let built_in = Text::new()?;
+        let fallback = Some(FontArc::try_from_slice(REGULAR).map_err(|_| GbError("The built-in font cannot be read.".into()))?);
+        Ok(Text { regular, bold, mono: built_in.mono, fallback })
     }
 
     fn face(&self, face: Face) -> &FontArc {
@@ -284,17 +318,33 @@ impl Text {
         self.width_in(s, size, if bold { Face::Bold } else { Face::Regular })
     }
 
+    /// The font a letter is written in, and its glyph there: the font of the face, or the
+    /// built-in one when the face has no such letter. Whether it is the fallback.
+    fn letter(&self, face: Face, ch: char) -> (&FontArc, ab_glyph::GlyphId, bool) {
+        let font = self.face(face);
+        let id = font.glyph_id(ch);
+        if id.0 == 0 && !ch.is_whitespace() {
+            if let Some(fb) = &self.fallback {
+                let fid = fb.glyph_id(ch);
+                if fid.0 != 0 {
+                    return (fb, fid, true);
+                }
+            }
+        }
+        (font, id, false)
+    }
+
     pub(crate) fn width_in(&self, s: &str, size: f32, face: Face) -> f32 {
-        let font = self.face(face).as_scaled(PxScale::from(size));
         let mut w = 0.0;
-        let mut last = None;
+        let mut last: Option<(ab_glyph::GlyphId, bool)> = None;
         for ch in s.chars() {
-            let id = font.glyph_id(ch);
-            if let Some(prev) = last {
+            let (font, id, other) = self.letter(face, ch);
+            let font = font.as_scaled(PxScale::from(size));
+            if let Some((prev, _)) = last.filter(|l| l.1 == other) {
                 w += font.kern(prev, id);
             }
             w += font.h_advance(id);
-            last = Some(id);
+            last = Some((id, other));
         }
         w
     }
@@ -321,20 +371,20 @@ impl Text {
     /// As draw, in the letters given.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn draw_in(&self, pm: &mut Pixmap, s: &str, x: f32, y: f32, size: f32, face: Face, rgb: [u8; 3], align: f32) {
-        let font = self.face(face).as_scaled(PxScale::from(size));
         let mut pen = x - self.width_in(s, size, face) * align;
-        let mut last = None;
+        let mut last: Option<(ab_glyph::GlyphId, bool)> = None;
         let (w, h) = (pm.width() as i32, pm.height() as i32);
         let data = pm.data_mut();
         for ch in s.chars() {
-            let id = font.glyph_id(ch);
-            if let Some(prev) = last {
+            let (base, id, other) = self.letter(face, ch);
+            let font = base.as_scaled(PxScale::from(size));
+            if let Some((prev, _)) = last.filter(|l| l.1 == other) {
                 pen += font.kern(prev, id);
             }
             let glyph = id.with_scale_and_position(PxScale::from(size), ab_glyph::point(pen, y));
             pen += font.h_advance(id);
-            last = Some(id);
-            let Some(outline) = self.face(face).outline_glyph(glyph) else { continue };
+            last = Some((id, other));
+            let Some(outline) = base.outline_glyph(glyph) else { continue };
             let b = outline.px_bounds();
             outline.draw(|gx, gy, cov| {
                 let (px, py) = (b.min.x as i32 + gx as i32, b.min.y as i32 + gy as i32);
@@ -358,15 +408,15 @@ impl Text {
     /// and y downwards, as a picture has it: to be filled, given an edge, turned and moved.
     pub(crate) fn path(&self, s: &str, size: f32, bold: bool) -> Option<tiny_skia::Path> {
         use ab_glyph::OutlineCurve;
-        let font = self.font(bold);
-        let scaled = font.as_scaled(PxScale::from(size));
-        let (kx, ky) = (scaled.h_scale_factor(), scaled.v_scale_factor());
+        let face = if bold { Face::Bold } else { Face::Regular };
         let mut pb = PathBuilder::new();
         let mut pen = 0.0f32;
-        let mut last = None;
+        let mut last: Option<(ab_glyph::GlyphId, bool)> = None;
         for ch in s.chars() {
-            let id = scaled.glyph_id(ch);
-            if let Some(prev) = last {
+            let (font, id, other) = self.letter(face, ch);
+            let scaled = font.as_scaled(PxScale::from(size));
+            let (kx, ky) = (scaled.h_scale_factor(), scaled.v_scale_factor());
+            if let Some((prev, _)) = last.filter(|l| l.1 == other) {
                 pen += scaled.kern(prev, id);
             }
             if let Some(outline) = font.outline(id) {
@@ -406,7 +456,7 @@ impl Text {
                 }
             }
             pen += scaled.h_advance(id);
-            last = Some(id);
+            last = Some((id, other));
         }
         pb.finish()
     }

@@ -17,7 +17,7 @@
       "type": "Reader",
       "comment": "Routes. Input: the routes",
       "x": 20,
-      "y": 140,
+      "y": 217,
       "params": {
         "path": "routes.shp"
       }
@@ -27,7 +27,7 @@
       "type": "Reader",
       "comment": "Towns. Input: the towns, in degrees",
       "x": 20,
-      "y": 260,
+      "y": 430,
       "params": {
         "path": "towns.csv",
         "crs": "EPSG:4326"
@@ -79,7 +79,7 @@
       "type": "WebMapWriter",
       "comment": "Web map with MapLibre. Web map output: the same with MapLibre GL, drawn by the graphics card, in out/web_map_gl",
       "x": 300,
-      "y": 200,
+      "y": 277,
       "params": {
         "path": "out/web_map_gl",
         "format": "webmap",

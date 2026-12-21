@@ -29,7 +29,7 @@
     {
       "id": "hits",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -40,7 +40,7 @@
     {
       "id": "xy",
       "type": "JsonExtractor",
-      "x": 540,
+      "x": 569,
       "y": 40,
       "params": {
         "attribute": "workplace_address.coordinates",
@@ -60,7 +60,7 @@
     {
       "id": "points",
       "type": "PointCreator",
-      "x": 800,
+      "x": 844,
       "y": 40,
       "params": {
         "x": "lon",
@@ -72,7 +72,7 @@
     {
       "id": "keep",
       "type": "AttributeKeeper",
-      "x": 1060,
+      "x": 1119,
       "y": 40,
       "params": {
         "keep": [
@@ -91,7 +91,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1320,
+      "x": 1394,
       "y": 40,
       "params": {
         "path": "out/job_ads.gpkg"

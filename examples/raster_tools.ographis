@@ -6,8 +6,9 @@
     {
       "id": "dem",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
@@ -17,8 +18,9 @@
     {
       "id": "water",
       "type": "Reader",
-      "x": 20,
-      "y": 240,
+      "name": "Input",
+      "x": 20.0,
+      "y": 257.0,
       "params": {
         "path": "water.geojson"
       },
@@ -27,31 +29,75 @@
     {
       "id": "lookouts",
       "type": "Reader",
-      "x": 20,
-      "y": 420,
+      "name": "Input",
+      "x": 20.0,
+      "y": 516.0,
       "params": {
+        "crs": "EPSG:3006",
         "path": "lookouts.csv",
         "x": "x",
-        "y": "y",
-        "crs": "EPSG:3006"
+        "y": "y"
       },
       "comment": "Lookouts"
     },
     {
       "id": "slope",
       "type": "TerrainAnalyzer",
-      "x": 280,
-      "y": 20,
+      "name": "Slope and aspect",
+      "x": 280.0,
+      "y": 20.0,
       "params": {
         "measure": "slope"
       },
       "comment": "Slope"
     },
     {
+      "id": "distance",
+      "type": "DistanceRaster",
+      "name": "Distance raster",
+      "x": 280.0,
+      "y": 317.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Like",
+            "Features"
+          ]
+        },
+        "reach": "2000"
+      },
+      "comment": "Distance to water"
+    },
+    {
+      "id": "view",
+      "type": "Viewshed",
+      "name": "Visible area",
+      "x": 280.0,
+      "y": 613.0,
+      "params": {
+        "eye": "eye",
+        "radius": "4000"
+      },
+      "comment": "Seen from the lookouts"
+    },
+    {
+      "id": "heights",
+      "type": "RasterSampler",
+      "name": "Values from raster",
+      "x": 280.0,
+      "y": 832.0,
+      "params": {
+        "method": "bilinear",
+        "name": "height"
+      },
+      "comment": "Height of each lookout"
+    },
+    {
       "id": "classes",
       "type": "RasterReclassifier",
-      "x": 540,
-      "y": 20,
+      "name": "Reclassify raster",
+      "x": 555.0,
+      "y": 20.0,
       "params": {
         "ranges": [
           [
@@ -74,105 +120,92 @@
       "comment": "Flat, sloping, steep"
     },
     {
+      "id": "lake_slopes",
+      "type": "RasterSampler",
+      "name": "Values from raster",
+      "x": 555.0,
+      "y": 217.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Raster",
+            "Features"
+          ]
+        },
+        "areas": "stats",
+        "prefix": "slope_",
+        "stats": "mean, max"
+      },
+      "comment": "Mean slope of each lake"
+    },
+    {
       "id": "areas",
       "type": "RasterPolygonizer",
-      "x": 800,
-      "y": 20,
+      "name": "Raster to areas",
+      "x": 830.0,
+      "y": 20.0,
       "params": {
-        "name": "class",
-        "merge": "yes"
+        "merge": "yes",
+        "name": "class"
       },
       "comment": "Slope classes as areas"
     },
     {
+      "id": "out_lakes",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1088.0,
+      "y": 215.0,
+      "params": {
+        "path": "out/lake_slopes.gpkg"
+      },
+      "comment": "Lakes",
+      "comment_box": [
+        32.0,
+        -44.0,
+        46.0,
+        26.0
+      ]
+    },
+    {
       "id": "out_areas",
       "type": "Writer",
-      "x": 1060,
-      "y": 20,
+      "name": "Output",
+      "x": 1090.0,
+      "y": 20.0,
       "params": {
         "path": "out/slope_classes.gpkg"
       },
       "comment": "Slope classes"
     },
     {
-      "id": "lake_slopes",
-      "type": "RasterSampler",
-      "x": 540,
-      "y": 200,
-      "params": {
-        "stats": "mean, max",
-        "prefix": "slope_",
-        "areas": "stats"
-      },
-      "comment": "Mean slope of each lake"
-    },
-    {
-      "id": "out_lakes",
-      "type": "Writer",
-      "x": 800,
-      "y": 200,
-      "params": {
-        "path": "out/lake_slopes.gpkg"
-      },
-      "comment": "Lakes"
-    },
-    {
-      "id": "distance",
-      "type": "DistanceRaster",
-      "x": 280,
-      "y": 300,
-      "params": {
-        "reach": "2000"
-      },
-      "comment": "Distance to water"
-    },
-    {
       "id": "out_distance",
       "type": "Writer",
-      "x": 540,
-      "y": 340,
+      "name": "Output",
+      "x": 1093.0,
+      "y": 431.0,
       "params": {
         "path": "out/distance_to_water.tif"
       },
       "comment": "Distance raster"
     },
     {
-      "id": "view",
-      "type": "Viewshed",
-      "x": 280,
-      "y": 480,
-      "params": {
-        "eye": "eye",
-        "radius": "4000"
-      },
-      "comment": "Seen from the lookouts"
-    },
-    {
       "id": "out_view",
       "type": "Writer",
-      "x": 540,
-      "y": 480,
+      "name": "Output",
+      "x": 1093.0,
+      "y": 608.0,
       "params": {
         "path": "out/visible.tif"
       },
       "comment": "Visible area"
     },
     {
-      "id": "heights",
-      "type": "RasterSampler",
-      "x": 280,
-      "y": 640,
-      "params": {
-        "name": "height",
-        "method": "bilinear"
-      },
-      "comment": "Height of each lookout"
-    },
-    {
       "id": "out_heights",
       "type": "Writer",
-      "x": 540,
-      "y": 640,
+      "name": "Output",
+      "x": 1093.0,
+      "y": 827.0,
       "params": {
         "path": "out/lookouts.csv"
       },
@@ -180,36 +213,6 @@
     }
   ],
   "edges": [
-    {
-      "from": [
-        "dem",
-        "Output"
-      ],
-      "to": [
-        "slope",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
-        "slope",
-        "Raster"
-      ],
-      "to": [
-        "classes",
-        "Raster"
-      ]
-    },
-    {
-      "from": [
-        "classes",
-        "Raster"
-      ],
-      "to": [
-        "areas",
-        "Raster"
-      ]
-    },
     {
       "from": [
         "areas",
@@ -222,42 +225,12 @@
     },
     {
       "from": [
-        "water",
-        "Output"
-      ],
-      "to": [
-        "lake_slopes",
-        "Features"
-      ]
-    },
-    {
-      "from": [
-        "slope",
+        "classes",
         "Raster"
       ],
       "to": [
-        "lake_slopes",
+        "areas",
         "Raster"
-      ]
-    },
-    {
-      "from": [
-        "lake_slopes",
-        "Output"
-      ],
-      "to": [
-        "out_lakes",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "water",
-        "Output"
-      ],
-      "to": [
-        "distance",
-        "Features"
       ]
     },
     {
@@ -272,12 +245,22 @@
     },
     {
       "from": [
-        "distance",
-        "Raster"
+        "dem",
+        "Output"
       ],
       "to": [
-        "out_distance",
-        "Input"
+        "heights",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "slope",
+        "Heights"
       ]
     },
     {
@@ -292,21 +275,31 @@
     },
     {
       "from": [
-        "lookouts",
-        "Output"
+        "distance",
+        "Raster"
       ],
       "to": [
-        "view",
-        "Places"
+        "out_distance",
+        "Input"
       ]
     },
     {
       "from": [
-        "view",
-        "Raster"
+        "heights",
+        "Output"
       ],
       "to": [
-        "out_view",
+        "out_heights",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lake_slopes",
+        "Output"
+      ],
+      "to": [
+        "out_lakes",
         "Input"
       ]
     },
@@ -322,23 +315,91 @@
     },
     {
       "from": [
-        "dem",
+        "lookouts",
         "Output"
       ],
       "to": [
-        "heights",
+        "view",
+        "Places"
+      ]
+    },
+    {
+      "from": [
+        "slope",
+        "Raster"
+      ],
+      "to": [
+        "classes",
         "Raster"
       ]
     },
     {
       "from": [
-        "heights",
+        "slope",
+        "Raster"
+      ],
+      "to": [
+        "lake_slopes",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "view",
+        "Raster"
+      ],
+      "to": [
+        "out_view",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "water",
         "Output"
       ],
       "to": [
-        "out_heights",
-        "Input"
+        "distance",
+        "Features"
       ]
+    },
+    {
+      "from": [
+        "water",
+        "Output"
+      ],
+      "to": [
+        "lake_slopes",
+        "Features"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1068.0,
+      "y": -68.0,
+      "w": 188.0,
+      "h": 990.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -68.0,
+      "w": 141.0,
+      "h": 691.0,
+      "locked": true
+    },
+    {
+      "name": "Process data",
+      "x": 260.0,
+      "y": -68.0,
+      "w": 717.0,
+      "h": 1026.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

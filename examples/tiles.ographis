@@ -19,7 +19,7 @@
       "id": "dem",
       "type": "Reader",
       "x": 20,
-      "y": 220,
+      "y": 296,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
@@ -30,7 +30,7 @@
       "id": "view",
       "type": "Viewer",
       "x": 300,
-      "y": 120,
+      "y": 196,
       "params": {},
       "comment": "Look at both"
     },
@@ -38,7 +38,7 @@
       "id": "scene",
       "type": "SceneRenderer",
       "x": 300,
-      "y": 260,
+      "y": 372,
       "params": {
         "width": "1200",
         "height": "750",
@@ -55,8 +55,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 560,
-      "y": 260,
+      "x": 575,
+      "y": 372,
       "params": {
         "path": "out/tiles_houses.png"
       },

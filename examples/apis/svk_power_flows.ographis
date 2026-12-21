@@ -7,8 +7,8 @@
       "id": "svk",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": 40.0,
-      "y": 40.0,
+      "x": 40,
+      "y": 40,
       "params": {
         "cache": "disk",
         "url": "'https://data.svk.se/api/3/action/datastore_search?resource_id=4aa94b88-9f42-4f0a-a6a8-8e47aadc782a&limit=32000&sort=start_time_utc&filters=' || url_encode('{\"start_time_utc\": {\"gte\": \"$(day)T00:00:00\", \"lt\": \"' || format_time(date_add('$(day)T00:00:00Z', 1, 'days'), '%Y-%m-%dT%H:%M:%S', 'utc') || '\"}}')"
@@ -19,8 +19,8 @@
       "id": "records",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 320.0,
-      "y": 40.0,
+      "x": 320,
+      "y": 40,
       "params": {
         "attribute": "_response",
         "path": "result.records"
@@ -31,8 +31,8 @@
       "id": "border",
       "type": "AttributeCreator",
       "name": "Create attribute",
-      "x": 600.0,
-      "y": 40.0,
+      "x": 600,
+      "y": 40,
       "params": {
         "expression": "from_bidding_zone || ' → ' || to_bidding_zone",
         "name": "border"
@@ -49,8 +49,8 @@
       "id": "hour",
       "type": "AttributeCreator",
       "name": "Create attribute",
-      "x": 880.0,
-      "y": 40.0,
+      "x": 880,
+      "y": 40,
       "params": {
         "expression": "hour(start_time_utc) + minute(start_time_utc) / 60.0",
         "name": "hour"
@@ -61,8 +61,8 @@
       "id": "mean",
       "type": "StatisticsCalculator",
       "name": "Calculate statistics",
-      "x": 1155.0,
-      "y": -78.0,
+      "x": 1155,
+      "y": -78,
       "params": {
         "attributes": "power",
         "group_by": "border"
@@ -73,8 +73,8 @@
       "id": "from_zone",
       "type": "Tester",
       "name": "Test",
-      "x": 1159.0,
-      "y": 284.0,
+      "x": 1159,
+      "y": 322,
       "params": {
         "test": "from_bidding_zone = '$(zone)'"
       },
@@ -90,8 +90,8 @@
       "id": "lines",
       "type": "ChartDrawer",
       "name": "Draw chart",
-      "x": 1389.0,
-      "y": 284.0,
+      "x": 1434,
+      "y": 322,
       "params": {
         "kind": "lines",
         "note": "Source: Svenska kraftnät Data Service",
@@ -116,8 +116,8 @@
       "id": "bars",
       "type": "ChartDrawer",
       "name": "Draw chart",
-      "x": 1392.0,
-      "y": -79.0,
+      "x": 1437,
+      "y": -79,
       "params": {
         "category": "border",
         "decimals": "0",
@@ -143,8 +143,8 @@
       "id": "png2",
       "type": "Writer",
       "name": "Output",
-      "x": 1678.0,
-      "y": -67.0,
+      "x": 1723,
+      "y": -67,
       "params": {
         "path": "out/power_flows_mean_$(day).png"
       },
@@ -160,8 +160,8 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 1680.0,
-      "y": 281.0,
+      "x": 1725,
+      "y": 319,
       "params": {
         "path": "out/power_flows_$(zone)_$(day).png"
       },
@@ -177,8 +177,8 @@
       "id": "out",
       "type": "Writer",
       "name": "Output",
-      "x": 1687.0,
-      "y": 113.0,
+      "x": 1732,
+      "y": 126,
       "params": {
         "path": "out/power_flows_$(day).csv"
       },
@@ -296,36 +296,36 @@
   "groups": [
     {
       "name": "Output",
-      "x": 1658.0,
-      "y": -156.0,
-      "w": 221.0,
-      "h": 544.0,
+      "x": 1703,
+      "y": -171,
+      "w": 256,
+      "h": 607,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Draw charts",
-      "x": 1369.0,
-      "y": -158.0,
-      "w": 207.0,
-      "h": 549.0,
+      "x": 1414,
+      "y": -170,
+      "w": 250,
+      "h": 614,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Get data",
-      "x": 20.0,
-      "y": -122.0,
-      "w": 219.0,
-      "h": 483.0,
+      "x": 20,
+      "y": -126,
+      "w": 247,
+      "h": 487,
       "locked": true
     },
     {
       "name": "Prepare data for charts",
-      "x": 300.0,
-      "y": -176.0,
-      "w": 1041.0,
-      "h": 599.0,
+      "x": 300,
+      "y": -176,
+      "w": 1086,
+      "h": 642,
       "color": "teal",
       "locked": true
     }
@@ -333,8 +333,8 @@
   "notes": [
     {
       "text": "Task\nDownload data from Svenska Kraftnät and create charts\n\nhttps://data.svk.se/en_GB/blog/api_guide",
-      "x": 764.0,
-      "y": -319.0,
+      "x": 764,
+      "y": -319,
       "w": 343.0,
       "h": 16.0
     }

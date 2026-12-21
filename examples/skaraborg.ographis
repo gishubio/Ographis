@@ -16,7 +16,7 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 232,
+      "x": 295,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -26,7 +26,7 @@
     {
       "id": "clip_towns",
       "type": "Clipper",
-      "x": 656,
+      "x": 845,
       "y": 20,
       "params": {},
       "comment": "Clip towns"
@@ -34,7 +34,7 @@
     {
       "id": "join",
       "type": "FeatureMerger",
-      "x": 868,
+      "x": 1120,
       "y": 20,
       "params": {
         "requestor_key": "municipality",
@@ -45,7 +45,7 @@
     {
       "id": "thousands",
       "type": "AttributeCreator",
-      "x": 1080,
+      "x": 1395,
       "y": 20,
       "params": {
         "name": "pop_thousands",
@@ -56,7 +56,7 @@
     {
       "id": "out_towns",
       "type": "Writer",
-      "x": 1292,
+      "x": 1670,
       "y": 20,
       "params": {
         "path": "out/skaraborg.gpkg",
@@ -67,8 +67,8 @@
     {
       "id": "municipalities",
       "type": "Reader",
-      "x": 656,
-      "y": 200,
+      "x": 845,
+      "y": 297,
       "params": {
         "path": "municipalities.csv"
       },
@@ -77,8 +77,8 @@
     {
       "id": "outside",
       "type": "AttributeManager",
-      "x": 868,
-      "y": 200,
+      "x": 1120,
+      "y": 297,
       "params": {
         "attributes": [
           {
@@ -100,8 +100,8 @@
     {
       "id": "out_outside",
       "type": "Writer",
-      "x": 1080,
-      "y": 200,
+      "x": 1395,
+      "y": 297,
       "params": {
         "path": "out/towns_outside.csv",
         "encoding": "utf-8-bom"
@@ -112,7 +112,7 @@
       "id": "subregions",
       "type": "Reader",
       "x": 20,
-      "y": 230,
+      "y": 327,
       "params": {
         "path": "subregions.gpkg",
         "layer": "subregions"
@@ -122,8 +122,8 @@
     {
       "id": "areas_sweref",
       "type": "Reprojector",
-      "x": 232,
-      "y": 230,
+      "x": 295,
+      "y": 327,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -132,8 +132,8 @@
     {
       "id": "skaraborg",
       "type": "Tester",
-      "x": 444,
-      "y": 230,
+      "x": 570,
+      "y": 327,
       "params": {
         "test": "subregion = 'Skaraborg'"
       },
@@ -142,8 +142,8 @@
     {
       "id": "area",
       "type": "AreaCalculator",
-      "x": 656,
-      "y": 350,
+      "x": 845,
+      "y": 494,
       "params": {
         "name": "area_km2",
         "unit": "km2"
@@ -152,8 +152,8 @@
     {
       "id": "out_area",
       "type": "Writer",
-      "x": 868,
-      "y": 350,
+      "x": 1120,
+      "y": 494,
       "params": {
         "path": "out/skaraborg_area.shp"
       },
@@ -163,7 +163,7 @@
       "id": "routes",
       "type": "Reader",
       "x": 20,
-      "y": 500,
+      "y": 692,
       "params": {
         "path": "routes.shp"
       },
@@ -172,16 +172,16 @@
     {
       "id": "clip_routes",
       "type": "Clipper",
-      "x": 656,
-      "y": 500,
+      "x": 845,
+      "y": 692,
       "params": {},
       "comment": "Clip routes"
     },
     {
       "id": "length",
       "type": "AreaCalculator",
-      "x": 868,
-      "y": 500,
+      "x": 1120,
+      "y": 692,
       "params": {
         "length_name": "length_km",
         "length_unit": "km",
@@ -191,8 +191,8 @@
     {
       "id": "out_routes",
       "type": "Writer",
-      "x": 1080,
-      "y": 500,
+      "x": 1395,
+      "y": 692,
       "params": {
         "path": "out/skaraborg.gpkg",
         "layer": "routes"

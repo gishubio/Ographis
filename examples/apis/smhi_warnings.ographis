@@ -6,8 +6,8 @@
       "id": "warnings",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -102.0,
-      "y": -189.0,
+      "x": -102,
+      "y": -189,
       "params": {
         "url": "'https://opendata-download-warnings.smhi.se/ibww/api/version/1/warning.json'"
       },
@@ -17,8 +17,8 @@
       "id": "each",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 195.0,
-      "y": -193.0,
+      "x": 195,
+      "y": -193,
       "params": {
         "attribute": "_response",
         "path": ""
@@ -29,8 +29,8 @@
       "id": "areas",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 455.0,
-      "y": -193.0,
+      "x": 469,
+      "y": -193,
       "params": {
         "attribute": "warningAreas",
         "objects": "geojson",
@@ -43,8 +43,8 @@
       "id": "geom",
       "type": "GeometryFromText",
       "name": "Geometry from text",
-      "x": 715.0,
-      "y": -193.0,
+      "x": 743,
+      "y": -193,
       "params": {
         "attribute": "w.area",
         "crs": "EPSG:4326",
@@ -56,8 +56,8 @@
       "id": "keep",
       "type": "AttributeKeeper",
       "name": "Keep attributes",
-      "x": 975.0,
-      "y": -193.0,
+      "x": 1018,
+      "y": -193,
       "params": {
         "keep": [
           "id",
@@ -75,8 +75,8 @@
       "id": "out",
       "type": "Writer",
       "name": "Output",
-      "x": 1235.0,
-      "y": -193.0,
+      "x": 1293,
+      "y": -193,
       "params": {
         "path": "out/smhi_warnings.gpkg"
       },
@@ -144,27 +144,27 @@
   "groups": [
     {
       "name": "Output",
-      "x": 1215.0,
-      "y": -297.0,
-      "w": 168.0,
-      "h": 198.0,
+      "x": 1273,
+      "y": -304,
+      "w": 231,
+      "h": 212,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Fetch data from SMHI",
-      "x": -129.0,
-      "y": -321.0,
-      "w": 235.0,
-      "h": 289.0,
+      "x": -129,
+      "y": -321,
+      "w": 254,
+      "h": 307,
       "locked": true
     },
     {
       "name": "Manage JSON and attributes",
-      "x": 167.0,
-      "y": -307.0,
-      "w": 1002.0,
-      "h": 292.0,
+      "x": 167,
+      "y": -307,
+      "w": 1078,
+      "h": 315,
       "color": "orange",
       "locked": true
     }
@@ -172,8 +172,8 @@
   "notes": [
     {
       "text": "Task\nFetch messages and weather warnings from SMHI",
-      "x": 434.0,
-      "y": -415.0,
+      "x": 434,
+      "y": -415,
       "w": 313.0,
       "h": 16.0
     }

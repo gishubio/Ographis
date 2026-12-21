@@ -1,0 +1,1371 @@
+{
+  "format": "ographis/1",
+  "name": "Jungfrau – Aletsch",
+  "description": "A modern topographic map of the Bernese Alps around the Jungfrau and the Great Aletsch Glacier, on A2, from real data: Copernicus DEM heights as soft relief over heights in colours of its own, contours every 100 m found from them and cut by the glaciers and the rock, blue on the ice, grey on rock and brown elsewhere, with index contours whose numbers read uphill; slopes from 30° in four classes, as on a map for ski touring; glaciers, rock and scree, forest, lakes with waterlines, rivers and streams from OpenStreetMap; roads in five kinds with edges, tunnels and bridges, railways with their tunnels, funiculars, cable cars and gondolas, stations and the border of the cantons. Peaks with their heights, names of lakes and glaciers bending along them, crevasses on the ice, towns sized by population. A height profile from Interlaken by the Jungfrau railway and down the glacier, an overview map with Switzerland standing out, an inset of the valley of Lauterbrunnen and Mürren, notes that keep clear of the rest, a legend under the map, a scale bar with the scale in figures, a north arrow and a frame with the Swiss coordinates; written as a PNG and as a PDF in printer's inks with bleed and crop marks. The data is made by tools/make_jungfrau.py; heights © DLR e.V., © Airbus DS, Copernicus; map data © OpenStreetMap contributors, ODbL.",
+  "nodes": [
+    {
+      "id": "heights",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 288.0,
+      "params": {
+        "path": "jungfrau/heights.tif",
+        "raster_as": "grid"
+      },
+      "comment": "Heights in metres on cells of 25 m: Copernicus DEM GLO-30",
+      "comment_box": [
+        -35.0,
+        -76.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "glaciers",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 490.0,
+      "params": {
+        "path": "jungfrau/glaciers.geojson"
+      },
+      "comment": "Glaciers, with their names"
+    },
+    {
+      "id": "rock",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 691.0,
+      "params": {
+        "path": "jungfrau/rock.geojson"
+      },
+      "comment": "Bare rock and scree"
+    },
+    {
+      "id": "forest",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 893.0,
+      "params": {
+        "path": "jungfrau/forest.geojson"
+      },
+      "comment": "Forest"
+    },
+    {
+      "id": "lakes",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1109.0,
+      "params": {
+        "path": "jungfrau/lakes.geojson"
+      },
+      "comment": "Lakes and wide rivers, with their names"
+    },
+    {
+      "id": "rivers",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1554.0,
+      "params": {
+        "path": "jungfrau/rivers.geojson"
+      },
+      "comment": "Rivers and streams"
+    },
+    {
+      "id": "roads",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2000.0,
+      "params": {
+        "path": "jungfrau/roads.geojson"
+      },
+      "comment": "Roads, tracks and paths, with tunnels and bridges"
+    },
+    {
+      "id": "railways",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3113.0,
+      "params": {
+        "path": "jungfrau/railways.geojson"
+      },
+      "comment": "Railways and funiculars, with tunnels"
+    },
+    {
+      "id": "lifts",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3336.0,
+      "params": {
+        "path": "jungfrau/lifts.geojson"
+      },
+      "comment": "Cable cars and gondolas"
+    },
+    {
+      "id": "stations",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3537.0,
+      "params": {
+        "path": "jungfrau/stations.geojson"
+      },
+      "comment": "Railway stations and halts"
+    },
+    {
+      "id": "peaks",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3739.0,
+      "params": {
+        "path": "jungfrau/peaks.geojson"
+      },
+      "comment": "Named peaks with their heights"
+    },
+    {
+      "id": "places",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 3940.0,
+      "params": {
+        "path": "jungfrau/places.geojson"
+      },
+      "comment": "Towns, villages and hamlets"
+    },
+    {
+      "id": "border",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 4163.0,
+      "params": {
+        "path": "jungfrau/border.geojson"
+      },
+      "comment": "The border between the cantons of Bern and Valais"
+    },
+    {
+      "id": "profile",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 4364.0,
+      "params": {
+        "path": "jungfrau/profile.geojson"
+      },
+      "comment": "The line of the height profile"
+    },
+    {
+      "id": "overview",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 4580.0,
+      "params": {
+        "path": "jungfrau/overview.geojson"
+      },
+      "comment": "Switzerland and its neighbours, for the overview map"
+    },
+    {
+      "id": "slope",
+      "type": "TerrainAnalyzer",
+      "name": "Slope and aspect",
+      "x": 279.0,
+      "y": 287.0,
+      "params": {
+        "measure": "slope"
+      },
+      "comment": "Slope in degrees"
+    },
+    {
+      "id": "contours",
+      "type": "ContourGenerator",
+      "name": "Contour lines",
+      "x": 279.0,
+      "y": 488.0,
+      "params": {
+        "interval": "100",
+        "kind": "lines",
+        "name": "height",
+        "smooth": "light"
+      },
+      "comment": "Contours every 100 m"
+    },
+    {
+      "id": "lakesonly",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 1309.0,
+      "params": {
+        "test": "kind = 'lake'"
+      },
+      "comment": "The lakes"
+    },
+    {
+      "id": "riverwater",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 1532.0,
+      "params": {
+        "test": "kind = 'river'"
+      },
+      "comment": "The water of the wide rivers"
+    },
+    {
+      "id": "bigrivers",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 1754.0,
+      "params": {
+        "test": "kind = 'river'"
+      },
+      "comment": "The rivers"
+    },
+    {
+      "id": "streams",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 1977.0,
+      "params": {
+        "test": "kind = 'stream'"
+      },
+      "comment": "The streams"
+    },
+    {
+      "id": "r_major",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 2200.0,
+      "params": {
+        "test": "kind = 'major'"
+      },
+      "comment": "Main roads"
+    },
+    {
+      "id": "r_road",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 2422.0,
+      "params": {
+        "test": "kind = 'road'"
+      },
+      "comment": "Other roads"
+    },
+    {
+      "id": "r_minor",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 2645.0,
+      "params": {
+        "test": "kind = 'minor'"
+      },
+      "comment": "Small roads and streets"
+    },
+    {
+      "id": "r_track",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 2868.0,
+      "params": {
+        "test": "kind = 'track'"
+      },
+      "comment": "Tracks"
+    },
+    {
+      "id": "r_path",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 3090.0,
+      "params": {
+        "test": "kind = 'path'"
+      },
+      "comment": "Paths"
+    },
+    {
+      "id": "rails",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 3313.0,
+      "params": {
+        "test": "kind <> 'funicular'"
+      },
+      "comment": "The railways"
+    },
+    {
+      "id": "funiculars",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 3536.0,
+      "params": {
+        "test": "kind = 'funicular'"
+      },
+      "comment": "The funiculars"
+    },
+    {
+      "id": "villages",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 4140.0,
+      "params": {
+        "test": "kind <> 'hamlet'"
+      },
+      "comment": "Towns and villages"
+    },
+    {
+      "id": "hamlets",
+      "type": "Tester",
+      "name": "Test",
+      "x": 279.0,
+      "y": 4363.0,
+      "params": {
+        "test": "kind = 'hamlet'"
+      },
+      "comment": "Hamlets"
+    },
+    {
+      "id": "steep",
+      "type": "RasterReclassifier",
+      "name": "Reclassify raster",
+      "x": 550.0,
+      "y": 287.0,
+      "params": {
+        "ranges": [
+          [
+            "30",
+            "35",
+            "1"
+          ],
+          [
+            "35",
+            "40",
+            "2"
+          ],
+          [
+            "40",
+            "45",
+            "3"
+          ],
+          [
+            "45",
+            "",
+            "4"
+          ]
+        ]
+      },
+      "comment": "Slopes in four classes from 30°, as on a map for ski touring; the rest left empty"
+    },
+    {
+      "id": "onice",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 550.0,
+      "y": 503.0,
+      "params": {},
+      "comment": "The contours on the glaciers, drawn in blue"
+    },
+    {
+      "id": "onrock",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 818.0,
+      "y": 690.0,
+      "params": {},
+      "comment": "Of the rest, those on rock, drawn in grey; the others brown"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1080.0,
+      "y": 1093.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f7f5ef",
+        "grid": "ticks",
+        "grid_every": "5000",
+        "inset": "2632600, 1154800, 2637600, 1160800",
+        "inset_corner": "top-right",
+        "inset_size": "22",
+        "knockout": "yes",
+        "layers": [
+          {
+            "from": "peaks:Output",
+            "name": "Peaks",
+            "icon": "mountain",
+            "fill": "#3a3530",
+            "size": 10,
+            "label": "name || newline() || height",
+            "label_size": 11,
+            "label_size_by": "height",
+            "label_size_max": 15,
+            "label_priority": "height",
+            "label_rank": 1,
+            "label_colour": "#2a2622",
+            "label_halo": "#ffffffcc",
+            "label_halo_width": 2.5
+          },
+          {
+            "from": "villages:Passed",
+            "name": "Towns and villages",
+            "fill": "#2b2b2b",
+            "stroke": "#ffffff",
+            "width": 1,
+            "size": 7,
+            "label": "name",
+            "label_size": 15,
+            "label_size_by": "population",
+            "label_size_max": 24,
+            "label_priority": "population",
+            "label_rank": 1,
+            "label_bold_where": "population >= 2000",
+            "label_upper_where": "kind = 'town'",
+            "label_halo": "#ffffff",
+            "label_halo_width": 3
+          },
+          {
+            "from": "hamlets:Passed",
+            "name": "Hamlets",
+            "fill": "#555555",
+            "size": 4,
+            "label": "name",
+            "label_size": 11,
+            "label_colour": "#444444",
+            "label_halo": "#ffffffcc",
+            "label_rank": 3,
+            "legend": false
+          },
+          {
+            "from": "stations:Output",
+            "name": "Stations",
+            "icon": "rail",
+            "fill": "#c0262d",
+            "icon_style": "circle",
+            "size": 14,
+            "label": "name",
+            "label_size": 11,
+            "label_italic": true,
+            "label_colour": "#7a1a1f",
+            "label_halo": "#ffffffcc",
+            "label_rank": 2
+          },
+          {
+            "from": "lifts:Output",
+            "name": "Cable cars and gondolas",
+            "stroke": "#1f1f1f",
+            "width": 1.3,
+            "dash": "tram"
+          },
+          {
+            "from": "funiculars:Passed",
+            "name": "Funiculars",
+            "stroke": "#1f1f1f",
+            "width": 1.6,
+            "dash": "dash"
+          },
+          {
+            "from": "rails:Passed",
+            "name": "Railways",
+            "stroke": "#202020",
+            "width": 2.6,
+            "dash": "rail",
+            "tunnel_where": "tunnel = 'yes'"
+          },
+          {
+            "from": "r_major:Passed",
+            "name": "Main roads",
+            "stroke": "#e8473c",
+            "width": 3.4,
+            "casing": "#8f1f18",
+            "casing_width": 1.1,
+            "tunnel_where": "tunnel = 'yes'",
+            "bridge_where": "bridge = 'yes'"
+          },
+          {
+            "from": "r_road:Passed",
+            "name": "Other roads",
+            "stroke": "#f7d24a",
+            "width": 2.6,
+            "casing": "#8a6a10",
+            "casing_width": 0.9,
+            "tunnel_where": "tunnel = 'yes'",
+            "bridge_where": "bridge = 'yes'"
+          },
+          {
+            "from": "r_minor:Passed",
+            "name": "Small roads",
+            "stroke": "#ffffff",
+            "width": 1.6,
+            "casing": "#7d7a74",
+            "casing_width": 0.7,
+            "tunnel_where": "tunnel = 'yes'"
+          },
+          {
+            "from": "r_track:Passed",
+            "name": "Tracks",
+            "stroke": "#6d655c",
+            "width": 0.9
+          },
+          {
+            "from": "r_path:Passed",
+            "name": "Paths",
+            "stroke": "#b03a2e",
+            "width": 0.9,
+            "dash": "dash"
+          },
+          {
+            "from": "profile:Output",
+            "name": "Section Interlaken – Great Aletsch Glacier",
+            "stroke": "#d4202a",
+            "width": 2.4,
+            "dash": "dashdot",
+            "opacity": 85
+          },
+          {
+            "from": "border:Output",
+            "name": "Border of the cantons",
+            "stroke": "#8e3a8a",
+            "width": 2.2,
+            "dash": "border_region",
+            "glow": "glow",
+            "glow_colour": "#ffffff"
+          },
+          {
+            "from": "bigrivers:Passed",
+            "name": "Rivers",
+            "stroke": "#2f6fa8",
+            "width": 2.2,
+            "smooth": true,
+            "label": "name",
+            "label_italic": true,
+            "label_spaced": true,
+            "label_size": 14,
+            "label_colour": "#2f6fa8",
+            "label_halo": "#ffffffcc",
+            "label_repeat": 900
+          },
+          {
+            "from": "streams:Passed",
+            "name": "Streams",
+            "stroke": "#5b9bd0",
+            "width": 0.8,
+            "smooth": true,
+            "legend": false
+          },
+          {
+            "from": "riverwater:Passed",
+            "name": "River water",
+            "fill": "#9fcbea",
+            "stroke": "#2f6fa8",
+            "width": 0.5,
+            "legend": false
+          },
+          {
+            "from": "lakesonly:Passed",
+            "name": "Lakes",
+            "fill": "#9fcbea",
+            "stroke": "#2f6fa8",
+            "width": 0.8,
+            "waterlines": true,
+            "label": "name",
+            "label_curved": true,
+            "label_italic": true,
+            "label_size": 24,
+            "label_tracking": 0.25,
+            "label_colour": "#2f6fa8",
+            "label_min_px": 40
+          },
+          {
+            "from": "onice:Inside",
+            "name": "Contours on ice",
+            "stroke": "#5b9bd0",
+            "width": 0.5,
+            "index_by": "height",
+            "index_every": 500,
+            "label": "height",
+            "label_uphill": true,
+            "label_size": 10,
+            "label_colour": "#2f6fa8",
+            "label_halo": "#eef6fb",
+            "legend": false
+          },
+          {
+            "from": "onrock:Inside",
+            "name": "Contours on rock",
+            "stroke": "#6a645c",
+            "width": 0.45,
+            "opacity": 55,
+            "index_by": "height",
+            "index_every": 500,
+            "label": "height",
+            "label_uphill": true,
+            "label_size": 10,
+            "label_colour": "#3a3530",
+            "label_halo": "#ece9e2",
+            "legend": false
+          },
+          {
+            "from": "onrock:Outside",
+            "name": "Contours",
+            "stroke": "#b08550",
+            "width": 0.45,
+            "opacity": 60,
+            "index_by": "height",
+            "index_every": 500,
+            "label": "height",
+            "label_uphill": true,
+            "label_size": 10,
+            "label_colour": "#7a5022",
+            "label_halo": "#ffffffcc"
+          },
+          {
+            "from": "glaciers:Output",
+            "name": "Glaciers",
+            "fill": "#e6f1f9c8",
+            "stroke": "#5b9bd0",
+            "width": 0.9,
+            "pattern": "ice",
+            "pattern_colour": "#8dbbe0",
+            "label": "name",
+            "label_curved": true,
+            "label_italic": true,
+            "label_size": 15,
+            "label_tracking": 0.15,
+            "label_colour": "#2f6fa8",
+            "label_halo": "#eef6fb",
+            "label_min_px": 60,
+            "label_rank": 2
+          },
+          {
+            "from": "rock:Output",
+            "name": "Rock and scree",
+            "fill": "#ddd8cf",
+            "pattern": "rock",
+            "pattern_colour": "#8f877c",
+            "opacity": 85,
+            "blend": "multiply"
+          },
+          {
+            "from": "forest:Output",
+            "name": "Forest",
+            "fill": "#a9cf8a",
+            "opacity": 70,
+            "blend": "multiply"
+          },
+          {
+            "from": "steep:Raster",
+            "name": "Slope",
+            "raster": "classes",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "1",
+                "#f3e04f",
+                "30–35°"
+              ],
+              [
+                "2",
+                "#f29a2e",
+                "35–40°"
+              ],
+              [
+                "3",
+                "#e0442f",
+                "40–45°"
+              ],
+              [
+                "4",
+                "#9b3a9e",
+                "over 45°"
+              ]
+            ],
+            "opacity": 30
+          },
+          {
+            "from": "heights:Output",
+            "name": "Relief",
+            "raster": "soft",
+            "opacity": 70,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "heights:Output",
+            "name": "Height",
+            "raster": "ramp",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "500",
+                "#d9e6c8",
+                "500 m"
+              ],
+              [
+                "1200",
+                "#e8eccb",
+                "1 200 m"
+              ],
+              [
+                "1900",
+                "#f0e9cf",
+                "1 900 m"
+              ],
+              [
+                "2600",
+                "#ece2d4",
+                "2 600 m"
+              ],
+              [
+                "3300",
+                "#f1eeea",
+                "3 300 m"
+              ],
+              [
+                "4200",
+                "#ffffff",
+                "4 200 m"
+              ]
+            ]
+          }
+        ],
+        "legend": "under",
+        "legend_columns": "5",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "legend_title": "Key",
+        "map_frame": "frame",
+        "margin": "0",
+        "north_arrow": "top-right",
+        "north_style": "arrow",
+        "notes": "2641729 1155278 Jungfraujoch, 3454 m: the highest railway station in Europe\n2649090 1144500 The Great Aletsch Glacier, the longest of the Alps",
+        "overview": "top-right",
+        "overview_fill": "#f2efe8",
+        "overview_focus": "name = 'Switzerland'",
+        "overview_focus_fill": "#f6e2b8",
+        "overview_line": "#5a5550",
+        "print_check": "true",
+        "print_dpi": "200",
+        "print_mm": "370",
+        "profile_corner": "bottom-left",
+        "profile_from": "Section Interlaken – Great Aletsch Glacier",
+        "profile_places": "Stations",
+        "scale_bar": "bottom-left",
+        "scale_number": "both",
+        "scale_style": "bar",
+        "size_as": "print",
+        "source": "Heights: Copernicus DEM GLO-30 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA · Map data © OpenStreetMap contributors (ODbL), through Overture Maps",
+        "subtitle": "The Bernese Alps · contours every 100 m · slopes from 30° in colour",
+        "subtitle_size": "22",
+        "title": "Jungfrau – Aletsch",
+        "title_fill": "#ffffffe6",
+        "title_line": "#3a3530",
+        "title_place": "top-left",
+        "title_size": "52"
+      },
+      "comment": "The map, its layers from the top down"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1328.0,
+      "y": 893.0,
+      "params": {
+        "path": "out/jungfrau_aletsch.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        48.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1328.0,
+      "y": 1088.0,
+      "params": {
+        "path": "out/jungfrau_aletsch.pdf",
+        "pdf_bleed": "3",
+        "pdf_colours": "cmyk_black",
+        "pdf_marks": "yes",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a2",
+        "pdf_title": "Jungfrau – Aletsch"
+      },
+      "comment": "The map as a PDF of lines, areas and text, for print on A2"
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "jungfrau_aletsch",
+      "x": 1334.0,
+      "y": 746.0,
+      "params": {
+        "format": "webp",
+        "path": "out/jungfrau_aletsch.webp"
+      },
+      "comment": "WebP",
+      "comment_box": [
+        44.0,
+        -43.0,
+        47.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "bigrivers",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "border",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "onice",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "forest",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "funiculars",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "glaciers",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "glaciers",
+        "Output"
+      ],
+      "to": [
+        "onice",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "hamlets",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "contours",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "slope",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "lakesonly",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "riverwater",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lakesonly",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lifts",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "onice",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "onice",
+        "Outside"
+      ],
+      "to": [
+        "onrock",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "onrock",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "onrock",
+        "Outside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "overview",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Overview"
+      ]
+    },
+    {
+      "from": [
+        "peaks",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "hamlets",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "villages",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "profile",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_major",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_minor",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_path",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_road",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "r_track",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rails",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "railways",
+        "Output"
+      ],
+      "to": [
+        "funiculars",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "railways",
+        "Output"
+      ],
+      "to": [
+        "rails",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Output"
+      ],
+      "to": [
+        "bigrivers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Output"
+      ],
+      "to": [
+        "streams",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "riverwater",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "r_major",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "r_minor",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "r_path",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "r_road",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "r_track",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rock",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rock",
+        "Output"
+      ],
+      "to": [
+        "onrock",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "slope",
+        "Raster"
+      ],
+      "to": [
+        "steep",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "stations",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "steep",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "streams",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "villages",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1308.0,
+      "y": 659.0,
+      "w": 197.0,
+      "h": 523.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -55.0,
+      "y": 168.0,
+      "w": 247.0,
+      "h": 4530.0,
+      "locked": true
+    },
+    {
+      "name": "Prepare data for map",
+      "x": 259.0,
+      "y": 167.0,
+      "w": 1003.0,
+      "h": 4367.0,
+      "color": "purple",
+      "locked": true
+    }
+  ]
+}

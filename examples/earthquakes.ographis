@@ -5,37 +5,50 @@
     {
       "id": "quakes",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
-      "comment": "Earthquakes M4.5+ (USGS). The latest day of earthquakes of magnitude 4.5 and more, from https://earthquake.usgs.gov/earthquakes/feed/v1.0/csv.php. Fetched again every run.",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
+        "crs": "EPSG:4326",
+        "delimiter": ",",
         "path": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.csv",
         "x": "longitude",
-        "y": "latitude",
-        "crs": "EPSG:4326",
-        "delimiter": ","
-      }
+        "y": "latitude"
+      },
+      "comment": "Earthquakes M4.5+ (USGS). The latest day of earthquakes of magnitude 4.5 and more, from https://earthquake.usgs.gov/earthquakes/feed/v1.0/csv.php. Fetched again every run.",
+      "comment_box": [
+        -101.0,
+        -97.0,
+        335.0,
+        76.0
+      ]
     },
     {
       "id": "countries",
       "type": "Reader",
-      "x": 20,
-      "y": 220,
+      "name": "Input",
+      "x": 20.0,
+      "y": 233.0,
       "params": {
-        "path": "https://raw.githubusercontent.com/johan/world.geo.json/refs/heads/master/countries.geo.json",
         "crs": "EPSG:4326",
-        "keep_download": "true"
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/johan/world.geo.json/refs/heads/master/countries.geo.json"
       },
-      "comment": "Countries of the world"
+      "comment": "Countries of the world",
+      "comment_box": [
+        11.0,
+        -44.0,
+        135.0,
+        26.0
+      ]
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 320,
-      "y": 100,
+      "name": "Draw map",
+      "x": 427.0,
+      "y": 100.0,
       "params": {
-        "width": "2400",
-        "margin": "2",
         "background": "#f4f1ea",
         "crs": "EPSG:4326",
         "layers": [
@@ -61,32 +74,37 @@
           }
         ],
         "legend": "bottom-left",
-        "legend_title": "Earthquakes of the last day"
+        "legend_title": "Earthquakes of the last day",
+        "margin": "2",
+        "width": "2400"
       },
-      "comment": "World map. The size of each point goes with the magnitude, and the largest lie underneath. Set Colour by to depth, or Cluster to 12, in the form to try more."
+      "comment": "World map. The size of each point goes with the magnitude, and the largest lie underneath. Set Colour by to depth, or Cluster to 12, in the form to try more.",
+      "comment_box": [
+        -31.0,
+        -120.0,
+        169.0,
+        106.0
+      ]
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 560,
-      "y": 100,
+      "name": "Output",
+      "x": 672.0,
+      "y": 100.0,
       "params": {
         "path": "out/earthquakes.png"
       },
-      "comment": "Map as PNG"
+      "comment": "PNG",
+      "comment_box": [
+        30.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
     }
   ],
   "edges": [
-    {
-      "from": [
-        "quakes",
-        "Output"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
-    },
     {
       "from": [
         "countries",
@@ -106,6 +124,44 @@
         "png",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "quakes",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": -101.0,
+      "y": -121.0,
+      "w": 371.0,
+      "h": 474.0,
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 376.0,
+      "y": -64.0,
+      "w": 205.0,
+      "h": 290.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 652.0,
+      "y": 14.0,
+      "w": 147.0,
+      "h": 180.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

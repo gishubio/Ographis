@@ -18,7 +18,7 @@
       "id": "section",
       "type": "Reader",
       "x": 40,
-      "y": 180,
+      "y": 267,
       "comment": "The line the profile is drawn along, from the ocean in the west to the far east",
       "params": {
         "path": "made_up_sea_section.geojson"
@@ -28,7 +28,7 @@
       "id": "along",
       "type": "Reader",
       "x": 40,
-      "y": 320,
+      "y": 480,
       "comment": "Places along the line, named over the profile",
       "params": {
         "path": "made_up_sea_along.geojson"
@@ -38,7 +38,7 @@
       "id": "marks",
       "type": "Reader",
       "x": 40,
-      "y": 460,
+      "y": 708,
       "comment": "Seamounts and the deepest point, each with a line of description",
       "params": {
         "path": "made_up_sea_marks.geojson"
@@ -48,7 +48,7 @@
       "id": "waters",
       "type": "Reader",
       "x": 40,
-      "y": 600,
+      "y": 921,
       "comment": "The names of the basins, the gulf, the strait and the ocean",
       "params": {
         "path": "made_up_sea_waters.geojson"
@@ -58,7 +58,7 @@
       "id": "lands",
       "type": "Reader",
       "x": 40,
-      "y": 740,
+      "y": 1133,
       "comment": "The names of the lands around the sea",
       "params": {
         "path": "made_up_sea_lands.geojson"
@@ -68,7 +68,7 @@
       "id": "map",
       "type": "MapRenderer",
       "x": 420,
-      "y": 300,
+      "y": 387,
       "comment": "The sea floor in blues with relief, the land as paper, the depths as a band in the legend, a profile along the dashed line with the places on it, and a band along the bottom",
       "params": {
         "width": "1800",
@@ -166,7 +166,7 @@
       "id": "png",
       "type": "Writer",
       "x": 720,
-      "y": 240,
+      "y": 327,
       "comment": "",
       "params": {
         "path": "out/inner_sea/inner_sea_floor.png"
@@ -176,7 +176,7 @@
       "id": "pdf",
       "type": "Writer",
       "x": 720,
-      "y": 380,
+      "y": 540,
       "comment": "",
       "params": {
         "path": "out/inner_sea/inner_sea_floor.pdf",

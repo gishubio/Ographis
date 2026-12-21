@@ -43,7 +43,7 @@
       "type": "OsmDownloader",
       "comment": "Lakes and streams",
       "x": 320,
-      "y": 440,
+      "y": 479,
       "params": {
         "what": "water",
         "max_km2": "200",
@@ -143,7 +143,7 @@
       "type": "Writer",
       "comment": "The map flat",
       "x": 1160,
-      "y": 520,
+      "y": 625,
       "params": {
         "path": "out/apis/hunneberg_map.png"
       }

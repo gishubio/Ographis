@@ -16,7 +16,7 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 232,
+      "x": 269,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -26,7 +26,7 @@
     {
       "id": "join",
       "type": "SpatialJoiner",
-      "x": 444,
+      "x": 544,
       "y": 20,
       "params": {
         "attributes": "subregion",
@@ -37,7 +37,7 @@
     {
       "id": "stats",
       "type": "StatisticsCalculator",
-      "x": 656,
+      "x": 819,
       "y": 20,
       "params": {
         "attributes": "population",
@@ -48,7 +48,7 @@
     {
       "id": "sort",
       "type": "Sorter",
-      "x": 868,
+      "x": 1094,
       "y": 20,
       "params": {
         "sort_by": "population_sum",
@@ -59,7 +59,7 @@
     {
       "id": "out_stats",
       "type": "Writer",
-      "x": 1080,
+      "x": 1343,
       "y": 20,
       "params": {
         "path": "out/population_by_subregion.csv"
@@ -70,7 +70,7 @@
       "id": "subregions",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 260,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -79,8 +79,8 @@
     {
       "id": "areas_sweref",
       "type": "Reprojector",
-      "x": 232,
-      "y": 200,
+      "x": 269,
+      "y": 260,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -89,8 +89,8 @@
     {
       "id": "count",
       "type": "SpatialJoiner",
-      "x": 444,
-      "y": 200,
+      "x": 544,
+      "y": 260,
       "params": {
         "count": "towns",
         "mode": "count",
@@ -101,8 +101,8 @@
     {
       "id": "out_areas",
       "type": "Writer",
-      "x": 656,
-      "y": 200,
+      "x": 819,
+      "y": 260,
       "params": {
         "path": "out/overlay.gpkg",
         "layer": "subregions"
@@ -112,8 +112,8 @@
     {
       "id": "labels",
       "type": "CenterPointReplacer",
-      "x": 656,
-      "y": 330,
+      "x": 819,
+      "y": 436,
       "params": {
         "mode": "inside"
       },
@@ -122,8 +122,8 @@
     {
       "id": "out_labels",
       "type": "Writer",
-      "x": 868,
-      "y": 330,
+      "x": 1094,
+      "y": 436,
       "params": {
         "path": "out/overlay.gpkg",
         "layer": "label_points"
@@ -134,7 +134,7 @@
       "id": "routes",
       "type": "Reader",
       "x": 20,
-      "y": 480,
+      "y": 634,
       "params": {
         "path": "routes.shp"
       },
@@ -143,8 +143,8 @@
     {
       "id": "buffer",
       "type": "Bufferer",
-      "x": 232,
-      "y": 480,
+      "x": 269,
+      "y": 634,
       "params": {
         "distance": "2000"
       },
@@ -153,8 +153,8 @@
     {
       "id": "dissolve",
       "type": "Dissolver",
-      "x": 444,
-      "y": 480,
+      "x": 544,
+      "y": 634,
       "params": {
         "group_by": "type",
         "parts": "together"
@@ -164,8 +164,8 @@
     {
       "id": "corridor_area",
       "type": "AreaCalculator",
-      "x": 656,
-      "y": 480,
+      "x": 819,
+      "y": 634,
       "params": {
         "name": "area_km2",
         "unit": "km2"
@@ -175,8 +175,8 @@
     {
       "id": "out_corridors",
       "type": "Writer",
-      "x": 868,
-      "y": 480,
+      "x": 1094,
+      "y": 634,
       "params": {
         "path": "out/overlay.gpkg",
         "layer": "corridors"

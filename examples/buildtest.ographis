@@ -15,7 +15,7 @@
     {
       "id": "sweref",
       "type": "Reprojector",
-      "x": 260,
+      "x": 289,
       "y": 40,
       "params": {
         "crs": "EPSG:3006"
@@ -24,7 +24,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 480,
+      "x": 564,
       "y": 40,
       "params": {
         "path": "out/subregions_sweref.shp"

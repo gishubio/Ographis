@@ -26,7 +26,7 @@
     {
       "id": "first",
       "type": "JsonExtractor",
-      "x": 560,
+      "x": 575,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -50,7 +50,7 @@
     {
       "id": "pts",
       "type": "PointCreator",
-      "x": 820,
+      "x": 850,
       "y": 40,
       "params": {
         "x": "lon",
@@ -62,7 +62,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1080,
+      "x": 1125,
       "y": 40,
       "params": {
         "path": "out/addresses.gpkg"

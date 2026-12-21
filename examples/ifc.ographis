@@ -16,7 +16,7 @@
       "id": "dem",
       "type": "Reader",
       "x": 20,
-      "y": 220,
+      "y": 299,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid",
@@ -41,7 +41,7 @@
     {
       "id": "list",
       "type": "Writer",
-      "x": 520,
+      "x": 555,
       "y": 20,
       "params": {
         "path": "out/villa_elements.xlsx",
@@ -53,7 +53,7 @@
       "id": "scene",
       "type": "SceneRenderer",
       "x": 280,
-      "y": 160,
+      "y": 239,
       "params": {
         "width": "1400",
         "height": "900",
@@ -71,8 +71,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 520,
-      "y": 160,
+      "x": 555,
+      "y": 239,
       "params": {
         "path": "out/villa.png"
       },
@@ -82,7 +82,7 @@
       "id": "glb",
       "type": "Writer",
       "x": 280,
-      "y": 340,
+      "y": 564,
       "params": {
         "path": "out/villa.glb"
       },

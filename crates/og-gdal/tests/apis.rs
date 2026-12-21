@@ -2591,3 +2591,101 @@ fn a_connection_logs_in_in_the_browser_and_fetches_new_tokens() {
     assert_eq!(tokens, 2, "one for the login, one for the run");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// An OGC API with one collection in longitude and latitude (CRS84), whose second page of
+/// items answers `second` (a status and a body).
+fn oapif_server(second: (u16, &'static str)) -> (String, Arc<Mutex<Vec<Req>>>) {
+    let base = Arc::new(Mutex::new(String::new()));
+    let base2 = base.clone();
+    let (url, log) = server(Arc::new(move |r: &Req| {
+        let b = base2.lock().unwrap().clone();
+        let json = |s: String| (200, vec![("Content-Type".to_string(), "application/json".to_string())], s);
+        match r.route() {
+            "/ogc" | "/ogc/" => json(format!(
+                r#"{{"title": "Rocks", "links": [{{"rel": "conformance", "href": "{b}/ogc/conformance", "type": "application/json"}}, {{"rel": "data", "href": "{b}/ogc/collections", "type": "application/json"}}]}}"#
+            )),
+            "/ogc/conformance" => json(r#"{"conformsTo": ["http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/core", "http://www.opengis.net/spec/ogcapi-features-1/1.0/conf/geojson"]}"#.into()),
+            "/ogc/collections" => json(format!(
+                r#"{{"collections": [{{"id": "rocks", "title": "Rocks", "crs": ["http://www.opengis.net/def/crs/OGC/1.3/CRS84"], "links": [{{"rel": "items", "href": "{b}/ogc/collections/rocks/items", "type": "application/geo+json"}}]}}]}}"#
+            )),
+            "/ogc/collections/rocks" => json(format!(
+                r#"{{"id": "rocks", "crs": ["http://www.opengis.net/def/crs/OGC/1.3/CRS84"], "links": [{{"rel": "items", "href": "{b}/ogc/collections/rocks/items", "type": "application/geo+json"}}]}}"#
+            )),
+            "/ogc/collections/rocks/items" => {
+                if r.query("page").as_deref() == Some("2") {
+                    return (second.0, vec![("Content-Type".to_string(), "application/geo+json".to_string())], second.1.to_string());
+                }
+                let next = format!(r#", {{"rel": "next", "href": "{b}/ogc/collections/rocks/items?page=2", "type": "application/geo+json"}}"#);
+                (
+                    200,
+                    vec![("Content-Type".to_string(), "application/geo+json".to_string())],
+                    format!(r#"{{"type": "FeatureCollection", "features": [{}, {}], "links": [{{"rel": "self", "href": "x"}}{next}]}}"#, point(1, -3.0, 55.0), point(2, -4.0, 56.0)),
+                )
+            }
+            _ => (404, vec![], "{}".into()),
+        }
+    }));
+    *base.lock().unwrap() = url.clone();
+    (url, log)
+}
+
+#[test]
+fn ogc_api_features_in_crs84_are_read_kept_and_never_cut_short() {
+    let dir = tmp("oapif-crs84");
+    let b = GdalBackend::new();
+    let last = r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "id": 3, "properties": {"id": 3}, "geometry": {"type": "Point", "coordinates": [-2.0, 54.0]}}], "links": []}"#;
+    let (url, log) = oapif_server((200, last));
+    let reader = |u: &str| {
+        model(
+            &format!(r#"{{"id": "rocks", "type": "Reader", "params": {{"path": "{u}/ogc", "web_as": "ogcapi", "layer": "rocks", "keep_download": "true"}}}}"#),
+            "",
+        )
+    };
+    let r = run(&reader(&url), Some(&b), &dir);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    let t = r.output("rocks", "Output").unwrap();
+    assert_eq!((t.len(), t.crs), (3, Some(4326)), "longitude and latitude are EPSG:4326");
+    // A hundred a page, not a thousand.
+    assert!(log.lock().unwrap().iter().any(|q| q.route().ends_with("/items") && q.query("limit").as_deref() == Some("100")));
+    // Kept: the second run reads the copy, and asks the service for no items.
+    let asked = log.lock().unwrap().iter().filter(|q| q.route().ends_with("/items")).count();
+    let again = run(&reader(&url), Some(&b), &dir);
+    assert_eq!(again.output("rocks", "Output").unwrap().len(), 3);
+    assert_eq!(log.lock().unwrap().iter().filter(|q| q.route().ends_with("/items")).count(), asked);
+    // A page that fails is an error, not fewer features.
+    let (bad, _) = oapif_server((500, "{}"));
+    let r = run(
+        &model(&format!(r#"{{"id": "rocks", "type": "Reader", "params": {{"path": "{bad}/ogc", "web_as": "ogcapi", "layer": "rocks"}}}}"#), ""),
+        Some(&b),
+        &dir,
+    );
+    let e = r.nodes.get("rocks").and_then(|n| n.error.clone()).unwrap_or_default();
+    assert!(e.contains("broke off"), "{:?}", r.log);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn files_on_the_web_are_read_by_the_addresses_on_paths_and_those_missing_left_out() {
+    let dir = tmp("web-paths");
+    let b = GdalBackend::new();
+    let (url, _) = server(Arc::new(|r: &Req| match r.route() {
+        "/one.geojson" => (200, vec![], format!(r#"{{"type": "FeatureCollection", "features": [{}]}}"#, point(1, 12.0, 57.7))),
+        "/two.geojson" => (200, vec![], format!(r#"{{"type": "FeatureCollection", "features": [{}, {}]}}"#, point(2, 12.1, 57.8), point(3, 12.2, 57.9))),
+        _ => (404, vec![], "{}".into()),
+    }));
+    let csv = dir.join("addresses.csv");
+    std::fs::write(&csv, format!("url\n{u}/one.geojson\n{u}/two.geojson\n{u}/none.geojson\n", u = url)).unwrap();
+    let ws = model(
+        &format!(
+            r#"{{"id": "list", "type": "Reader", "params": {{"path": "{}"}}}},
+               {{"id": "files", "type": "Reader", "params": {{"path_attribute": "url"}}}}"#,
+            csv.to_string_lossy().replace('\\', "/")
+        ),
+        r#"{"from": ["list", "Output"], "to": ["files", "Paths"]}"#,
+    );
+    let r = run(&ws, Some(&b), &dir);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    assert_eq!(r.output("files", "Output").unwrap().len(), 3);
+    assert!(r.log.iter().any(|l| l.msg.contains("could not be had") && l.msg.contains("none.geojson")), "{:?}", r.log);
+    let _ = std::fs::remove_dir_all(&dir);
+}

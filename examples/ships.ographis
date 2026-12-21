@@ -2,34 +2,25 @@
   "format": "ographis/1",
   "name": "Ships in the Skerries",
   "description": "Made-up ships in the made-up archipelago, as their AIS comes from a receiver: their positions collected from a file of NMEA sentences, saved, and played as a moving picture: on a map as arrows by kind with a trail behind each, and in 3D as ships as long and wide as AIS says, on the sea among the isles. Written as MP4 and GIF. The same model collects live AIS with the source set to aisstream.io or a receiver over TCP.",
-  "variables": [],
   "nodes": [
     {
       "id": "ais",
       "type": "PositionCollector",
-      "x": 40,
-      "y": 40,
-      "comment": "AIS sentences of a receiver, as it writes them, with when each came",
+      "name": "Collect positions",
+      "x": 40.0,
+      "y": 126.0,
       "params": {
         "source": "nmea",
         "url": "made_up_ships.nmea"
-      }
-    },
-    {
-      "id": "save",
-      "type": "Writer",
-      "x": 360,
-      "y": -80,
-      "comment": "Every position, to add to with later runs",
-      "params": {
-        "path": "out/ships/positions.gpkg"
-      }
+      },
+      "comment": "AIS sentences of a receiver, as it writes them, with when each came"
     },
     {
       "id": "isles",
       "type": "Reader",
-      "x": 40,
-      "y": 260,
+      "name": "Input",
+      "x": 40.0,
+      "y": 346.0,
       "params": {
         "path": "made_up_isles.geojson"
       }
@@ -37,41 +28,53 @@
     {
       "id": "sea",
       "type": "Reader",
-      "x": 40,
-      "y": 420,
-      "comment": "Heights of the isles and depths of the sea",
+      "name": "Input",
+      "x": 40.0,
+      "y": 559.0,
       "params": {
         "path": "made_up_archipelago.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "Heights of the isles and depths of the sea"
     },
     {
       "id": "play",
       "type": "PositionAnimator",
-      "x": 360,
-      "y": 40,
-      "comment": "Where each ship is every ten seconds, with three minutes of its way behind it",
+      "name": "Animate positions",
+      "x": 360.0,
+      "y": 126.0,
       "params": {
         "frames": "180",
-        "trail": "180",
-        "gap": "3"
-      }
+        "gap": "3",
+        "trail": "180"
+      },
+      "comment": "Where each ship is every ten seconds, with three minutes of its way behind it"
+    },
+    {
+      "id": "hulls",
+      "type": "PositionAnimator",
+      "name": "Animate positions",
+      "x": 360.0,
+      "y": 386.0,
+      "params": {
+        "frames": "60",
+        "gap": "3",
+        "look": "shapes",
+        "size": "6",
+        "trail": "0"
+      },
+      "comment": "The ships as 3D shapes, three times their size, to be seen from afar"
     },
     {
       "id": "chart",
       "type": "MapRenderer",
-      "x": 680,
-      "y": 40,
+      "name": "Draw map",
+      "x": 680.0,
+      "y": 126.0,
       "params": {
-        "width": "1280",
-        "title": "Ships in the Skerries",
-        "title_place": "top-left",
-        "title_fill": "#ffffffdd",
-        "frames_by": "frame",
         "background": "colour",
         "background_colour": "#cfe3ee",
-        "scale_bar": "bottom-right",
-        "legend": "bottom-left",
+        "frames_by": "frame",
         "layers": [
           {
             "from": "isles:Output",
@@ -101,70 +104,83 @@
             "color_by": "kind",
             "ramp": "categories"
           }
-        ]
-      }
-    },
-    {
-      "id": "mp4",
-      "type": "Writer",
-      "x": 1000,
-      "y": -20,
-      "params": {
-        "path": "out/ships/ships_on_the_chart.mp4",
-        "fps": "12"
-      }
-    },
-    {
-      "id": "gif",
-      "type": "Writer",
-      "x": 1000,
-      "y": 100,
-      "params": {
-        "path": "out/ships/ships_on_the_chart.gif",
-        "fps": "12"
-      }
-    },
-    {
-      "id": "hulls",
-      "type": "PositionAnimator",
-      "x": 360,
-      "y": 300,
-      "comment": "The ships as 3D shapes, three times their size, to be seen from afar",
-      "params": {
-        "frames": "60",
-        "look": "shapes",
-        "size": "6",
-        "trail": "0",
-        "gap": "3"
+        ],
+        "legend": "bottom-left",
+        "scale_bar": "bottom-right",
+        "title": "Ships in the Skerries",
+        "title_fill": "#ffffffdd",
+        "title_place": "top-left",
+        "width": "1280"
       }
     },
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 680,
-      "y": 300,
+      "name": "Render 3D scene",
+      "x": 680.0,
+      "y": 386.0,
       "params": {
-        "width": "1280",
-        "height": "720",
-        "view_azimuth": "200",
-        "elevation": "35",
-        "zoom": "220",
         "background": "sky",
+        "elevation": "35",
+        "frames_by": "frame",
+        "height": "720",
+        "quality": "4",
+        "view_azimuth": "200",
         "water": "level",
         "water_level": "0",
-        "frames_by": "frame",
-        "quality": "4"
+        "width": "1280",
+        "zoom": "220"
+      }
+    },
+    {
+      "id": "gif",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1000.0,
+      "y": 186.0,
+      "params": {
+        "fps": "12",
+        "path": "out/ships/ships_on_the_chart.gif"
       }
     },
     {
       "id": "mp4_3d",
       "type": "Writer",
-      "x": 1000,
-      "y": 300,
+      "name": "Output",
+      "x": 1000.0,
+      "y": 386.0,
       "params": {
-        "path": "out/ships/ships_in_3d.mp4",
-        "fps": "12"
+        "fps": "12",
+        "path": "out/ships/ships_in_3d.mp4"
       }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1001.0,
+      "y": 25.0,
+      "params": {
+        "fps": "12",
+        "path": "out/ships/ships_on_the_chart.mp4"
+      }
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1012.0,
+      "y": -141.0,
+      "params": {
+        "path": "out/ships/positions.gpkg"
+      },
+      "comment": "Every position, to add to with later runs",
+      "comment_box": [
+        -21.0,
+        -58.0,
+        149.0,
+        42.0
+      ]
     }
   ],
   "edges": [
@@ -174,8 +190,8 @@
         "Output"
       ],
       "to": [
-        "save",
-        "Input"
+        "hulls",
+        "Positions"
       ]
     },
     {
@@ -190,8 +206,64 @@
     },
     {
       "from": [
+        "ais",
+        "Output"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ],
+      "points": [
+        [
+          368.0,
+          -90.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Map"
+      ],
+      "to": [
+        "gif",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "hulls",
+        "Frames"
+      ],
+      "to": [
+        "scene",
+        "Models"
+      ]
+    },
+    {
+      "from": [
         "isles",
         "Output"
+      ],
+      "to": [
+        "chart",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "play",
+        "Frames"
       ],
       "to": [
         "chart",
@@ -210,52 +282,12 @@
     },
     {
       "from": [
-        "play",
-        "Frames"
-      ],
-      "to": [
-        "chart",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "chart",
-        "Map"
-      ],
-      "to": [
-        "mp4",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "chart",
-        "Map"
-      ],
-      "to": [
-        "gif",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "ais",
-        "Output"
-      ],
-      "to": [
-        "hulls",
-        "Positions"
-      ]
-    },
-    {
-      "from": [
-        "hulls",
-        "Frames"
-      ],
-      "to": [
         "scene",
-        "Models"
+        "Image"
+      ],
+      "to": [
+        "mp4_3d",
+        "Input"
       ]
     },
     {
@@ -267,16 +299,34 @@
         "scene",
         "Terrain"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 20.0,
+      "y": 6.0,
+      "w": 203.0,
+      "h": 660.0,
+      "locked": true
     },
     {
-      "from": [
-        "scene",
-        "Image"
-      ],
-      "to": [
-        "mp4_3d",
-        "Input"
-      ]
+      "name": "Map and animations",
+      "x": 340.0,
+      "y": 6.0,
+      "w": 521.0,
+      "h": 601.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 971.0,
+      "y": -243.0,
+      "w": 199.0,
+      "h": 723.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

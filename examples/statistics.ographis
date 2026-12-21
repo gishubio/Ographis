@@ -16,7 +16,7 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 240,
+      "x": 290,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -27,7 +27,7 @@
       "id": "subs",
       "type": "Reader",
       "x": 20,
-      "y": 260,
+      "y": 580,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -36,8 +36,8 @@
     {
       "id": "subs_sweref",
       "type": "Reprojector",
-      "x": 240,
-      "y": 260,
+      "x": 290,
+      "y": 580,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -46,7 +46,7 @@
     {
       "id": "towns_in",
       "type": "SpatialJoiner",
-      "x": 480,
+      "x": 565,
       "y": 20,
       "params": {
         "relation": "intersects",
@@ -60,7 +60,7 @@
     {
       "id": "classes",
       "type": "Classifier",
-      "x": 720,
+      "x": 840,
       "y": 20,
       "params": {
         "attribute": "population",
@@ -72,7 +72,7 @@
     {
       "id": "classified_csv",
       "type": "Writer",
-      "x": 960,
+      "x": 1148,
       "y": 0,
       "params": {
         "path": "out/towns_classified.csv"
@@ -82,8 +82,8 @@
     {
       "id": "classes_csv",
       "type": "Writer",
-      "x": 960,
-      "y": 80,
+      "x": 1148,
+      "y": 191,
       "params": {
         "path": "out/town_classes.csv"
       },
@@ -92,8 +92,8 @@
     {
       "id": "box",
       "type": "ChartDrawer",
-      "x": 720,
-      "y": 160,
+      "x": 840,
+      "y": 367,
       "params": {
         "kind": "box",
         "value": "population",
@@ -109,8 +109,8 @@
     {
       "id": "box_png",
       "type": "Writer",
-      "x": 960,
-      "y": 160,
+      "x": 1148,
+      "y": 367,
       "params": {
         "path": "out/town_sizes_by_subregion.png"
       },
@@ -119,8 +119,8 @@
     {
       "id": "hist",
       "type": "ChartDrawer",
-      "x": 480,
-      "y": 160,
+      "x": 565,
+      "y": 367,
       "params": {
         "kind": "histogram",
         "value": "population",
@@ -135,8 +135,8 @@
     {
       "id": "hist_png",
       "type": "Writer",
-      "x": 720,
-      "y": 300,
+      "x": 840,
+      "y": 620,
       "params": {
         "path": "out/town_sizes.png"
       },
@@ -145,8 +145,8 @@
     {
       "id": "heat",
       "type": "KernelDensity",
-      "x": 480,
-      "y": 400,
+      "x": 565,
+      "y": 851,
       "params": {
         "radius": "25000",
         "cell": "1000",
@@ -158,8 +158,8 @@
     {
       "id": "heat_tif",
       "type": "Writer",
-      "x": 720,
-      "y": 400,
+      "x": 840,
+      "y": 851,
       "params": {
         "path": "out/town_density.tif"
       },
@@ -168,8 +168,8 @@
     {
       "id": "per_sub",
       "type": "SpatialJoiner",
-      "x": 480,
-      "y": 260,
+      "x": 565,
+      "y": 580,
       "params": {
         "relation": "intersects",
         "mode": "summary",
@@ -184,8 +184,8 @@
     {
       "id": "shares",
       "type": "RunningStatistics",
-      "x": 720,
-      "y": 500,
+      "x": 840,
+      "y": 1042,
       "params": {
         "attribute": "population",
         "what": [
@@ -198,8 +198,8 @@
     {
       "id": "dashboard",
       "type": "DashboardWriter",
-      "x": 960,
-      "y": 500,
+      "x": 1148,
+      "y": 1042,
       "params": {
         "path": "out/subregions_dashboard.html",
         "name": "subregion",
@@ -217,7 +217,7 @@
       "id": "years",
       "type": "Reader",
       "x": 20,
-      "y": 620,
+      "y": 1162,
       "params": {
         "path": "population_years.csv"
       },
@@ -226,8 +226,8 @@
     {
       "id": "change",
       "type": "ChangeOverTime",
-      "x": 240,
-      "y": 620,
+      "x": 290,
+      "y": 1162,
       "params": {
         "attribute": "population",
         "time": "year",
@@ -245,8 +245,8 @@
     {
       "id": "change_csv",
       "type": "Writer",
-      "x": 480,
-      "y": 620,
+      "x": 565,
+      "y": 1162,
       "params": {
         "path": "out/population_change.csv"
       },
@@ -255,8 +255,8 @@
     {
       "id": "lines",
       "type": "ChartDrawer",
-      "x": 480,
-      "y": 720,
+      "x": 565,
+      "y": 1354,
       "params": {
         "kind": "lines",
         "x": "year",
@@ -273,8 +273,8 @@
     {
       "id": "lines_png",
       "type": "Writer",
-      "x": 720,
-      "y": 720,
+      "x": 840,
+      "y": 1354,
       "params": {
         "path": "out/growth_by_municipality.png"
       },

@@ -6,109 +6,117 @@
     {
       "id": "mount",
       "type": "Reader",
-      "x": 40,
-      "y": 40,
-      "comment": "A made-up seamount with a crater on its top, rising from a floor of small cones, in metres on a grid of 50 m",
+      "name": "Input",
+      "x": 40.0,
+      "y": 40.0,
       "params": {
         "path": "made_up_seamount.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "A made-up seamount with a crater on its top, rising from a floor of small cones, in metres on a grid of 50 m"
     },
     {
       "id": "hills",
       "type": "Reader",
-      "x": 40,
-      "y": 300,
-      "comment": "A made-up rough sea floor with a ridge across it, in metres on a grid of 100 m",
+      "name": "Input",
+      "x": 40.0,
+      "y": 304.0,
       "params": {
         "path": "made_up_sea_hills.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "A made-up rough sea floor with a ridge across it, in metres on a grid of 100 m"
     },
     {
       "id": "rainbow",
       "type": "TerrainRenderer",
-      "x": 320,
-      "y": 40,
-      "comment": "Seen from the south-west, low, in the colours of a sonar survey: violet in the deep, red on the top. The heights are made three times higher, so that the slopes show",
+      "name": "Quick terrain view",
+      "x": 320.0,
+      "y": 40.0,
       "params": {
-        "colours": "rainbow",
-        "light": "several",
-        "sun_azimuth": "300",
-        "sun_altitude": "40",
-        "exaggeration": "3",
-        "shadows": "soft",
-        "shadow_darkness": "25",
-        "view_azimuth": "215",
-        "tilt": "28",
-        "fov": "30",
-        "zoom": "100",
-        "width": "1600",
-        "height": "900",
-        "fog": "0",
         "background": "none",
-        "block": "false"
-      }
+        "block": "false",
+        "colours": "rainbow",
+        "exaggeration": "3",
+        "fog": "0",
+        "fov": "30",
+        "height": "900",
+        "light": "several",
+        "shadow_darkness": "25",
+        "shadows": "soft",
+        "sun_altitude": "40",
+        "sun_azimuth": "300",
+        "tilt": "28",
+        "view_azimuth": "215",
+        "width": "1600",
+        "zoom": "100"
+      },
+      "comment": "Seen from the south-west, low, in the colours of a sonar survey: violet in the deep, red on the top. The heights are made three times higher, so that the slopes show"
     },
     {
       "id": "steps",
       "type": "TerrainRenderer",
-      "x": 320,
-      "y": 300,
-      "comment": "In steps of 150 m, as layers cut from card, on a block that casts a soft shadow on a dark blue ground",
+      "name": "Quick terrain view",
+      "x": 320.0,
+      "y": 304.0,
       "params": {
-        "colours": "sea",
-        "steps": "150",
-        "light": "one",
-        "sun_azimuth": "315",
-        "sun_altitude": "35",
-        "exaggeration": "4",
-        "shadows": "soft",
-        "shadow_darkness": "70",
-        "view_azimuth": "190",
-        "tilt": "50",
-        "fov": "30",
-        "zoom": "100",
-        "width": "1600",
-        "height": "900",
-        "fog": "0",
         "background": "colour",
         "background_colour": "#0d1b3d",
-        "block": "true"
-      }
+        "block": "true",
+        "colours": "sea",
+        "exaggeration": "4",
+        "fog": "0",
+        "fov": "30",
+        "height": "900",
+        "light": "one",
+        "shadow_darkness": "70",
+        "shadows": "soft",
+        "steps": "150",
+        "sun_altitude": "35",
+        "sun_azimuth": "315",
+        "tilt": "50",
+        "view_azimuth": "190",
+        "width": "1600",
+        "zoom": "100"
+      },
+      "comment": "In steps of 150 m, as layers cut from card, on a block that casts a soft shadow on a dark blue ground"
     },
     {
       "id": "png1",
       "type": "Writer",
-      "x": 620,
-      "y": 40,
-      "comment": "",
+      "name": "Output",
+      "x": 593.0,
+      "y": 40.0,
       "params": {
         "path": "out/sea_floor_3d/seamount_in_rainbow.png"
-      }
+      },
+      "comment": "PNG",
+      "comment_box": [
+        57.0,
+        -45.0,
+        40.0,
+        26.0
+      ]
     },
     {
       "id": "png2",
       "type": "Writer",
-      "x": 620,
-      "y": 300,
-      "comment": "",
+      "name": "Output",
+      "x": 596.0,
+      "y": 304.0,
       "params": {
         "path": "out/sea_floor_3d/sea_floor_in_steps.png"
-      }
+      },
+      "comment": "PNG",
+      "comment_box": [
+        51.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
     }
   ],
   "edges": [
-    {
-      "from": [
-        "mount",
-        "Output"
-      ],
-      "to": [
-        "rainbow",
-        "Heights"
-      ]
-    },
     {
       "from": [
         "hills",
@@ -116,6 +124,16 @@
       ],
       "to": [
         "steps",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "mount",
+        "Output"
+      ],
+      "to": [
+        "rainbow",
         "Heights"
       ]
     },
@@ -138,6 +156,34 @@
         "png2",
         "Input"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 20.0,
+      "y": -96.0,
+      "w": 206.0,
+      "h": 507.0,
+      "locked": true
+    },
+    {
+      "name": "View terrain",
+      "x": 300.0,
+      "y": -128.0,
+      "w": 200.0,
+      "h": 558.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 573.0,
+      "y": -49.0,
+      "w": 195.0,
+      "h": 447.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

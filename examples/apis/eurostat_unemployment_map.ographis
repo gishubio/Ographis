@@ -16,7 +16,7 @@
       "id": "stat",
       "type": "Reader",
       "x": 20,
-      "y": 260,
+      "y": 299,
       "params": {
         "path": "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/lfst_r_lfu3rt?sex=T&age=Y20-64&unit=PC&isced11=TOTAL&lastTimePeriod=1"
       },

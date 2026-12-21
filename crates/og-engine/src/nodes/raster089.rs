@@ -913,8 +913,10 @@ fn run_reclassify(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let missed = g.values.iter().zip(&values).filter(|(a, b)| !a.is_nan() && b.is_nan()).count();
     let out = Grid { values, bands: Vec::new(), meta: Default::default(), ..g.clone() };
     note_range(&out, ctx, "values");
+    // Empty is what was chosen for them, so it is told rather than warned about, as when
+    // values of attributes are put in ranges.
     if missed > 0 {
-        ctx.notes.warn(format!("{} cells had a value in no range and were made empty.", fmt_count(missed as u64)));
+        ctx.notes.info(format!("{} cells had a value in no range and were made empty", fmt_count(missed as u64)));
     }
     Ok(vec![("Raster".into(), out.into_table())])
 }

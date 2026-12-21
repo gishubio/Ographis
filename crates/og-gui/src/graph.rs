@@ -32,6 +32,9 @@ pub struct GNode {
     /// Where the box with the comment is, from the upper left corner of the node: x, y,
     /// width and height. None until it has been moved or resized.
     pub comment_box: Option<[f32; 4]>,
+    /// How wide its settings are written, when the node has been made wider or narrower by
+    /// its right edge. None: they wrap at FOOTER_WIDTH.
+    pub width: Option<f32>,
     /// A disabled node does not run and lets nothing through.
     pub disabled: bool,
     /// The connections into this node that are disabled: the node and port they come from,
@@ -101,6 +104,7 @@ pub fn snarl_from(ws: &Workspace) -> Snarl<GNode> {
             params: n.params.clone(),
             comment: n.comment.clone(),
             comment_box: n.comment_box.map(|b| b.map(|v| v as f32)),
+            width: n.width.map(|w| w as f32),
             disabled: n.disabled,
             off_wires: ws.edges.iter().filter(|e| e.disabled && e.to.0 == n.id).map(|e| (e.from.0.clone(), e.from.1.clone(), e.to.1.clone())).collect(),
             bends: ws
@@ -225,6 +229,7 @@ pub fn workspace_from(snarl: &Snarl<GNode>, name: &str, groups: &[GroupBox], nav
             comment: n.comment.trim().to_string(),
             // The place of the box is kept only while there is a comment to put in it.
             comment_box: n.comment_box.filter(|_| !n.comment.trim().is_empty()).map(|b| b.map(|v| v.round() as f64)),
+            width: n.width.map(|w| w.round() as f64),
             disabled: n.disabled,
             collapsed: snarl.get_node_info(id).is_some_and(|i| !i.open),
         })
@@ -347,6 +352,7 @@ pub fn new_node(snarl: &Snarl<GNode>, kind: &str) -> GNode {
         params: Params::new(),
         comment: String::new(),
         comment_box: None,
+        width: None,
         disabled: false,
         off_wires: Vec::new(),
         bends: Vec::new(),
@@ -381,6 +387,7 @@ pub fn duplicate(snarl: &mut Snarl<GNode>, nodes: &[NodeId]) -> Vec<NodeId> {
         copy.params = src.params;
         copy.comment = src.comment;
         copy.comment_box = src.comment_box;
+        copy.width = src.width;
         copy.disabled = src.disabled;
         pairs.push((n, snarl.insert_node(pos + egui::vec2(30.0, 30.0), copy)));
     }
@@ -499,6 +506,10 @@ pub enum CommentEvent {
     Resized(egui::Vec2, Sides),
     /// A note resized from its edges: how far, which sides, and the size its text had.
     NoteResized(egui::Vec2, Sides, egui::Vec2),
+    /// A node made wider or narrower by its right edge: how far, and how wide it was drawn.
+    Widened(f32, f32),
+    /// A node let be as wide as it needs again.
+    NaturalWidth,
 }
 
 /// Grips on the four edges and four corners of a box. Returns the sides being dragged and
@@ -544,6 +555,12 @@ fn resize_grips(ui: &mut Ui, rect: Rect, id: egui::Id) -> Option<(egui::Vec2, Si
     out
 }
 
+/// The right edge of a node, by which it is made wider or narrower, for a node drawn at
+/// `rect`, in graph coordinates.
+pub fn width_edge(rect: Rect) -> Rect {
+    Rect::from_min_max(egui::pos2(rect.right() - 1.0, rect.top() + 26.0), egui::pos2(rect.right() + 6.0, rect.bottom() - 4.0))
+}
+
 /// Where the box of a comment is, in graph coordinates, for a node at `pos` of `size`.
 pub fn comment_rect(ctx: &egui::Context, n: &GNode, pos: Pos2, size: egui::Vec2) -> Rect {
     let [x, y, w, h] = n.comment_box.unwrap_or_else(|| default_comment_box(ctx, &n.comment, size));
@@ -562,13 +579,16 @@ pub fn comment_min_size(ctx: &egui::Context, text: &str) -> egui::Vec2 {
     egui::vec2((widest + 2.0 * COMMENT_PAD.x).ceil().max(20.0), (line + 2.0 * COMMENT_PAD.y).ceil())
 }
 
-/// The box a comment gets until it is moved: above the node, as wide as the node and just
-/// high enough for the text, up to six lines.
+/// The box a comment gets until it is moved: above the node, its text wrapped at the width of
+/// the node, and the box as wide as the text then is, so that a short comment has no empty
+/// room beside it; high enough for the text, up to six lines.
 pub fn default_comment_box(ctx: &egui::Context, text: &str, size: egui::Vec2) -> [f32; 4] {
-    let w = size.x.max(170.0);
+    let most = size.x.max(170.0);
     let font = egui::FontId::proportional(12.0);
-    let galley = ctx.fonts_mut(|f| f.layout(text.trim().to_string(), font.clone(), Color32::BLACK, w - 2.0 * COMMENT_PAD.x));
+    let galley = ctx.fonts_mut(|f| f.layout(text.trim().to_string(), font.clone(), Color32::BLACK, most - 2.0 * COMMENT_PAD.x));
     let line = ctx.fonts_mut(|f| f.row_height(&font));
+    // A word longer than the node is wide makes the box wider, rather than stick out of it.
+    let w = (galley.size().x + 2.0 * COMMENT_PAD.x).ceil().max(comment_min_size(ctx, text).x);
     let h = (galley.size().y.min(6.0 * line) + 2.0 * COMMENT_PAD.y).ceil();
     [0.0, -h - 18.0, w, h]
 }
@@ -873,6 +893,8 @@ pub fn tool_menu(ui: &mut Ui, pal: &Palette) -> Option<&'static str> {
 pub const GROUP_TITLE: f32 = 26.0;
 /// The widest a comment or a list of attributes gets under a node.
 const FOOTER_WIDTH: f32 = 168.0;
+/// The narrowest and widest the settings of a node can be made by its right edge.
+pub const NODE_WIDTH: (f32, f32) = (60.0, 1200.0);
 const NOTE_WIDTH: f32 = 210.0;
 /// The smallest a note can be made: the width, and the height of its text area.
 pub const NOTE_MIN: (f32, f32) = (90.0, 16.0);
@@ -982,6 +1004,20 @@ impl Viewer<'_> {
                     }
                 }
                 continue;
+            }
+            // The right edge of a node makes it wider or narrower: its settings are written at
+            // that width. Drawn under the node, so that its ports, on the same edge, come first.
+            if let Some(rect) = self.sizes.iter().find(|s| s.0 == id).map(|s| s.1) {
+                let edge = width_edge(rect);
+                let r = ui
+                    .interact(edge, ui.id().with(("node-width", id)), egui::Sense::click_and_drag())
+                    .on_hover_cursor(egui::CursorIcon::ResizeHorizontal)
+                    .on_hover_text("Drag to make the node wider or narrower. Its menu lets it be as wide as it needs again");
+                if r.dragged_by(egui::PointerButton::Primary) {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+                    self.events.comments.push((id, CommentEvent::Widened(r.drag_delta().x, rect.width())));
+                }
+                // Back to as wide as it needs: by the menu of the node.
             }
             if n.comment.trim().is_empty() {
                 continue;
@@ -1375,8 +1411,13 @@ impl SnarlViewer<GNode> for Viewer<'_> {
             return;
         }
         let text = body_text(n);
+        let width = n.width;
         egui::Frame::new().inner_margin(egui::Margin::symmetric(8, 2)).show(ui, |ui| {
-            ui.set_max_width(FOOTER_WIDTH);
+            // As wide as the node was made by its right edge, or wrapped at a width of its own.
+            ui.set_max_width(width.unwrap_or(FOOTER_WIDTH));
+            if let Some(w) = width {
+                ui.set_min_width(w);
+            }
             ui.add(egui::Label::new(RichText::new(text).font(theme::mono(11.0)).color(self.pal.muted)).wrap());
         });
     }
@@ -1390,8 +1431,9 @@ impl SnarlViewer<GNode> for Viewer<'_> {
     /// this step, folded in until they are asked for.
     fn show_footer(&mut self, node: NodeId, _i: &[InPin], _o: &[OutPin], ui: &mut Ui, snarl: &mut Snarl<GNode>) {
         let n = &snarl[node];
+        let width = n.width;
         egui::Frame::new().inner_margin(egui::Margin { left: 8, right: 8, top: 0, bottom: 4 }).show(ui, |ui| {
-            ui.set_max_width(FOOTER_WIDTH);
+            ui.set_max_width(width.unwrap_or(FOOTER_WIDTH));
             ui.spacing_mut().item_spacing.y = 2.0;
             ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                 let Some(lists) = attributes(n, self.result) else { return };
@@ -1552,6 +1594,16 @@ impl SnarlViewer<GNode> for Viewer<'_> {
                 ui.close();
             }
             ui.separator();
+            // Made wider or narrower by its right edge: back to as wide as it needs.
+            if n.width.is_some()
+                && ui
+                    .button("As wide as it needs")
+                    .on_hover_text("The node was made wider or narrower by its right edge. This lets it be as wide as its settings need")
+                    .clicked()
+            {
+                self.events.comments.push((node, CommentEvent::NaturalWidth));
+                ui.close();
+            }
             let file_node = !matches!(n.kind.as_str(), "PostgisReader" | "PostgisWriter")
                 && n.ty().is_some_and(|t| matches!(t.group, og_engine::nodes::Group::Reader | og_engine::nodes::Group::Writer));
             if file_node {
@@ -1832,6 +1884,7 @@ pub fn paste_json(snarl: &mut Snarl<GNode>, text: &str, at: Pos2, base: &Path) -
         }
         node.comment = n.comment.clone();
         node.comment_box = n.comment_box.map(|b| b.map(|v| v as f32));
+        node.width = n.width.map(|w| w as f32);
         node.disabled = n.disabled;
         let ports = (node.outputs(), node.inputs());
         let id = snarl.insert_node(place(n.x, n.y), node);

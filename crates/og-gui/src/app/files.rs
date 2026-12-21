@@ -35,6 +35,7 @@ impl App {
                 params: g.params.clone(),
                 comment: String::new(),
                 comment_box: None,
+                width: None,
                 disabled: false,
                 collapsed: false,
             };

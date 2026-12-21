@@ -17,7 +17,7 @@
       "id": "subregions",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 260,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -26,7 +26,7 @@
     {
       "id": "sweref",
       "type": "Reprojector",
-      "x": 260,
+      "x": 269,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -36,7 +36,7 @@
     {
       "id": "raise",
       "type": "PointRaiser",
-      "x": 500,
+      "x": 544,
       "y": 20,
       "comment": "Raise by population. As high as the square root of the population, 100 m for every root, so that the large towns do not hide the small",
       "params": {
@@ -48,8 +48,8 @@
     {
       "id": "ground",
       "type": "Extruder",
-      "x": 500,
-      "y": 200,
+      "x": 544,
+      "y": 260,
       "params": {
         "height": "2000",
         "base_value": "-2000",
@@ -61,7 +61,7 @@
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 760,
+      "x": 819,
       "y": 60,
       "params": {
         "width": "1600",
@@ -84,7 +84,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 1020,
+      "x": 1094,
       "y": 60,
       "params": {
         "path": "out/lollipops.png"
@@ -94,8 +94,8 @@
     {
       "id": "sticks",
       "type": "Writer",
-      "x": 760,
-      "y": 240,
+      "x": 819,
+      "y": 385,
       "params": {
         "path": "out/lollipops.gpkg"
       },
@@ -104,8 +104,8 @@
     {
       "id": "sub3006",
       "type": "Reprojector",
-      "x": 260,
-      "y": 200,
+      "x": 269,
+      "y": 260,
       "params": {
         "crs": "EPSG:3006"
       },

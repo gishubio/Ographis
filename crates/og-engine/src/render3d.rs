@@ -462,6 +462,9 @@ pub struct Settings {
     /// How far the camera stands from what it looks at, in the units of the scene, such as
     /// metres. None stands it where everything is seen, by `zoom`.
     pub distance: Option<f64>,
+    /// The point the camera looks at, x and y in the coordinates of the scene, such as a
+    /// village or a peak in a large terrain. None looks at the middle of the scene.
+    pub aim: Option<[f64; 2]>,
     /// The colours of a terrain with no map on it: by the height, or None for grass.
     pub terrain_colours: Option<crate::terrain::Colours>,
     /// Where the sun is, in degrees, and how wide it is seen: 0.5 is the real sun, more
@@ -617,6 +620,7 @@ impl Default for Settings {
             fov: 35.0,
             zoom: 1.0,
             distance: None,
+            aim: None,
             terrain_colours: None,
             sun_azimuth: 160.0,
             sun_altitude: 45.0,
@@ -1048,6 +1052,9 @@ pub struct Still {
 
 /// Makes ready what stands still in every frame: `meshes` and the terrain. None when there
 /// is nothing to see and nothing to frame.
+/// The most cells of a terrain that are made triangles of in a scene.
+const TERRAIN_CELLS: f64 = 2_500_000.0;
+
 pub fn prepare(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterImage>, s: &Settings) -> Option<Still> {
     let mesh_all = if meshes.len() == 1 { None } else { Some(Mesh::merge(meshes)) };
     let mesh: Option<&Mesh> = match (&mesh_all, meshes.first()) {
@@ -1078,7 +1085,7 @@ pub fn prepare(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIm
             corners.push(t.v.map(|v| local(m.positions[v as usize])));
         }
     }
-    // The terrain, around the models when there are models, at most 600 cells on a side.
+    // The terrain, around the models when there are models, at most TERRAIN_CELLS cells.
     let mut terrain_colour = Vec::new();
     if let Some(g) = terrain {
         let gt = g.geotransform;
@@ -1096,7 +1103,9 @@ pub fn prepare(meshes: &[&Mesh], terrain: Option<&Grid>, drape: Option<&RasterIm
             r1 = (ra.max(rb) as usize + 1).min(g.height);
         }
         if c1 > c0 + 1 && r1 > r0 + 1 {
-            let step = ((c1 - c0).max(r1 - r0) as f64 / 600.0).ceil().max(1.0) as usize;
+            // At most about 2.5 million cells: the colours of a map laid over the terrain are
+            // taken at its corners, so finer cells show more of the map and sharper ridges.
+            let step = (((c1 - c0) as f64 * (r1 - r0) as f64 / TERRAIN_CELLS).sqrt()).ceil().max(1.0) as usize;
             let at = |c: usize, r: usize| -> Option<[f64; 3]> {
                 let z = g.get(c, r)? as f64;
                 Some([gt[0] + gt[1] * (c as f64 + 0.5), gt[3] + gt[5] * (r as f64 + 0.5), z])
@@ -1430,7 +1439,13 @@ pub fn render_with(
 
     // The camera, far enough away to see everything at the angle it has.
     let size = [(hi[0] - lo[0]) as f32, (hi[1] - lo[1]) as f32, (hi[2] - lo[2]) as f32];
-    let target: V3 = [0.0, 0.0, size[2] * if mesh.is_some() { 0.45 } else { 0.3 }];
+    let target: V3 = {
+        let z = size[2] * if mesh.is_some() { 0.45 } else { 0.3 };
+        match s.aim {
+            Some([x, y]) => [(x - origin[0]) as f32, (y - origin[1]) as f32, z],
+            None => [0.0, 0.0, z],
+        }
+    };
     let radius = 0.5 * dot(size, size).sqrt().max(1.0);
     let fov = (s.fov.clamp(5.0, 120.0) as f32).to_radians();
     let aspect = s.width as f32 / s.height.max(1) as f32;

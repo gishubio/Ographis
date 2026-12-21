@@ -6,24 +6,26 @@
     {
       "id": "dem",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
-        "path": "terrain.tif",
-        "raster_as": "grid",
-        "within": "rectangle",
+        "max_x": "418800",
+        "max_y": "6473000",
         "min_x": "417800",
         "min_y": "6472100",
-        "max_x": "418800",
-        "max_y": "6473000"
+        "path": "terrain.tif",
+        "raster_as": "grid",
+        "within": "rectangle"
       },
       "comment": "Terrain model"
     },
     {
       "id": "blocks",
       "type": "Reader",
-      "x": 20,
-      "y": 240,
+      "name": "Input",
+      "x": 20.0,
+      "y": 240.0,
       "params": {
         "path": "blocks.geojson"
       },
@@ -32,107 +34,90 @@
     {
       "id": "shade",
       "type": "TerrainShader",
-      "x": 280,
-      "y": 20,
+      "name": "Shade terrain",
+      "x": 263.0,
+      "y": -51.0,
       "params": {
         "exaggeration": "2",
         "haze": "20"
       },
-      "comment": "Shaded relief"
-    },
-    {
-      "id": "model",
-      "type": "TerrainModel",
-      "x": 540,
-      "y": 20,
-      "params": {
-        "most": "300",
-        "base": "block",
-        "texture_most": "2048"
-      },
-      "comment": "Terrain as a 3D model"
+      "comment": "Shaded relief",
+      "comment_box": [
+        26.0,
+        -43.0,
+        86.0,
+        26.0
+      ]
     },
     {
       "id": "raise",
       "type": "Extruder",
-      "x": 280,
-      "y": 240,
+      "name": "Extrude",
+      "x": 280.0,
+      "y": 240.0,
       "params": {
-        "height": "floors * 3.2",
+        "_port_order": {
+          "in": [
+            "Terrain",
+            "Input"
+          ]
+        },
         "base": "terrain",
+        "height": "floors * 3.2",
         "name": "id"
       },
       "comment": "Blocks on the terrain"
     },
     {
+      "id": "model",
+      "type": "TerrainModel",
+      "name": "Terrain to 3D model",
+      "x": 555.0,
+      "y": 20.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Picture",
+            "Heights"
+          ]
+        },
+        "base": "block",
+        "most": "300",
+        "texture_most": "2048"
+      },
+      "comment": "Terrain as a 3D model"
+    },
+    {
       "id": "terrain_glb",
       "type": "Writer",
-      "x": 800,
-      "y": 20,
+      "name": "Output",
+      "x": 830.0,
+      "y": 20.0,
       "params": {
-        "path": "out/blender_terrain.glb",
-        "gltf_origin": "418300, 6472550, 0"
+        "gltf_origin": "418300, 6472550, 0",
+        "path": "out/blender_terrain.glb"
       },
       "comment": "Terrain for Blender"
     },
     {
       "id": "blocks_glb",
       "type": "Writer",
-      "x": 540,
-      "y": 240,
+      "name": "Output",
+      "x": 837.0,
+      "y": 250.0,
       "params": {
-        "path": "out/blender_blocks.glb",
-        "gltf_origin": "418300, 6472550, 0",
-        "gltf_name": "'Block ' || id",
         "gltf_group": "floors || ' floors'",
         "gltf_material": "if(floors > 3, 'render', 'brick')",
+        "gltf_name": "'Block ' || id",
+        "gltf_origin": "418300, 6472550, 0",
         "gltf_sun": "both",
-        "gltf_when": "2026-06-21 17:00"
+        "gltf_when": "2026-06-21 17:00",
+        "path": "out/blender_blocks.glb"
       },
       "comment": "Blocks for Blender"
     }
   ],
   "edges": [
-    {
-      "from": [
-        "dem",
-        "Output"
-      ],
-      "to": [
-        "shade",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
-        "dem",
-        "Output"
-      ],
-      "to": [
-        "model",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
-        "shade",
-        "Image"
-      ],
-      "to": [
-        "model",
-        "Picture"
-      ]
-    },
-    {
-      "from": [
-        "model",
-        "Model"
-      ],
-      "to": [
-        "terrain_glb",
-        "Input"
-      ]
-    },
     {
       "from": [
         "blocks",
@@ -149,8 +134,38 @@
         "Output"
       ],
       "to": [
+        "model",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
         "raise",
         "Terrain"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "shade",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "model",
+        "Model"
+      ],
+      "to": [
+        "terrain_glb",
+        "Input"
       ]
     },
     {
@@ -162,6 +177,44 @@
         "blocks_glb",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "shade",
+        "Image"
+      ],
+      "to": [
+        "model",
+        "Picture"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 810.0,
+      "y": -68.0,
+      "w": 172.0,
+      "h": 412.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -68.0,
+      "w": 141.0,
+      "h": 415.0,
+      "locked": true
+    },
+    {
+      "name": "Prepare for export",
+      "x": 243.0,
+      "y": -138.0,
+      "w": 499.0,
+      "h": 504.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

@@ -8,6 +8,32 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 
 - **Inter** (the font of charts and maps), © The Inter Project Authors, under the SIL Open Font
   License 1.1. The licence is in `crates/og-engine/fonts/OFL.txt` and below.
+- **IM FELL English** and **IM FELL English SC** (the letters of the example map
+  `examples/isle_of_valda.ographis`), © 2010 Igino Marini, under the SIL Open Font License 1.1.
+  The licence is in `examples/fonts/OFL.txt`.
+- **EB Garamond** (the letters of the example map `examples/bruges.ographis`), © 2017 The EB
+  Garamond Project Authors, under the SIL Open Font License 1.1. The licence is in
+  `examples/fonts/OFL-EBGaramond.txt`.
+- **Source Sans 3** (the letters of the example map `examples/britain_bedrock.ographis`), © 2010-2020
+  Adobe, with Reserved Font Name 'Source', under the SIL Open Font License 1.1. The licence is in
+  `examples/fonts/OFL-SourceSans3.txt`.
+- **The data of the example map `examples/britain_bedrock.ographis`**, in `examples/britain/`, made
+  by `tools/make_britain.py`: the bedrock, dykes and faults of BGS Geology 625k (DiGMapGB-625),
+  under the Open Government Licence (https://www.nationalarchives.gov.uk/doc/open-government-licence/):
+  contains British Geological Survey materials © UKRI 2026; heights from Copernicus DEM GLO-90,
+  produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH
+  2014-2018, provided under COPERNICUS by the European Union and ESA; the land around and the
+  towns from Natural Earth, in the public domain.
+- **The data of the example map `examples/bruges.ographis`**, in `examples/bruges/`, made by
+  `tools/make_brugge.py`: from OpenStreetMap through Overture Maps, © OpenStreetMap contributors,
+  under the Open Database License 1.0 (https://opendatacommons.org/licenses/odbl/1-0/).
+- **The data of the example map `examples/jungfrau_aletsch.ographis`**, in `examples/jungfrau/`,
+  made by `tools/make_jungfrau.py`: heights from Copernicus DEM GLO-30, produced using Copernicus
+  WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under
+  COPERNICUS by the European Union and ESA; the rest from OpenStreetMap through Overture Maps,
+  © OpenStreetMap contributors, under the Open Database License 1.0
+  (https://opendatacommons.org/licenses/odbl/1-0/); the countries of its overview map from
+  Natural Earth, in the public domain.
 - **GDAL and PROJ**, with the libraries they bring, when they are shipped with the program on
   Windows. GDAL is under the MIT licence, PROJ under the MIT licence; the libraries that a GDAL
   build includes have their own licences, which go with that build.

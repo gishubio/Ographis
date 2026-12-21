@@ -217,6 +217,11 @@ impl GdalBackend {
             // spatial index are built in memory rather than read back from the file as they
             // grow. A million points were written a fifth faster.
             ("OGR_SQLITE_CACHE", "256"),
+            // A service that is busy for a moment, as answers 429, 502, 503 and 504 say, is
+            // asked again a few times, waiting a little longer each time, rather than the
+            // pages after it being left out.
+            ("GDAL_HTTP_MAX_RETRY", "3"),
+            ("GDAL_HTTP_RETRY_DELAY", "2"),
         ] {
             if std::env::var_os(key).is_none() && gdal::config::get_config_option(key, "").unwrap_or_default().is_empty() {
                 let _ = gdal::config::set_config_option(key, value);
@@ -407,6 +412,11 @@ pub(crate) fn epsg_of(srs: &SpatialRef) -> Option<u32> {
     let code = |s: &SpatialRef| if s.auth_name().as_deref() == Some("EPSG") { s.auth_code().ok().filter(|c| *c > 0).map(|c| c as u32) } else { None };
     if let Some(c) = code(srs) {
         return Some(c);
+    }
+    // Longitude and latitude on WGS 84, as OGC API Features gives them: EPSG:4326 with the
+    // axes east and north, as Ographis has them always.
+    if srs.name().is_some_and(|n| n.contains("CRS84")) || srs.to_wkt().is_ok_and(|w| w.contains("\"CRS84\"")) {
+        return Some(4326);
     }
     let mut copy = srs.clone();
     if copy.auto_identify_epsg().is_ok() {
@@ -1927,6 +1937,10 @@ fn http_bytes_as(
     Ok((status, bytes, headers))
 }
 
+/// How long a file on the web is waited for, in seconds, and how many times it is asked for.
+const FETCH_WAIT: u64 = 300;
+const FETCH_TRIES: u32 = 3;
+
 fn fetch_file(url: &str, headers: &[(String, String)], keep: bool, notes: &mut Notes) -> Result<PathBuf> {
     let url = url.trim();
     let dir = download_dir(url);
@@ -1943,19 +1957,42 @@ fn fetch_file(url: &str, headers: &[(String, String)], keep: bool, notes: &mut N
         ureq::Agent::config_builder()
             .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
             .timeout_connect(Some(std::time::Duration::from_secs(20)))
-            .timeout_recv_response(Some(std::time::Duration::from_secs(60)))
+            // A server that makes the file when it is asked, such as a coverage cut out of a
+            // large one, may think for a few minutes before it answers.
+            .timeout_recv_response(Some(std::time::Duration::from_secs(FETCH_WAIT)))
             .user_agent(concat!("Ographis/", env!("CARGO_PKG_VERSION"), " (desktop application)"))
             .build()
             .into()
     });
-    let mut request = agent.get(url);
-    for (k, v) in headers {
-        request = request.header(k.as_str(), v.as_str());
-    }
-    let mut response = request.call().map_err(|e| match e {
-        ureq::Error::StatusCode(code) => GbError(format!("The server answered {} for {}.", code, url)),
-        other => GbError(format!("Cannot fetch {}: {}", url, other)),
-    })?;
+    // A server that is busy (429), fails for a moment (500, 502, 503, 504) or does not
+    // answer in time is asked again, twice, after a while.
+    let mut attempt = 0;
+    let mut response = loop {
+        attempt += 1;
+        let mut request = agent.get(url);
+        for (k, v) in headers {
+            request = request.header(k.as_str(), v.as_str());
+        }
+        match request.call() {
+            Ok(r) => break r,
+            Err(e) => {
+                let again = match &e {
+                    ureq::Error::StatusCode(code) => matches!(code, 429 | 500 | 502 | 503 | 504),
+                    ureq::Error::Timeout(_) | ureq::Error::Io(_) => true,
+                    _ => false,
+                };
+                if again && attempt < FETCH_TRIES {
+                    notes.info(format!("{} did not answer at first ({}), so it was asked again", url, e));
+                    std::thread::sleep(std::time::Duration::from_secs(5 * attempt as u64));
+                    continue;
+                }
+                return Err(match e {
+                    ureq::Error::StatusCode(code) => GbError(format!("The server answered {} for {}.", code, url)),
+                    other => GbError(format!("Cannot fetch {}: {}", url, other)),
+                });
+            }
+        }
+    };
     let header = |name: &str| response.headers().get(name).and_then(|v| v.to_str().ok()).map(|v| v.to_string());
     let name = download_name(url, header("content-disposition").as_deref(), header("content-type").as_deref());
     let io = |what: &str, e: std::io::Error| GbError(format!("{} {}: {}", what, dir.display(), e));

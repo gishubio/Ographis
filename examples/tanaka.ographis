@@ -30,7 +30,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 540,
+      "x": 555,
       "y": 20,
       "params": {
         "path": "out/tanaka.png"
@@ -41,7 +41,7 @@
       "id": "grey",
       "type": "TanakaContours",
       "x": 280,
-      "y": 180,
+      "y": 239,
       "params": {
         "interval": "10",
         "line_width": "2",
@@ -53,8 +53,8 @@
     {
       "id": "tif",
       "type": "Writer",
-      "x": 540,
-      "y": 180,
+      "x": 555,
+      "y": 239,
       "params": {
         "path": "out/tanaka_grey.tif"
       },

@@ -7,8 +7,8 @@
       "id": "trees",
       "type": "Reader",
       "name": "Input",
-      "x": 2.0,
-      "y": 276.0,
+      "x": 2,
+      "y": 276,
       "params": {
         "path": "church_trees.geojson"
       },
@@ -24,8 +24,8 @@
       "id": "town",
       "type": "Reader",
       "name": "Input",
-      "x": 20.0,
-      "y": 20.0,
+      "x": 20,
+      "y": 20,
       "params": {
         "path": "town.geojson"
       },
@@ -41,8 +41,8 @@
       "id": "church",
       "type": "Tester",
       "name": "Test",
-      "x": 264.0,
-      "y": 70.0,
+      "x": 272,
+      "y": 70,
       "params": {
         "test": "building = 'church'"
       },
@@ -52,8 +52,8 @@
       "id": "make",
       "type": "BuildingMaker",
       "name": "Make buildings",
-      "x": 484.0,
-      "y": 70.0,
+      "x": 537,
+      "y": 70,
       "params": {},
       "comment": "Raised by their heights and roofs: a gabled nave and a tower with a pyramid roof"
     },
@@ -61,8 +61,8 @@
       "id": "render",
       "type": "SceneRenderer",
       "name": "Render 3D scene",
-      "x": 724.0,
-      "y": 70.0,
+      "x": 804,
+      "y": 70,
       "params": {
         "background": "sky",
         "bounces": "2",
@@ -98,8 +98,8 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 969.0,
-      "y": 228.0,
+      "x": 1079,
+      "y": 228,
       "params": {
         "path": "out/church.png"
       },
@@ -167,27 +167,27 @@
   "groups": [
     {
       "name": "Input",
-      "x": -34.0,
-      "y": -80.0,
-      "w": 214.0,
-      "h": 475.0,
+      "x": -34,
+      "y": -84,
+      "w": 258,
+      "h": 482,
       "locked": true
     },
     {
       "name": "Output",
-      "x": 949.0,
-      "y": 140.0,
-      "w": 132.0,
-      "h": 182.0,
+      "x": 1059,
+      "y": 136,
+      "w": 192,
+      "h": 193,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Render 3D scene",
-      "x": 244.0,
-      "y": -84.0,
-      "w": 666.0,
-      "h": 375.0,
+      "x": 252,
+      "y": -96,
+      "w": 779,
+      "h": 416,
       "color": "purple",
       "locked": true
     }

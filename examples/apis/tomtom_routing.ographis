@@ -33,7 +33,7 @@
     {
       "id": "routes",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "params": {
         "attribute": "_response",
@@ -46,7 +46,7 @@
     {
       "id": "route_pts",
       "type": "JsonExtractor",
-      "x": 540,
+      "x": 570,
       "y": 20,
       "params": {
         "attribute": "route.legs",
@@ -62,7 +62,7 @@
     {
       "id": "route_geom",
       "type": "GeometryFromText",
-      "x": 800,
+      "x": 845,
       "y": 20,
       "comment": "Route as a line. TomTom gives the route as a list of points with latitude and longitude",
       "params": {
@@ -74,7 +74,7 @@
     {
       "id": "route_attrs",
       "type": "AttributeManager",
-      "x": 1060,
+      "x": 1120,
       "y": 20,
       "params": {
         "attributes": [],
@@ -110,7 +110,7 @@
     {
       "id": "route_keep",
       "type": "AttributeKeeper",
-      "x": 1320,
+      "x": 1395,
       "y": 20,
       "params": {
         "keep": "alternative, minutes, without_traffic, delay_minutes, km, leaves, arrives"
@@ -120,7 +120,7 @@
     {
       "id": "route_out",
       "type": "Writer",
-      "x": 1580,
+      "x": 1670,
       "y": 20,
       "params": {
         "path": "out/tomtom.gpkg",
@@ -132,7 +132,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 220,
+      "y": 333,
       "params": {
         "path": "towns.csv",
         "x": "lon",
@@ -144,8 +144,8 @@
     {
       "id": "to_town",
       "type": "HttpCaller",
-      "x": 280,
-      "y": 220,
+      "x": 295,
+      "y": 333,
       "comment": "From Göteborg to each town. A request for each town, at most four a second, as the free plan of TomTom allows five",
       "params": {
         "url": "'https://api.tomtom.com/routing/1/calculateRoute/$(from):' || lat || ',' || lon || '/json?travelMode=car&traffic=true&departAt=$(departure)&key={{key}}'",
@@ -158,8 +158,8 @@
     {
       "id": "town_take",
       "type": "JsonExtractor",
-      "x": 540,
-      "y": 220,
+      "x": 570,
+      "y": 333,
       "params": {
         "attribute": "_response",
         "paths": [
@@ -186,8 +186,8 @@
     {
       "id": "town_geom",
       "type": "GeometryFromText",
-      "x": 800,
-      "y": 220,
+      "x": 845,
+      "y": 333,
       "params": {
         "attribute": "points",
         "kind": "points",
@@ -198,8 +198,8 @@
     {
       "id": "town_attrs",
       "type": "AttributeManager",
-      "x": 1060,
-      "y": 220,
+      "x": 1120,
+      "y": 333,
       "params": {
         "attributes": [],
         "create": [
@@ -222,8 +222,8 @@
     {
       "id": "town_keep",
       "type": "AttributeKeeper",
-      "x": 1320,
-      "y": 220,
+      "x": 1395,
+      "y": 333,
       "params": {
         "keep": "town, minutes, delay_minutes, km"
       },
@@ -232,8 +232,8 @@
     {
       "id": "town_out",
       "type": "Writer",
-      "x": 1580,
-      "y": 220,
+      "x": 1670,
+      "y": 333,
       "params": {
         "path": "out/tomtom.gpkg",
         "layer": "to_towns"
@@ -243,8 +243,8 @@
     {
       "id": "town_csv",
       "type": "Writer",
-      "x": 1580,
-      "y": 340,
+      "x": 1670,
+      "y": 509,
       "params": {
         "path": "out/tomtom_towns.xlsx",
         "bold_header": "true",
@@ -256,7 +256,7 @@
       "id": "budgets",
       "type": "FeatureCreator",
       "x": 20,
-      "y": 480,
+      "y": 685,
       "comment": "10, 20 and 30 minutes. Three features, each named by a number of minutes: a reachable range is asked for each",
       "params": {
         "kind": "point",
@@ -268,8 +268,8 @@
     {
       "id": "budget_s",
       "type": "AttributeCreator",
-      "x": 280,
-      "y": 480,
+      "x": 295,
+      "y": 685,
       "params": {
         "name": "seconds",
         "expression": "to_int(name) * 60"
@@ -279,8 +279,8 @@
     {
       "id": "range",
       "type": "HttpCaller",
-      "x": 540,
-      "y": 480,
+      "x": 570,
+      "y": 685,
       "comment": "Reachable range by car. Reachable Range API: how far one gets from Drottningtorget by car within the time, in the traffic of Wednesday morning",
       "params": {
         "url": "'https://api.tomtom.com/routing/1/calculateReachableRange/$(from)/json?timeBudgetInSec=' || seconds || '&travelMode=car&traffic=true&departAt=$(departure)&key={{key}}'",
@@ -293,8 +293,8 @@
     {
       "id": "range_take",
       "type": "JsonExtractor",
-      "x": 800,
-      "y": 480,
+      "x": 845,
+      "y": 685,
       "params": {
         "attribute": "_response",
         "paths": [
@@ -309,8 +309,8 @@
     {
       "id": "range_geom",
       "type": "GeometryFromText",
-      "x": 1060,
-      "y": 480,
+      "x": 1120,
+      "y": 685,
       "params": {
         "attribute": "boundary",
         "kind": "points_area",
@@ -321,8 +321,8 @@
     {
       "id": "range_keep",
       "type": "AttributeCreator",
-      "x": 1320,
-      "y": 480,
+      "x": 1395,
+      "y": 685,
       "params": {
         "name": "minutes",
         "expression": "to_int(name)"
@@ -332,8 +332,8 @@
     {
       "id": "range_sort",
       "type": "Sorter",
-      "x": 1580,
-      "y": 480,
+      "x": 1670,
+      "y": 685,
       "params": {
         "sort_keys": [
           [
@@ -347,8 +347,8 @@
     {
       "id": "range_out",
       "type": "Writer",
-      "x": 1840,
-      "y": 480,
+      "x": 1930,
+      "y": 685,
       "params": {
         "path": "out/tomtom.gpkg",
         "layer": "reachable"
@@ -358,8 +358,8 @@
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 2100,
-      "y": 220,
+      "x": 2190,
+      "y": 333,
       "params": {
         "width": "1600",
         "crs": "EPSG:3006",
@@ -402,8 +402,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 2360,
-      "y": 220,
+      "x": 2450,
+      "y": 333,
       "params": {
         "path": "out/tomtom.png"
       },

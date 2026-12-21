@@ -1,0 +1,2564 @@
+{
+  "format": "ographis/1",
+  "name": "Lofoten: Moskenesøya",
+  "description": "Lofoten in 2D and 3D: Moskenesøya, the far end of the islands, where peaks over a thousand metres rise straight from the sea, read in every run from the web. The heights of the land from Kartverket's terrain model in cells of 10 m and the depths of the sea from EMODnet Bathymetry are made one grid of heights and depths, coloured from the deep blue of Vestfjorden to the white of the highest peaks, with soft relief over both, contours every 50 m on land and every 25 m under the sea. Bare rock, birch woods, scrub and marsh, lakes, streams and roads with their tunnels, tracks and trails, the ferries, the villages and their buildings, the named peaks with their heights, fjords and bays along their lines, and the open sea, from Overture Maps. A section from the open sea over Hermannsdalstinden to Vestfjorden, a map of where it is, notes on Moskstraumen and Reinebringen, for print on A2; and Reine and the peaks around Reinefjorden in 3D from over Vestfjorden in a low evening sun, with the sea at its level. The first run takes some minutes.",
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 0,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "404000 7519000, 430000 7519000, 430000 7544000, 404000 7544000",
+        "crs": "EPSG:25833",
+        "name": "map"
+      },
+      "comment": "The area of the map: Moskenesøya and the sea around it, in UTM zone 33"
+    },
+    {
+      "id": "dtm",
+      "type": "Reader",
+      "x": 0,
+      "y": 221,
+      "params": {
+        "path": "https://wcs.geonorge.no/skwms1/wcs.hoyde-dtm-nhm-25833",
+        "web_as": "wcs",
+        "layer": "nhm_dtm_topo_25833",
+        "cell_size": "10",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "min_x": "404000",
+        "min_y": "7519000",
+        "max_x": "430000",
+        "max_y": "7544000",
+        "within_crs": "EPSG:25833"
+      },
+      "comment": "The heights of the land from the national terrain model of Kartverket, made from laser scanning, in cells of 10 m"
+    },
+    {
+      "id": "sea",
+      "type": "Reader",
+      "x": 0,
+      "y": 480,
+      "params": {
+        "path": "https://ows.emodnet-bathymetry.eu/wcs?service=WCS&version=2.0.1&request=GetCoverage&coverageId=emodnet__mean&subset=Lat(67.75,68.02)&subset=Long(12.65,13.40)&format=image/tiff",
+        "raster_as": "grid",
+        "keep_download": "true"
+      },
+      "comment": "The depths of the sea from EMODnet Bathymetry, in cells of 1/16 of a minute"
+    },
+    {
+      "id": "sea_on",
+      "type": "RasterResampler",
+      "x": 275,
+      "y": 480,
+      "params": {
+        "method": "bilinear"
+      },
+      "comment": "The depths on the cells of the heights"
+    },
+    {
+      "id": "heights",
+      "type": "RasterCalculator",
+      "x": 550,
+      "y": 304,
+      "params": {
+        "expression": "if(A > 0.3, A, min(B, -2))",
+        "extent": "first"
+      },
+      "comment": "Heights and depths together: the land where the terrain model has it, the sea floor elsewhere"
+    },
+    {
+      "id": "contours",
+      "type": "ContourGenerator",
+      "x": 825,
+      "y": 221,
+      "params": {
+        "interval": "25",
+        "kind": "lines",
+        "name": "height",
+        "smooth": "light"
+      },
+      "comment": "Contours every 25 m, on land and under the sea"
+    },
+    {
+      "id": "land_h",
+      "type": "Clipper",
+      "x": 825,
+      "y": 540,
+      "params": {},
+      "comment": "The heights of the land alone, for its relief"
+    },
+    {
+      "id": "slope",
+      "type": "TerrainAnalyzer",
+      "x": 1090,
+      "y": 540,
+      "params": {
+        "measure": "slope"
+      },
+      "comment": "How steep the land is"
+    },
+    {
+      "id": "steep",
+      "type": "RasterReclassifier",
+      "x": 1365,
+      "y": 540,
+      "params": {
+        "ranges": [
+          [
+            "38",
+            "",
+            "1"
+          ]
+        ]
+      },
+      "comment": "Walls of rock: steeper than 38°"
+    },
+    {
+      "id": "land_c",
+      "type": "Tester",
+      "x": 1090,
+      "y": 60,
+      "params": {
+        "test": "height > 0 AND round(height / 50) * 50 = height"
+      },
+      "comment": "On land every 50 m"
+    },
+    {
+      "id": "depth_c",
+      "type": "Tester",
+      "x": 1090,
+      "y": 294,
+      "params": {
+        "test": "height < 0"
+      },
+      "comment": "Under the sea every 25 m"
+    },
+    {
+      "id": "overture",
+      "type": "OvertureDownloader",
+      "x": 0,
+      "y": 1238,
+      "params": {
+        "kind": [
+          "base/land",
+          "base/water",
+          "base/land_cover",
+          "base/land_use",
+          "base/infrastructure",
+          "buildings/building",
+          "transportation/segment",
+          "divisions/division"
+        ],
+        "bbox": "12.69, 67.765, 13.35, 68.005",
+        "max_km2": "900",
+        "cut": "cut",
+        "crs": "EPSG:25833"
+      },
+      "comment": "Moskenesøya from Overture Maps, the latest release: the coast, the water, what covers the land, roads, buildings and the names of places, mountains, fjords and bays, all from OpenStreetMap, the land cover from ESA WorldCover"
+    },
+    {
+      "id": "land",
+      "type": "Tester",
+      "x": 275,
+      "y": 714,
+      "params": {
+        "test": "subtype = 'land' AND $perimeter IS NOT NULL"
+      },
+      "comment": "The land: the islands and the islets"
+    },
+    {
+      "id": "sea_area",
+      "type": "Clipper",
+      "x": 550,
+      "y": 714,
+      "params": {},
+      "comment": "The sea: the area without the land"
+    },
+    {
+      "id": "peaks0",
+      "type": "Tester",
+      "x": 275,
+      "y": 948,
+      "params": {
+        "test": "class IN ('peak', 'volcano') AND \"names.primary\" IS NOT NULL AND $x IS NOT NULL"
+      },
+      "comment": "The named peaks"
+    },
+    {
+      "id": "peaks_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 948,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "peaks_h",
+      "type": "RasterSampler",
+      "x": 1090,
+      "y": 948,
+      "params": {
+        "method": "bilinear",
+        "name": "terrain"
+      },
+      "comment": "The height of the terrain under each"
+    },
+    {
+      "id": "peaks_name",
+      "type": "AttributeCreator",
+      "x": 1365,
+      "y": 948,
+      "params": {
+        "name": "name",
+        "expression": "\"names.primary\""
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "peaks",
+      "type": "AttributeCreator",
+      "x": 1640,
+      "y": 948,
+      "params": {
+        "name": "height",
+        "expression": "coalesce(to_int(elevation), to_int(round(terrain)))"
+      },
+      "comment": "Its height: as OpenStreetMap has it, or of the terrain"
+    },
+    {
+      "id": "places0",
+      "type": "Tester",
+      "x": 275,
+      "y": 1198,
+      "params": {
+        "test": "subtype = 'locality' AND class IN ('village', 'hamlet', 'town')"
+      },
+      "comment": "Villages and hamlets"
+    },
+    {
+      "id": "places_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 1198,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "places",
+      "type": "AttributeCreator",
+      "x": 1090,
+      "y": 1198,
+      "params": {
+        "name": "name",
+        "expression": "\"names.primary\""
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "fjords0",
+      "type": "Tester",
+      "x": 275,
+      "y": 1448,
+      "params": {
+        "test": "class IN ('bay', 'strait') AND \"names.primary\" IS NOT NULL"
+      },
+      "comment": "Fjords, bays and straits"
+    },
+    {
+      "id": "fjords_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 1448,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "fjords",
+      "type": "AttributeCreator",
+      "x": 1090,
+      "y": 1448,
+      "params": {
+        "name": "name",
+        "expression": "\"names.primary\""
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "straits",
+      "type": "Tester",
+      "x": 1365,
+      "y": 1448,
+      "params": {
+        "test": "class = 'strait'"
+      },
+      "comment": "The straits, Moskstraumen the strongest"
+    },
+    {
+      "id": "seas",
+      "type": "FeatureCreator",
+      "x": 1090,
+      "y": 1660,
+      "params": {
+        "kind": "line",
+        "coordinates": "404800 7530500, 407200 7536500, 411000 7542300\n420500 7529500, 424500 7531800, 429300 7536000",
+        "crs": "EPSG:25833",
+        "name": "Norskehavet, Vestfjorden"
+      },
+      "comment": "The names of the open sea, along a line each"
+    },
+    {
+      "id": "lakes0",
+      "type": "Tester",
+      "x": 275,
+      "y": 1837,
+      "params": {
+        "test": "subtype IN ('lake', 'reservoir', 'water', 'pond') AND $perimeter IS NOT NULL"
+      },
+      "comment": "Lakes, ponds and tarns"
+    },
+    {
+      "id": "lakes_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 1837,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "lakes",
+      "type": "AttributeCreator",
+      "x": 1090,
+      "y": 1837,
+      "params": {
+        "name": "name",
+        "expression": "coalesce(\"names.primary\", '')"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "streams0",
+      "type": "Tester",
+      "x": 275,
+      "y": 2087,
+      "params": {
+        "test": "subtype IN ('stream', 'river') AND $perimeter IS NULL"
+      },
+      "comment": "Rivers and streams"
+    },
+    {
+      "id": "streams_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 2087,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "cover0",
+      "type": "Tester",
+      "x": 275,
+      "y": 2352,
+      "params": {
+        "test": "subtype IN ('barren', 'forest', 'shrub', 'wetland')"
+      },
+      "comment": "Bare rock, woods, scrub and marsh"
+    },
+    {
+      "id": "cover_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 2352,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "park0",
+      "type": "Tester",
+      "x": 275,
+      "y": 2590,
+      "params": {
+        "test": "class = 'national_park'"
+      },
+      "comment": "The national park"
+    },
+    {
+      "id": "park_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 2590,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "park",
+      "type": "AttributeCreator",
+      "x": 1090,
+      "y": 2590,
+      "params": {
+        "name": "name",
+        "expression": "coalesce(\"names.primary\", '')"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "roads0",
+      "type": "Tester",
+      "x": 275,
+      "y": 3008,
+      "params": {
+        "test": "subtype = 'road'"
+      },
+      "comment": "Roads, tracks and paths"
+    },
+    {
+      "id": "roads_kind",
+      "type": "AttributeCreator",
+      "x": 550,
+      "y": 3008,
+      "params": {
+        "name": "kind",
+        "expression": "CASE WHEN class IN ('motorway', 'trunk', 'primary') THEN 'main' WHEN class IN ('secondary', 'tertiary') THEN 'road' WHEN class IN ('residential', 'unclassified', 'living_street', 'unknown') THEN 'minor' WHEN class = 'service' THEN 'service' WHEN class = 'track' THEN 'track' WHEN class IN ('path', 'footway', 'steps', 'cycleway', 'bridleway') THEN 'path' ELSE '' END"
+      },
+      "comment": "By their kind"
+    },
+    {
+      "id": "roads_tunnel",
+      "type": "AttributeCreator",
+      "x": 550,
+      "y": 3445,
+      "params": {
+        "name": "tunnel",
+        "expression": "CASE WHEN road_flags LIKE '%is_tunnel\"], between: null%' THEN 'yes' WHEN road_flags LIKE '%is_tunnel%' AND to_real(regexp_substr(road_flags, 'is_tunnel\"\\], between: \\[[^,]+, ([0-9.Ee+-]+)')) - to_real(regexp_substr(road_flags, 'is_tunnel\"\\], between: \\[([0-9.Ee+-]+),')) > 0.5 THEN 'yes' ELSE 'no' END"
+      },
+      "comment": "In a tunnel: when most of the piece is"
+    },
+    {
+      "id": "roads_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 3008,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "ferry0",
+      "type": "Tester",
+      "x": 275,
+      "y": 3465,
+      "params": {
+        "test": "subtype = 'water'"
+      },
+      "comment": "The ferries"
+    },
+    {
+      "id": "ferry_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 3465,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "ferries",
+      "type": "AttributeCreator",
+      "x": 1090,
+      "y": 3465,
+      "params": {
+        "name": "name",
+        "expression": "coalesce(\"names.primary\", '')"
+      },
+      "comment": "Its name"
+    },
+    {
+      "id": "build0",
+      "type": "Tester",
+      "x": 275,
+      "y": 3704,
+      "params": {
+        "test": "$area >= 6"
+      },
+      "comment": "The buildings"
+    },
+    {
+      "id": "build_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 3704,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "piers0",
+      "type": "Tester",
+      "x": 275,
+      "y": 4101,
+      "params": {
+        "test": "class IN ('pier', 'breakwater', 'groyne')"
+      },
+      "comment": "Piers and breakwaters"
+    },
+    {
+      "id": "piers_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 4101,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "views0",
+      "type": "Tester",
+      "x": 275,
+      "y": 4340,
+      "params": {
+        "test": "class = 'viewpoint'"
+      },
+      "comment": "Viewpoints"
+    },
+    {
+      "id": "views_cut",
+      "type": "Clipper",
+      "x": 825,
+      "y": 4340,
+      "params": {},
+      "comment": "On the map"
+    },
+    {
+      "id": "section",
+      "type": "FeatureCreator",
+      "x": 1090,
+      "y": 4420,
+      "params": {
+        "kind": "line",
+        "coordinates": "404500 7535500, 413586 7537838, 419135 7536081, 429500 7521500",
+        "crs": "EPSG:25833",
+        "name": "Section from Norskehavet to Vestfjorden"
+      },
+      "comment": "The line of the section, from the open sea over the highest peak to Vestfjorden"
+    },
+    {
+      "id": "ne",
+      "type": "Reader",
+      "x": 0,
+      "y": 4500,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
+        "keep_download": "true",
+        "web_as": "file",
+        "within": "rectangle",
+        "min_x": "-2",
+        "min_y": "52",
+        "max_x": "34",
+        "max_y": "72",
+        "within_crs": "EPSG:4326"
+      },
+      "comment": "The countries of Natural Earth, for the map of where it is"
+    },
+    {
+      "id": "ne_box",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 4743,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "3 56, 33 56, 33 71.5, 3 71.5",
+        "crs": "EPSG:4326",
+        "name": "Scandinavia"
+      },
+      "comment": "The part of Europe the map of where it is shows"
+    },
+    {
+      "id": "ne_cut",
+      "type": "Clipper",
+      "x": 275,
+      "y": 4558,
+      "params": {},
+      "comment": "The countries within it"
+    },
+    {
+      "id": "rd_main",
+      "type": "Tester",
+      "x": 1365,
+      "y": 3008,
+      "params": {
+        "test": "kind = 'main'"
+      },
+      "comment": "The main road"
+    },
+    {
+      "id": "rd_road",
+      "type": "Tester",
+      "x": 1365,
+      "y": 3445,
+      "params": {
+        "test": "kind = 'road'"
+      },
+      "comment": "Roads"
+    },
+    {
+      "id": "rd_minor",
+      "type": "Tester",
+      "x": 1365,
+      "y": 3664,
+      "params": {
+        "test": "kind = 'minor'"
+      },
+      "comment": "Small roads"
+    },
+    {
+      "id": "rd_service",
+      "type": "Tester",
+      "x": 1365,
+      "y": 3882,
+      "params": {
+        "test": "kind = 'service'"
+      },
+      "comment": "Service roads"
+    },
+    {
+      "id": "rd_track",
+      "type": "Tester",
+      "x": 1365,
+      "y": 4101,
+      "params": {
+        "test": "kind = 'track'"
+      },
+      "comment": "Tracks"
+    },
+    {
+      "id": "rd_path",
+      "type": "Tester",
+      "x": 1365,
+      "y": 4320,
+      "params": {
+        "test": "kind = 'path'"
+      },
+      "comment": "Paths and trails"
+    },
+    {
+      "id": "cv_barren",
+      "type": "Tester",
+      "x": 1365,
+      "y": 2352,
+      "params": {
+        "test": "subtype = 'barren'"
+      },
+      "comment": "Bare rock"
+    },
+    {
+      "id": "cv_forest",
+      "type": "Tester",
+      "x": 1365,
+      "y": 2570,
+      "params": {
+        "test": "subtype = 'forest'"
+      },
+      "comment": "Woods"
+    },
+    {
+      "id": "cv_shrub",
+      "type": "Tester",
+      "x": 1365,
+      "y": 2789,
+      "params": {
+        "test": "subtype = 'shrub'"
+      },
+      "comment": "Scrub"
+    },
+    {
+      "id": "cv_wetland",
+      "type": "Tester",
+      "x": 1365,
+      "y": 3226,
+      "params": {
+        "test": "subtype = 'wetland'"
+      },
+      "comment": "Marsh"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 1980,
+      "y": 1508,
+      "params": {
+        "size_as": "print",
+        "print_mm": "400",
+        "print_check": "true",
+        "print_dpi": "200",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#f4f2ec",
+        "map_font": "fonts/SourceSans3-VF.ttf",
+        "title_font": "fonts/EBGaramond-VF.ttf",
+        "title": "Lofoten",
+        "subtitle": "Moskenesøya: peaks a thousand metres straight up from the sea, and Vestfjorden 170 m deep beside them",
+        "title_place": "top-left",
+        "title_size": "96",
+        "subtitle_size": "20",
+        "title_colour": "#1f2a30",
+        "title_bold": "no",
+        "title_fill": "#f4f2ecee",
+        "title_line": "#3f4d55",
+        "title_border": "double",
+        "legend": "under",
+        "legend_title": "Key",
+        "legend_columns": "6",
+        "legend_fill": "none",
+        "legend_line": "none",
+        "scale_bar": "bottom-left",
+        "scale_style": "bar",
+        "scale_number": "both",
+        "north_arrow": "top-left",
+        "north_style": "rose",
+        "grid": "ticks",
+        "grid_every": "5000",
+        "map_frame": "frame",
+        "overview": "top-right",
+        "overview_fill": "#eae7de",
+        "overview_line": "#7d8a90",
+        "overview_focus": "NAME = 'Norway'",
+        "overview_focus_fill": "#f0d9a8",
+        "overview_size": "22",
+        "profile_from": "Section from Norskehavet to Vestfjorden",
+        "profile_corner": "bottom-right",
+        "profile_title": "From the open sea over Hermannsdalstinden to the deep of Vestfjorden",
+        "profile_size": "40",
+        "notes": "407500 7520600 Moskstraumen: one of the strongest tidal currents in the world, the maelstrom of Poe and Jules Verne",
+        "knockout": "yes",
+        "source": "Heights: Kartverket, NHM DTM 10 m (CC BY 4.0) · Depths: EMODnet Bathymetry Consortium (2022), EMODnet Digital Bathymetry (DTM) · Map data © OpenStreetMap contributors (ODbL), through Overture Maps; land cover ESA WorldCover · Natural Earth",
+        "layers": [
+          {
+            "from": "peaks:Output",
+            "name": "Peaks",
+            "icon": "triangle",
+            "fill": "#3b3430",
+            "size": 8,
+            "label": "name || newline() || height || ' m'",
+            "label_size": 10.5,
+            "label_size_by": "height",
+            "label_size_max": 14,
+            "label_priority": "height",
+            "label_rank": 2,
+            "label_colour": "#2b2622",
+            "label_halo": "#ffffffcc",
+            "label_halo_width": 2.2
+          },
+          {
+            "from": "places:Output",
+            "name": "Villages and hamlets",
+            "fill": "#2c3a40",
+            "stroke": "#ffffff",
+            "width": 1,
+            "size": 6,
+            "label": "name",
+            "label_size": 13,
+            "label_rank": 1,
+            "label_bold_where": "class = 'village'",
+            "label_colour": "#1f2a30",
+            "label_halo": "#ffffffcc",
+            "label_halo_width": 2.5
+          },
+          {
+            "from": "views_cut:Inside",
+            "name": "Viewpoints",
+            "icon": "viewpoint",
+            "fill": "#8a3b2b",
+            "size": 10,
+            "legend": true
+          },
+          {
+            "from": "seas:Output",
+            "name": "Sea",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "name",
+            "label_curved": true,
+            "label_italic": true,
+            "label_spaced": true,
+            "label_size": 26,
+            "label_tracking": 0.45,
+            "label_colour": "#2f5f7e",
+            "label_rank": 5
+          },
+          {
+            "from": "straits:Passed",
+            "name": "Straits",
+            "stroke": "none",
+            "width": 0,
+            "legend": false,
+            "label": "name",
+            "label_curved": true,
+            "label_italic": true,
+            "label_spaced": true,
+            "label_size": 17,
+            "label_tracking": 0.3,
+            "label_colour": "#2f5f7e",
+            "label_halo": "#bfd5e1aa",
+            "label_halo_width": 1.2,
+            "label_rank": 4
+          },
+          {
+            "from": "straits:Failed",
+            "name": "Fjords and bays",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "size": 0,
+            "legend": false,
+            "label": "name",
+            "label_curved": true,
+            "label_italic": true,
+            "label_size": 12,
+            "label_tracking": 0.12,
+            "label_colour": "#2f5f7e",
+            "label_halo": "#d5e5ecaa",
+            "label_halo_width": 1.2,
+            "label_rank": 3
+          },
+          {
+            "from": "ferries:Output",
+            "name": "Ferries",
+            "stroke": "#3d6e92",
+            "width": 1.2,
+            "dash": "dash",
+            "label": "name",
+            "label_italic": true,
+            "label_size": 9.5,
+            "label_colour": "#3d6e92",
+            "label_rank": 4
+          },
+          {
+            "from": "rd_main:Passed",
+            "name": "Main road (E10)",
+            "stroke": "#d9473a",
+            "width": 3.2,
+            "casing": "#7f1f16",
+            "casing_width": 0.9,
+            "smooth": true,
+            "tunnel_where": "tunnel = 'yes'"
+          },
+          {
+            "from": "rd_road:Passed",
+            "name": "Roads",
+            "stroke": "#f4cf55",
+            "width": 2.4,
+            "casing": "#86691a",
+            "casing_width": 0.8,
+            "smooth": true,
+            "tunnel_where": "tunnel = 'yes'"
+          },
+          {
+            "from": "rd_minor:Passed",
+            "name": "Small roads",
+            "stroke": "#ffffff",
+            "width": 1.6,
+            "casing": "#7d7a74",
+            "casing_width": 0.6,
+            "smooth": true,
+            "tunnel_where": "tunnel = 'yes'"
+          },
+          {
+            "from": "rd_service:Passed",
+            "name": "Service roads",
+            "stroke": "#ffffff",
+            "width": 1.0,
+            "casing": "#9a958c",
+            "casing_width": 0.4,
+            "smooth": true,
+            "legend": false
+          },
+          {
+            "from": "rd_track:Passed",
+            "name": "Tracks",
+            "stroke": "#6f5b45",
+            "width": 0.9,
+            "dash": "dash",
+            "smooth": true
+          },
+          {
+            "from": "rd_path:Passed",
+            "name": "Paths and trails",
+            "stroke": "#b0392b",
+            "width": 0.9,
+            "dash": "dot",
+            "smooth": true
+          },
+          {
+            "from": "section:Output",
+            "name": "Section from Norskehavet to Vestfjorden",
+            "stroke": "#c0392b",
+            "width": 2,
+            "dash": "dashdot",
+            "opacity": 85
+          },
+          {
+            "from": "build_cut:Inside",
+            "name": "Buildings",
+            "fill": "#3f3b38",
+            "stroke": "none",
+            "width": 0
+          },
+          {
+            "from": "piers_cut:Inside",
+            "name": "Piers",
+            "fill": "#8c857a",
+            "stroke": "#5f594f",
+            "width": 0.9,
+            "legend": false
+          },
+          {
+            "from": "park:Output",
+            "name": "Lofotodden national park",
+            "fill": "none",
+            "stroke": "#4f8a3b",
+            "width": 2.4,
+            "dash": "border_region",
+            "glow": "glow",
+            "glow_colour": "#d9ecc8",
+            "opacity": 80
+          },
+          {
+            "from": "sea_area:Outside",
+            "name": "Coast",
+            "fill": "none",
+            "stroke": "#2e5d7c",
+            "width": 0.9,
+            "waterlines_in": true,
+            "legend": false
+          },
+          {
+            "from": "lakes:Output",
+            "name": "Lakes",
+            "fill": "#bcd6e4",
+            "stroke": "#3d7195",
+            "width": 0.7,
+            "waterlines_in": true,
+            "label": "name",
+            "label_italic": true,
+            "label_size": 10.5,
+            "label_colour": "#2f5f7e",
+            "label_min_px": 25
+          },
+          {
+            "from": "streams_cut:Inside",
+            "name": "Streams",
+            "stroke": "#4f86b0",
+            "width": 0.7,
+            "smooth": true,
+            "legend": false
+          },
+          {
+            "from": "land_c:Passed",
+            "name": "Contours every 50 m",
+            "stroke": "#9a6b3f",
+            "width": 0.4,
+            "opacity": 55,
+            "index_by": "height",
+            "index_every": 250,
+            "label": "height",
+            "label_uphill": true,
+            "label_size": 8.5,
+            "label_colour": "#7a5026",
+            "label_halo": "#ffffffaa"
+          },
+          {
+            "from": "depth_c:Passed",
+            "name": "Depth contours every 25 m",
+            "stroke": "#4d7fa3",
+            "width": 0.4,
+            "opacity": 60,
+            "index_by": "height",
+            "index_every": 100,
+            "label": "-height",
+            "label_uphill": true,
+            "label_size": 8.5,
+            "label_colour": "#2f5f7e",
+            "label_halo": "#ffffff88"
+          },
+          {
+            "from": "steep:Raster",
+            "name": "Rock walls",
+            "raster": "classes",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "1",
+                "#b9b2a7",
+                "Rock walls, steeper than 38°"
+              ]
+            ],
+            "opacity": 45,
+            "blend": "multiply"
+          },
+          {
+            "from": "cv_barren:Passed",
+            "name": "Bare rock",
+            "fill": "#d8d3cb",
+            "stroke": "none",
+            "pattern": "rock",
+            "pattern_colour": "#8c8479",
+            "opacity": 60,
+            "blend": "multiply"
+          },
+          {
+            "from": "cv_wetland:Passed",
+            "name": "Marsh",
+            "fill": "#dfe8d6",
+            "stroke": "none",
+            "pattern": "marsh",
+            "pattern_colour": "#6f8f6a",
+            "opacity": 70,
+            "blend": "multiply"
+          },
+          {
+            "from": "cv_shrub:Passed",
+            "name": "Scrub",
+            "fill": "#d6e3bf",
+            "stroke": "none",
+            "opacity": 55,
+            "blend": "multiply"
+          },
+          {
+            "from": "cv_forest:Passed",
+            "name": "Birch woods",
+            "fill": "#b8d49b",
+            "stroke": "none",
+            "pattern": "deciduous",
+            "pattern_colour": "#6f9a55",
+            "opacity": 70,
+            "blend": "multiply"
+          },
+          {
+            "from": "heights:Raster",
+            "name": "Relief of the sea floor",
+            "raster": "soft",
+            "opacity": 35,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "land_h:Inside",
+            "name": "Relief",
+            "raster": "soft",
+            "opacity": 90,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "heights:Raster",
+            "name": "Height and depth",
+            "raster": "ramp",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "-240",
+                "#3f6f93",
+                "240 m"
+              ],
+              [
+                "-160",
+                "#5a88a8",
+                "160 m"
+              ],
+              [
+                "-100",
+                "#7aa3bf",
+                "100 m"
+              ],
+              [
+                "-50",
+                "#9dbdd1",
+                "50 m"
+              ],
+              [
+                "-15",
+                "#bfd5e1",
+                "15 m"
+              ],
+              [
+                "-1",
+                "#d5e5ec",
+                "0 m"
+              ],
+              [
+                "0",
+                "#dfe6d3",
+                "0 m"
+              ],
+              [
+                "100",
+                "#e4e9d2",
+                "100 m"
+              ],
+              [
+                "300",
+                "#ebe7d2",
+                "300 m"
+              ],
+              [
+                "550",
+                "#e9e1d3",
+                "550 m"
+              ],
+              [
+                "800",
+                "#ece8e3",
+                "800 m"
+              ],
+              [
+                "1030",
+                "#fbfaf8",
+                "1 030 m"
+              ]
+            ]
+          }
+        ]
+      },
+      "comment": "The map, its layers from the top down"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 2240,
+      "y": 1238,
+      "params": {
+        "path": "out/lofoten.png"
+      },
+      "comment": "The map as a picture"
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 2240,
+      "y": 1508,
+      "params": {
+        "path": "out/lofoten.pdf",
+        "pdf_size": "a2",
+        "pdf_orientation": "portrait",
+        "pdf_title": "Lofoten"
+      },
+      "comment": "The map as a PDF for print on A2"
+    },
+    {
+      "id": "h3d",
+      "type": "RasterResampler",
+      "x": 825,
+      "y": 4783,
+      "params": {
+        "cell": "17",
+        "method": "bilinear"
+      },
+      "comment": "The heights and depths in cells of 17 m, as fine as a view in 3D takes them"
+    },
+    {
+      "id": "d_main",
+      "type": "Tester",
+      "x": 1640,
+      "y": 4843,
+      "params": {
+        "test": "kind = 'main' AND tunnel = 'no'"
+      },
+      "comment": "The main road where it is in the open"
+    },
+    {
+      "id": "d_roads",
+      "type": "Tester",
+      "x": 1640,
+      "y": 5093,
+      "params": {
+        "test": "kind IN ('road', 'minor') AND tunnel = 'no'"
+      },
+      "comment": "The other roads where they are in the open"
+    },
+    {
+      "id": "drape",
+      "type": "MapRenderer",
+      "x": 1980,
+      "y": 4783,
+      "params": {
+        "width": "5000",
+        "margin": "0",
+        "background": "none",
+        "layers": [
+          {
+            "from": "d_main:Passed",
+            "name": "Main road",
+            "stroke": "#a8453a",
+            "width": 1.4
+          },
+          {
+            "from": "d_roads:Passed",
+            "name": "Roads",
+            "stroke": "#d8d0c0",
+            "width": 0.9
+          },
+          {
+            "from": "build_cut:Inside",
+            "name": "Buildings",
+            "fill": "#8f3b2e",
+            "stroke": "none",
+            "width": 0
+          },
+          {
+            "from": "lakes:Output",
+            "name": "Lakes",
+            "fill": "#4d6f80",
+            "stroke": "#3d5e6e",
+            "width": 0.8
+          },
+          {
+            "from": "steep:Raster",
+            "name": "Walls of rock",
+            "raster": "classes",
+            "raster_colors": [
+              [
+                "1",
+                "#8e8a84",
+                ""
+              ]
+            ],
+            "opacity": 80
+          },
+          {
+            "from": "cv_barren:Passed",
+            "name": "Bare rock",
+            "fill": "#8e8a84",
+            "opacity": 60
+          },
+          {
+            "from": "cv_forest:Passed",
+            "name": "Birch woods",
+            "fill": "#5a7444",
+            "opacity": 50
+          },
+          {
+            "from": "cv_shrub:Passed",
+            "name": "Scrub",
+            "fill": "#6e7d52",
+            "opacity": 40
+          },
+          {
+            "from": "heights:Raster",
+            "name": "Height and depth",
+            "raster": "ramp",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "-240",
+                "#2d5a78",
+                ""
+              ],
+              [
+                "-60",
+                "#47809e",
+                ""
+              ],
+              [
+                "-1",
+                "#79a9bd",
+                ""
+              ],
+              [
+                "0",
+                "#6e8457",
+                ""
+              ],
+              [
+                "100",
+                "#7a8a5c",
+                ""
+              ],
+              [
+                "250",
+                "#858a6c",
+                ""
+              ],
+              [
+                "450",
+                "#8a8780",
+                ""
+              ],
+              [
+                "700",
+                "#9b9893",
+                ""
+              ],
+              [
+                "1030",
+                "#cfcdca",
+                ""
+              ]
+            ]
+          }
+        ]
+      },
+      "comment": "The map to lay over the terrain, without names, contours or relief: the light makes the relief"
+    },
+    {
+      "id": "scene",
+      "type": "SceneRenderer",
+      "x": 2240,
+      "y": 4783,
+      "params": {
+        "width": "2400",
+        "height": "1350",
+        "background": "sky",
+        "view_azimuth": "168",
+        "elevation": "6",
+        "distance": "5500",
+        "aim": "420000 7538500",
+        "fov": "48",
+        "sun_azimuth": "265",
+        "sun_altitude": "9",
+        "mood": "golden",
+        "haze": "0",
+        "clouds": "30",
+        "cloud_shadows": "30",
+        "water": "level",
+        "water_level": "0",
+        "waves": "0.35",
+        "reflections": "true",
+        "quality": "16"
+      },
+      "comment": "Reine and the peaks around Reinefjorden from the south, over Vestfjorden, in a low evening sun"
+    },
+    {
+      "id": "png3d",
+      "type": "Writer",
+      "x": 2515,
+      "y": 4783,
+      "params": {
+        "path": "out/lofoten_3d.png"
+      },
+      "comment": "The 3D view as a picture"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "sea",
+        "Output"
+      ],
+      "to": [
+        "sea_on",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "dtm",
+        "Output"
+      ],
+      "to": [
+        "sea_on",
+        "Like"
+      ]
+    },
+    {
+      "from": [
+        "dtm",
+        "Output"
+      ],
+      "to": [
+        "heights",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "sea_on",
+        "Raster"
+      ],
+      "to": [
+        "heights",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "contours",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Passed"
+      ],
+      "to": [
+        "land_h",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "land_h",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "land_h",
+        "Inside"
+      ],
+      "to": [
+        "slope",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "slope",
+        "Raster"
+      ],
+      "to": [
+        "steep",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "land_c",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "depth_c",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land"
+      ],
+      "to": [
+        "land",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Passed"
+      ],
+      "to": [
+        "sea_area",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "sea_area",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land"
+      ],
+      "to": [
+        "peaks0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "peaks_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "peaks0",
+        "Passed"
+      ],
+      "to": [
+        "peaks_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "peaks_cut",
+        "Inside"
+      ],
+      "to": [
+        "peaks_h",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "peaks_h",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "peaks_h",
+        "Output"
+      ],
+      "to": [
+        "peaks_name",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "peaks_name",
+        "Output"
+      ],
+      "to": [
+        "peaks",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "division"
+      ],
+      "to": [
+        "places0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "places_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "places0",
+        "Passed"
+      ],
+      "to": [
+        "places_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "places_cut",
+        "Inside"
+      ],
+      "to": [
+        "places",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "water"
+      ],
+      "to": [
+        "fjords0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "fjords_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "fjords0",
+        "Passed"
+      ],
+      "to": [
+        "fjords_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "fjords_cut",
+        "Inside"
+      ],
+      "to": [
+        "fjords",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "fjords",
+        "Output"
+      ],
+      "to": [
+        "straits",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "water"
+      ],
+      "to": [
+        "lakes0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "lakes_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "lakes0",
+        "Passed"
+      ],
+      "to": [
+        "lakes_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "lakes_cut",
+        "Inside"
+      ],
+      "to": [
+        "lakes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "water"
+      ],
+      "to": [
+        "streams0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "streams_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "streams0",
+        "Passed"
+      ],
+      "to": [
+        "streams_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land_cover"
+      ],
+      "to": [
+        "cover0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "cover_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "cover0",
+        "Passed"
+      ],
+      "to": [
+        "cover_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "land_use"
+      ],
+      "to": [
+        "park0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "park_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "park0",
+        "Passed"
+      ],
+      "to": [
+        "park_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "park_cut",
+        "Inside"
+      ],
+      "to": [
+        "park",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "segment"
+      ],
+      "to": [
+        "roads0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads0",
+        "Passed"
+      ],
+      "to": [
+        "roads_kind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_kind",
+        "Output"
+      ],
+      "to": [
+        "roads_tunnel",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "roads_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "roads_tunnel",
+        "Output"
+      ],
+      "to": [
+        "roads_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "segment"
+      ],
+      "to": [
+        "ferry0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "ferry_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "ferry0",
+        "Passed"
+      ],
+      "to": [
+        "ferry_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "ferry_cut",
+        "Inside"
+      ],
+      "to": [
+        "ferries",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "building"
+      ],
+      "to": [
+        "build0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "build_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "build0",
+        "Passed"
+      ],
+      "to": [
+        "build_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "infrastructure"
+      ],
+      "to": [
+        "piers0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "piers_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "piers0",
+        "Passed"
+      ],
+      "to": [
+        "piers_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "overture",
+        "infrastructure"
+      ],
+      "to": [
+        "views0",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "views_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "views0",
+        "Passed"
+      ],
+      "to": [
+        "views_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "ne_box",
+        "Output"
+      ],
+      "to": [
+        "ne_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "ne",
+        "Output"
+      ],
+      "to": [
+        "ne_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_main",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_road",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_minor",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_service",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_track",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "rd_path",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_cut",
+        "Inside"
+      ],
+      "to": [
+        "cv_barren",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_cut",
+        "Inside"
+      ],
+      "to": [
+        "cv_forest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_cut",
+        "Inside"
+      ],
+      "to": [
+        "cv_shrub",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_cut",
+        "Inside"
+      ],
+      "to": [
+        "cv_wetland",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "peaks",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "views_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "seas",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "straits",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "straits",
+        "Failed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "ferries",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_main",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_road",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_minor",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_service",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_track",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rd_path",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "build_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "piers_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "park",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sea_area",
+        "Outside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "streams_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land_c",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "depth_c",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "steep",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_barren",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_wetland",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_shrub",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_forest",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land_h",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "section",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "ne_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Overview"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "h3d",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "d_main",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads_cut",
+        "Inside"
+      ],
+      "to": [
+        "d_roads",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "d_main",
+        "Passed"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "d_roads",
+        "Passed"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "build_cut",
+        "Inside"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "steep",
+        "Raster"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_barren",
+        "Passed"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_forest",
+        "Passed"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cv_shrub",
+        "Passed"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Raster"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "h3d",
+        "Raster"
+      ],
+      "to": [
+        "scene",
+        "Terrain"
+      ]
+    },
+    {
+      "from": [
+        "drape",
+        "Map"
+      ],
+      "to": [
+        "scene",
+        "Map"
+      ]
+    },
+    {
+      "from": [
+        "scene",
+        "Image"
+      ],
+      "to": [
+        "png3d",
+        "Input"
+      ]
+    }
+  ]
+}

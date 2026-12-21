@@ -53,7 +53,7 @@
     {
       "id": "take",
       "type": "JsonExtractor",
-      "x": 800,
+      "x": 810,
       "y": 20,
       "params": {
         "attribute": "_response",
@@ -85,7 +85,7 @@
     {
       "id": "minutes",
       "type": "AttributeCreator",
-      "x": 1060,
+      "x": 1085,
       "y": 20,
       "params": {
         "name": "minutes",
@@ -96,7 +96,7 @@
     {
       "id": "stats",
       "type": "StatisticsCalculator",
-      "x": 1320,
+      "x": 1360,
       "y": 20,
       "params": {
         "attributes": "minutes",
@@ -108,8 +108,8 @@
     {
       "id": "routes",
       "type": "GeometryFromText",
-      "x": 1320,
-      "y": 200,
+      "x": 1360,
+      "y": 239,
       "params": {
         "attribute": "route",
         "kind": "polyline",
@@ -120,7 +120,7 @@
     {
       "id": "view",
       "type": "Viewer",
-      "x": 1580,
+      "x": 1635,
       "y": 100,
       "params": {},
       "comment": "Look at it"
@@ -128,8 +128,8 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1580,
-      "y": 260,
+      "x": 1635,
+      "y": 299,
       "params": {
         "path": "out/travel_times.xlsx"
       },

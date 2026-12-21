@@ -24,7 +24,7 @@
       "type": "OsmDownloader",
       "name": "OpenStreetMap download",
       "x": 40.0,
-      "y": 260.0,
+      "y": 274.0,
       "params": {
         "bbox": "18.03, 59.305, 18.10, 59.345",
         "crs": "EPSG:3006",
@@ -83,7 +83,7 @@
       "id": "years",
       "type": "TimeShower",
       "name": "Show over time",
-      "x": 1200.0,
+      "x": 1217.0,
       "y": 40.0,
       "params": {
         "fade": "3",
@@ -103,8 +103,8 @@
       "id": "map",
       "type": "MapRenderer",
       "name": "Draw map",
-      "x": 1452.0,
-      "y": 260.0,
+      "x": 1489.0,
+      "y": 276.0,
       "params": {
         "background": "colour",
         "background_colour": "#101318",
@@ -148,8 +148,8 @@
       "id": "mp4",
       "type": "Writer",
       "name": "Stockholm is built",
-      "x": 1637.0,
-      "y": 278.0,
+      "x": 1709.0,
+      "y": 292.0,
       "params": {
         "fps": "12",
         "path": "out/Stockholm is built.mp4"
@@ -249,35 +249,35 @@
     {
       "name": "Input",
       "x": 20.0,
-      "y": -64.0,
+      "y": -66.0,
       "w": 251.0,
-      "h": 469.0,
+      "h": 505.0,
       "locked": true
     },
     {
       "name": "Prepare data for animation",
       "x": 331.0,
-      "y": -75.0,
-      "w": 1033.0,
-      "h": 298.0,
+      "y": -84.0,
+      "w": 1099.0,
+      "h": 330.0,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Create animation",
-      "x": 1432.0,
-      "y": 216.0,
-      "w": 135.0,
-      "h": 170.0,
+      "x": 1460.0,
+      "y": 232.0,
+      "w": 161.0,
+      "h": 174.0,
       "color": "green",
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1617.0,
-      "y": 219.0,
-      "w": 189.0,
-      "h": 166.0,
+      "x": 1680.0,
+      "y": 223.0,
+      "w": 222.0,
+      "h": 174.0,
       "color": "pink",
       "locked": true
     }

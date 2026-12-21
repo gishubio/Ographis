@@ -6,8 +6,8 @@
       "id": "hospital",
       "type": "Reader",
       "name": "Input",
-      "x": 43.0,
-      "y": -95.0,
+      "x": 43,
+      "y": -95,
       "params": {
         "path": "hospital/hospital.ifc"
       },
@@ -17,8 +17,8 @@
       "id": "valuefilter_1",
       "type": "ValueFilter",
       "name": "Filter by value",
-      "x": 307.0,
-      "y": 373.0,
+      "x": 307,
+      "y": 387,
       "params": {
         "attribute": "IfcClass",
         "values": [
@@ -45,8 +45,8 @@
       "id": "sorter_1",
       "type": "Sorter",
       "name": "Sort",
-      "x": 308.0,
-      "y": 141.0,
+      "x": 308,
+      "y": 155,
       "params": {
         "sort_keys": [
           [
@@ -71,8 +71,8 @@
       "id": "scene",
       "type": "SceneRenderer",
       "name": "Render 3D scene",
-      "x": 315.0,
-      "y": -169.0,
+      "x": 315,
+      "y": -169,
       "params": {
         "background": "sky",
         "date": "2026-06-15",
@@ -97,8 +97,8 @@
       "id": "outlinefromabove_1",
       "type": "OutlineFromAbove",
       "name": "Outline from above",
-      "x": 620.0,
-      "y": 376.0,
+      "x": 649,
+      "y": 390,
       "params": {
         "cut": "1"
       },
@@ -114,8 +114,8 @@
       "id": "valuefilter_2",
       "type": "ValueFilter",
       "name": "Filter by value 2",
-      "x": 866.0,
-      "y": 378.0,
+      "x": 924,
+      "y": 392,
       "params": {
         "attribute": "storey",
         "values": [
@@ -138,8 +138,8 @@
       "id": "list",
       "type": "Writer",
       "name": "Output",
-      "x": 1113.0,
-      "y": 162.0,
+      "x": 1212,
+      "y": 176,
       "params": {
         "geometry": "none",
         "path": "out/hospital_elements.xlsx"
@@ -156,8 +156,8 @@
       "id": "png",
       "type": "Writer",
       "name": "Output",
-      "x": 1118.0,
-      "y": -119.0,
+      "x": 1217,
+      "y": -119,
       "params": {
         "path": "out/hospital.png"
       },
@@ -173,8 +173,8 @@
       "id": "writer_1",
       "type": "PostgisWriter",
       "name": "PostGIS output",
-      "x": 1129.0,
-      "y": 378.0,
+      "x": 1228,
+      "y": 392,
       "params": {
         "connection": "PostGIS localhost",
         "format": "postgis",
@@ -196,8 +196,8 @@
       "id": "walls_gpkg",
       "type": "Writer",
       "name": "Output",
-      "x": 1129.0,
-      "y": 560.0,
+      "x": 1228,
+      "y": 596,
       "params": {
         "path": "out/hospital_level_1_walls.gpkg"
       },
@@ -305,45 +305,45 @@
   "groups": [
     {
       "name": "Input",
-      "x": 13.0,
-      "y": -247.0,
-      "w": 216.0,
-      "h": 273.0,
+      "x": 13,
+      "y": -247,
+      "w": 235,
+      "h": 274,
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1079.0,
-      "y": -219.0,
-      "w": 265.0,
-      "h": 900.0,
+      "x": 1178,
+      "y": -227,
+      "w": 277,
+      "h": 944,
       "color": "blue",
       "locked": true
     },
     {
       "name": "Prepare 2D walls for PostGIS",
-      "x": 287.0,
-      "y": 274.0,
-      "w": 738.0,
-      "h": 377.0,
+      "x": 287,
+      "y": 277,
+      "w": 864,
+      "h": 424,
       "color": "teal",
       "locked": true
     },
     {
       "name": "3D render",
-      "x": 289.0,
-      "y": -250.0,
-      "w": 206.0,
-      "h": 291.0,
+      "x": 289,
+      "y": -259,
+      "w": 253,
+      "h": 340,
       "color": "green",
       "locked": true
     },
     {
       "name": "Prepare for excel",
-      "x": 288.0,
-      "y": 65.0,
-      "w": 153.0,
-      "h": 184.0,
+      "x": 288,
+      "y": 65,
+      "w": 221,
+      "h": 212,
       "color": "yellow",
       "locked": true
     }
@@ -351,8 +351,8 @@
   "notes": [
     {
       "text": "Task\nRead IFC file, process and write result to PNG, xlsx and PostGIS",
-      "x": 587.0,
-      "y": -379.0,
+      "x": 587,
+      "y": -379,
       "w": 423.0,
       "h": 16.0
     }

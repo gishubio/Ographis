@@ -27,7 +27,7 @@
     {
       "id": "names",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -40,7 +40,7 @@
       "id": "data",
       "type": "HttpCaller",
       "x": 20,
-      "y": 240,
+      "y": 320,
       "params": {
         "url": "'https://api.kolada.se/v3/data/kpi/$(kpi)/year/$(year)?region_type=municipality'",
         "paging": "next",
@@ -51,8 +51,8 @@
     {
       "id": "rows",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 240,
+      "x": 295,
+      "y": 320,
       "params": {
         "attribute": "_response",
         "path": "values"
@@ -62,8 +62,8 @@
     {
       "id": "v",
       "type": "JsonExtractor",
-      "x": 540,
-      "y": 240,
+      "x": 569,
+      "y": 320,
       "params": {
         "attribute": "values",
         "paths": [
@@ -78,7 +78,7 @@
     {
       "id": "join",
       "type": "FeatureMerger",
-      "x": 800,
+      "x": 844,
       "y": 140,
       "params": {
         "requestor_key": "municipality",
@@ -89,7 +89,7 @@
     {
       "id": "vg",
       "type": "Tester",
-      "x": 1060,
+      "x": 1119,
       "y": 140,
       "params": {
         "test": "left(municipality, 2) = '14'"
@@ -99,7 +99,7 @@
     {
       "id": "chart",
       "type": "ChartDrawer",
-      "x": 1320,
+      "x": 1394,
       "y": 140,
       "params": {
         "category": "m.title",
@@ -115,7 +115,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 1580,
+      "x": 1669,
       "y": 140,
       "params": {
         "path": "out/kolada_$(kpi)_$(year).png"

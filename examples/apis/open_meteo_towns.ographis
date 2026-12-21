@@ -26,7 +26,7 @@
     {
       "id": "max",
       "type": "JsonExtractor",
-      "x": 540,
+      "x": 555,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -46,7 +46,7 @@
     {
       "id": "chart",
       "type": "ChartDrawer",
-      "x": 800,
+      "x": 830,
       "y": 40,
       "params": {
         "category": "town",
@@ -62,7 +62,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 1060,
+      "x": 1105,
       "y": 40,
       "params": {
         "path": "out/highest_temperature.png"

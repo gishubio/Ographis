@@ -513,6 +513,9 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
         let mut keys = Vec::new();
         let mut class_keys: Vec<ClassKey> = Vec::new();
         let second = field(&spec.color_by2)?;
+        // Rows of colours of one's own that are headings in the legend rather than colours,
+        // such as the eras over their periods.
+        let mut headings: Vec<usize> = Vec::new();
         let colors: Vec<Option<[u8; 3]>> = if let Some(j) = second {
             // Two attributes: each in thirds, by how many features have lower values.
             let thirds = |k: usize| -> Vec<Option<usize>> {
@@ -546,15 +549,21 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
         } else if !spec.own.is_empty() {
             // Classes as given: the first that holds the value; Other holds the rest.
             let other = spec.own.iter().position(|c| c.key == ClassKey::Other);
-            let holds = |c: &OwnClass, v: &Value| match &c.key {
-                ClassKey::Range(lo, hi) => number(v).is_some_and(|x| x >= *lo && x <= *hi),
-                ClassKey::Value(t) => {
-                    let text = v.to_text();
-                    !text.is_empty() && (text == *t || matches!((number(v), crate::model::parse_number(t)), (Some(a), Some(b)) if a == b))
-                }
-                _ => false,
+            let holds = |c: &OwnClass, v: &Value| {
+                c.colour[3] > 0
+                    && match &c.key {
+                        ClassKey::Range(lo, hi) => number(v).is_some_and(|x| x >= *lo && x <= *hi),
+                        ClassKey::Value(t) => {
+                            let text = v.to_text();
+                            !text.is_empty() && (text == *t || matches!((number(v), crate::model::parse_number(t)), (Some(a), Some(b)) if a == b))
+                        }
+                        _ => false,
+                    }
             };
             for c in &spec.own {
+                if c.colour[3] == 0 {
+                    headings.push(keys.len());
+                }
                 let text = if !c.label.is_empty() {
                     c.label.clone()
                 } else {
@@ -756,9 +765,14 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
         theme.heading = spec.color_by.trim().to_string();
         theme.keys = keys
             .into_iter()
-            .map(|(c, text)| {
+            .enumerate()
+            .map(|(i, (c, text))| {
                 let mut look = base;
                 apply(&mut look, Some(c));
+                if headings.contains(&i) {
+                    look.fill = None;
+                    look.stroke = None;
+                }
                 Key { look, text }
             })
             .collect();

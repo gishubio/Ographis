@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.4. Written by og schema.",
+  "description": "A model of Ographis 0.97.5. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -272,6 +272,7 @@
             "TanakaContours",
             "TerrainShader",
             "TerrainRenderer",
+            "TerrainMaker",
             "RasterMosaicker",
             "RasterCalculator",
             "ContourGenerator",
@@ -400,7 +401,7 @@
                   },
                   "keep_download": {
                     "title": "Keep the fetched file",
-                    "description": "one of the values in choices, as a string. No fetches the file again in every run. Yes fetches it once and reads the copy after that",
+                    "description": "one of the values in choices, as a string. No fetches the file again in every run. Yes fetches it once and reads the copy after that, also what is read from a service such as OGC API Features",
                     "anyOf": [
                       {
                         "enum": [
@@ -7333,7 +7334,7 @@
                   },
                   "legend": {
                     "title": "Legend",
-                    "description": "one of the values in choices, as a string. A box with the layers and what their colours and sizes stand for",
+                    "description": "one of the values in choices, as a string. A box with the layers and what their colours and sizes stand for. Beside or under the map it has a space of its own and covers none of the map: the map keeps its size and the picture grows by the space of the legend",
                     "anyOf": [
                       {
                         "enum": [
@@ -7343,7 +7344,9 @@
                           "bottom-right",
                           "top-left",
                           "top-center",
-                          "top-right"
+                          "top-right",
+                          "beside",
+                          "under"
                         ]
                       },
                       {
@@ -7361,6 +7364,11 @@
                     "title": "Legend columns",
                     "description": "a string. Its rows in this many columns, for a long legend",
                     "default": "1"
+                  },
+                  "legend_size": {
+                    "title": "Legend size in %",
+                    "description": "a string. Its text and symbols larger or smaller than they are of themselves, such as 150 for a legend read from further away on a poster",
+                    "default": "100"
                   },
                   "legend_fill": {
                     "title": "Legend box",
@@ -7480,7 +7488,8 @@
                         "enum": [
                           "arrow",
                           "simple",
-                          "star"
+                          "star",
+                          "rose"
                         ]
                       },
                       {
@@ -7515,9 +7524,51 @@
                     "title": "Grid every",
                     "description": "a string. In the units of the map, such as 1000 for every km in SWEREF 99 TM, or in degrees for a grid of degrees. Empty gives a round number by the size"
                   },
+                  "grid_degrees_as": {
+                    "title": "Degrees written as",
+                    "description": "one of the values in choices, as a string. How the lines of a grid of degrees are named in the edge. With minutes, seconds are added where the lines need them",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "minutes"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ]
+                  },
                   "index_grid": {
                     "title": "Index squares across",
                     "description": "a string. Squares named A, B, C across and 1, 2, 3 down, as on a town map, this many across; Register then gives the square of each name. Empty: none"
+                  },
+                  "index_list": {
+                    "title": "Index printed",
+                    "description": "one of the values in choices, as a string. The names and their squares printed in columns in a space of their own, as on a town map; the picture grows by it. Needs index squares",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "none",
+                          "beside",
+                          "under"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "none"
+                  },
+                  "index_list_of": {
+                    "title": "Index of the layers",
+                    "description": "a string. The layers whose names are printed in the index, by their names separated by commas, such as streets, squares. Empty: all that have labels"
+                  },
+                  "index_list_title": {
+                    "title": "Index heading",
+                    "description": "a string. The heading over the index, such as Streets and squares. Empty: Index"
                   },
                   "vision": {
                     "title": "Colours as seen by",
@@ -7579,7 +7630,8 @@
                       {
                         "enum": [
                           "none",
-                          "frame"
+                          "frame",
+                          "fields"
                         ]
                       },
                       {
@@ -7680,6 +7732,31 @@
                     "title": "Edge of the box",
                     "description": "a string. A colour for the edge of the box, such as #888888. Empty: no edge"
                   },
+                  "overview_focus": {
+                    "title": "Overview stands out",
+                    "description": "a string. An expression for the areas on Overview that stand out in a colour of their own, such as name = 'Switzerland'. Empty: none"
+                  },
+                  "overview_focus_fill": {
+                    "title": "Overview, those that stand out",
+                    "description": "a string. Their colour, such as #f3d9a4. Empty: a light ochre"
+                  },
+                  "title_border": {
+                    "title": "Edge as",
+                    "description": "one of the values in choices, as a string. With an edge colour: one line around the box, or a heavier line with a thin one inside it",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "single",
+                          "double"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "single"
+                  },
                   "title_font": {
                     "title": "Font",
                     "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. A font file, such as a TTF or an OTF from C:\\Windows\\Fonts. Empty: the built-in one"
@@ -7749,7 +7826,7 @@
                   },
                   "inset": {
                     "title": "Inset of",
-                    "description": "a string. An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', with a frame on the map where it is. Empty: none"
+                    "description": "a string. An enlarged map in a corner of the features this expression picks out, such as kommunnamn = 'Göteborg', or of a rectangle west, south, east, north in the coordinates of the map, such as 2633000, 1154500, 2637500, 1158500, with a frame on the map where it is. Empty: none"
                   },
                   "inset_corner": {
                     "title": "Inset in the corner",
@@ -7840,6 +7917,10 @@
                     "title": "Places along the profile",
                     "description": "a string. The name of a layer of points, such as basins and straits: those near the line are written over the profile where they are along it, by their attribute name or the first with text"
                   },
+                  "profile_rocks": {
+                    "title": "Profile coloured by",
+                    "description": "a string. The name of a layer of areas, such as the rocks of a geological map: the ground of the profile is coloured as the areas the line crosses, as the map colours them, as a simple section. Empty: one colour"
+                  },
                   "profile_size": {
                     "title": "Profile width in %",
                     "description": "a string. Of the width of the map",
@@ -7873,7 +7954,12 @@
                   },
                   "notes": {
                     "title": "Notes on the map",
-                    "description": "a string. One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line"
+                    "description": "a string. One to a line: east, north in the coordinates of the map, and the text, as 323000 6402000 New bridge 2027. Each points to its place with a line. A long note is wrapped, the words before its first colon in bold as its heading"
+                  },
+                  "notes_size": {
+                    "title": "Notes size in %",
+                    "description": "a string. The text of the notes larger or smaller than it is of itself, such as 150 on a poster",
+                    "default": "100"
                   },
                   "map_font": {
                     "title": "Font of the map",
@@ -7927,7 +8013,7 @@
                   },
                   "focus_effect": {
                     "title": "Around the areas",
-                    "description": "one of the values in choices, as a string. Under the layers, around the areas the map is about",
+                    "description": "one of the values in choices, as a string. Around the areas the map is about: a soft shadow that falls outwards from them, or lines along their coast under the layers",
                     "anyOf": [
                       {
                         "enum": [
@@ -7942,6 +8028,15 @@
                       }
                     ],
                     "default": "none"
+                  },
+                  "focus_line": {
+                    "title": "Line around the areas",
+                    "description": "a string. The colour of the line around the areas the map is about, such as #7a5a3a, or none for no line. Empty: dark grey"
+                  },
+                  "focus_line_width": {
+                    "title": "Its width",
+                    "description": "a string. The width of the line around the areas, in pixels as on a screen; for print as wide on paper",
+                    "default": "1.3"
                   },
                   "simplify": {
                     "title": "Simplify to the scale",
@@ -8533,6 +8628,10 @@
                   "distance": {
                     "title": "Camera distance",
                     "description": "a string. From the middle of the models, in metres. Empty stands the camera where the models are seen whole, by the zoom"
+                  },
+                  "aim": {
+                    "title": "Look at",
+                    "description": "a string. A point to look at, x and y in the coordinate system of the models or the terrain, such as a village in a large terrain. Empty looks at the middle"
                   },
                   "sun": {
                     "title": "Sun",
@@ -15404,6 +15503,99 @@
                       }
                     ],
                     "default": "2"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "TerrainMaker"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "bbox": {
+                    "title": "Rectangle",
+                    "description": "a string. West, south, east, north in the coordinate system below. Not needed when something comes in on Extent, whose extent is used",
+                    "default": "400000, 6400000, 440000, 6430000"
+                  },
+                  "crs": {
+                    "title": "Coordinate system",
+                    "description": "a coordinate system, such as \"EPSG:3006\". Of the rectangle, in metres. With something on Extent, its own",
+                    "default": "EPSG:3006"
+                  },
+                  "cell": {
+                    "title": "Cell size",
+                    "description": "a string. In metres",
+                    "default": "50"
+                  },
+                  "shape": {
+                    "title": "Shape",
+                    "description": "one of the values in choices, as a string. Where the sea is, if anywhere. The sea is below 0",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "land",
+                          "island",
+                          "islands"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "land"
+                  },
+                  "height": {
+                    "title": "Highest top",
+                    "description": "a string. In metres",
+                    "default": "600"
+                  },
+                  "depth": {
+                    "title": "Deepest sea",
+                    "description": "a string. In metres, with an island or islands",
+                    "default": "80"
+                  },
+                  "hills": {
+                    "title": "Largest hills",
+                    "description": "a string. About how far across the largest hills and valleys are, in metres. Empty: a quarter of the width"
+                  },
+                  "rough": {
+                    "title": "Roughness",
+                    "description": "a string. From 0 for smooth, rounded hills to 1 for rough, broken ground",
+                    "default": "0.5"
+                  },
+                  "weathering": {
+                    "title": "Weathering",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "none",
+                          "some",
+                          "much"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "some"
+                  },
+                  "seed": {
+                    "title": "Seed",
+                    "description": "a string. A whole number: the same seed gives the same terrain, another seed other terrain",
+                    "default": "1"
                   }
                 }
               }

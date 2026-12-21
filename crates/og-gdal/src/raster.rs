@@ -398,10 +398,12 @@ fn read_grid(
     let (gw, gh) = (((w as f64 / factor).round() as usize).max(1), ((h as f64 / factor).round() as usize).max(1));
     let band = ds.rasterband(which).map_err(|e| GbError(format!("Cannot read band {}: {}", which, e)))?;
     let nodata = band.no_data_value();
-    let resample = if gw < w { Some(gdal::raster::ResampleAlg::Average) } else { None };
-    let buf =
-        band.read_as::<f32>((x0 as isize, y0 as isize), (w, h), (gw, gh), resample).map_err(|e| GbError(format!("Cannot read {}: {}", path.display(), e)))?;
-    let mut values = buf.into_shape_and_vec().1;
+    // A coverage of a WCS is asked for at the cells of the grid, and the server makes them;
+    // averaged here, GDAL would ask for every cell of the coverage within the rectangle,
+    // far more than a server gives in one answer.
+    let resample = if gw < w && !crate::wcs::is_wcs(path) { Some(gdal::raster::ResampleAlg::Average) } else { None };
+    let mut values = read_rows(&band, (x0, y0, w, h), (gw, gh), resample, crate::wcs::is_wcs(path))
+        .map_err(|e| GbError(format!("Cannot read {}: {}", path.display(), e)))?;
     if let Some(n) = nodata {
         let n = n as f32;
         for v in values.iter_mut() {
@@ -421,11 +423,8 @@ fn read_grid(
         for i in 2..=count {
             let b = ds.rasterband(i).map_err(|e| GbError(format!("Cannot read band {}: {}", i, e)))?;
             let nd = b.no_data_value();
-            let mut v = b
-                .read_as::<f32>((x0 as isize, y0 as isize), (w, h), (gw, gh), resample)
-                .map_err(|e| GbError(format!("Cannot read {}: {}", path.display(), e)))?
-                .into_shape_and_vec()
-                .1;
+            let mut v = read_rows(&b, (x0, y0, w, h), (gw, gh), resample, crate::wcs::is_wcs(path))
+                .map_err(|e| GbError(format!("Cannot read {}: {}", path.display(), e)))?;
             if let Some(n) = nd {
                 v.iter_mut().filter(|x| **x == n as f32).for_each(|x| *x = f32::NAN);
             }
@@ -441,6 +440,31 @@ fn read_grid(
         notes.info(format!("a grid of {} × {} cells of {}, values from {} to {}", gw, gh, og_engine::model::fmt_real(sx.abs()), lo, hi));
     }
     Ok(grid.into_table())
+}
+
+/// The cells of a band within a window, at the size of the grid. A coverage of a WCS is
+/// asked for in strips of rows, as GDAL's own tools do, since GDAL fails to ask for a large
+/// coverage in one piece. Why a coverage is not averaged is said where `read_grid` reads it.
+fn read_rows(
+    band: &gdal::raster::RasterBand,
+    (x0, y0, w, h): (usize, usize, usize, usize),
+    (gw, gh): (usize, usize),
+    resample: Option<gdal::raster::ResampleAlg>,
+    wcs: bool,
+) -> std::result::Result<Vec<f32>, gdal::errors::GdalError> {
+    let strip = if wcs { 256 } else { gh };
+    let mut out = Vec::with_capacity(gw * gh);
+    let mut row = 0;
+    while row < gh {
+        let rows = strip.min(gh - row);
+        // The rows of the source these rows of the grid come from.
+        let from = y0 + (row as f64 * h as f64 / gh as f64).round() as usize;
+        let to = y0 + ((row + rows) as f64 * h as f64 / gh as f64).round() as usize;
+        let buf = band.read_as::<f32>((x0 as isize, from as isize), (w, (to - from).max(1)), (gw, rows), resample)?;
+        out.extend(buf.into_shape_and_vec().1);
+        row += rows;
+    }
+    Ok(out)
 }
 
 /// The largest picture that is read, in pixels.

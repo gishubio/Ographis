@@ -35,7 +35,7 @@
     {
       "id": "mask",
       "type": "CloudMasker",
-      "x": 560,
+      "x": 575,
       "y": 40,
       "params": {
         "least": "20"
@@ -45,7 +45,7 @@
     {
       "id": "ndvi",
       "type": "SpectralIndex",
-      "x": 820,
+      "x": 850,
       "y": 40,
       "params": {
         "index": "ndvi"
@@ -55,7 +55,7 @@
     {
       "id": "summer",
       "type": "TemporalComposite",
-      "x": 1080,
+      "x": 1110,
       "y": 40,
       "params": {
         "method": "median"
@@ -65,8 +65,8 @@
     {
       "id": "months",
       "type": "TemporalComposite",
-      "x": 1080,
-      "y": 180,
+      "x": 1110,
+      "y": 259,
       "params": {
         "method": "median",
         "period": "month"
@@ -76,7 +76,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1340,
+      "x": 1385,
       "y": 40,
       "params": {
         "path": "out/ndvi_summer.tif",
@@ -87,8 +87,8 @@
     {
       "id": "out_months",
       "type": "Writer",
-      "x": 1340,
-      "y": 180,
+      "x": 1385,
+      "y": 259,
       "params": {
         "path": "out/ndvi_month.tif"
       },

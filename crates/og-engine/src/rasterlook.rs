@@ -4,6 +4,10 @@
 use crate::model::{Grid, RasterImage, Result, Table};
 use crate::thematic::{Key, Look};
 
+#[path = "rasterlook_hills.rs"]
+mod hills;
+pub use hills::{hachure_rows, molehills, Hill};
+
 /// How a raster layer is drawn, as the user sets it. Empty mode chooses by the values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RasterSpec {
@@ -19,13 +23,30 @@ pub struct RasterSpec {
     pub colors: Vec<(String, String, String)>,
     /// 0 is see-through, 1 covers what is under it.
     pub opacity: f32,
+    /// Cells at or below this value are not drawn, as the sea of a grid of heights. None:
+    /// all of them.
+    pub above: Option<f64>,
+    /// Blended between the cells where they are larger than the pixels: values of a ramp
+    /// read between the cells, and classes taken from the cells around by how near they
+    /// are, so that their edges are smooth rather than squares.
+    pub smooth: bool,
     /// What is drawn on top of a grid of heights: cliffs, spot heights and depths.
     pub marks: Marks,
 }
 
 impl Default for RasterSpec {
     fn default() -> Self {
-        RasterSpec { mode: String::new(), ramp: String::new(), min: None, max: None, colors: Vec::new(), opacity: 1.0, marks: Marks::default() }
+        RasterSpec {
+            mode: String::new(),
+            ramp: String::new(),
+            min: None,
+            max: None,
+            colors: Vec::new(),
+            opacity: 1.0,
+            above: None,
+            smooth: false,
+            marks: Marks::default(),
+        }
     }
 }
 
@@ -149,6 +170,10 @@ pub enum Paint {
     /// Hachures: short strokes down the slopes, thicker and closer where it is steeper, as
     /// relief was drawn before contours.
     Hachures,
+    /// Hachures in rows, as engraved: from each contour down the fall line to the next.
+    HachureRows,
+    /// Hills seen from the side over the higher ground, larger the higher, as on old maps.
+    Molehills,
     /// Texture shading (Leland Brown): each cell lighter the higher it is than the land
     /// around it, at several scales at once, so that ridges and valleys stand out as a web.
     Texture,
@@ -175,6 +200,9 @@ pub enum Paint {
         steps: Vec<(f64, Option<[u8; 4]>)>,
         shadow: bool,
     },
+    /// A ramp through colours of one's own at values of one's own, such as heights in
+    /// greens, browns and white, from the lowest value up.
+    Stops(Vec<(f64, [u8; 4])>),
 }
 
 /// The steps of depth of an atlas map: the land, then from the shore down to 200 m, to
@@ -210,6 +238,11 @@ pub fn ramp_legend(paint: &Paint) -> Option<RampLegend> {
             (0.0, -deep, " m", Box::new(move |t| one_sea(c, t)))
         }
         Paint::Relief { lo, hi } | Paint::Swiss { lo, hi } if hi > lo => (*lo, *hi, " m", Box::new(hypsometric)),
+        Paint::Stops(stops) if stops.len() >= 2 => {
+            let stops = stops.clone();
+            let (lo, hi) = (stops[0].0, stops[stops.len() - 1].0);
+            (lo, hi, "", Box::new(move |t| stop_colour(&stops, lo + (hi - lo) * t)))
+        }
         Paint::Ramp { ramp, lo, hi } if hi > lo => {
             let ramp = ramp.clone();
             (
@@ -275,18 +308,20 @@ pub struct Prepared {
     pub keys: Vec<Key>,
     /// Cliffs, spot heights and depths on top.
     pub marks: Marks,
+    /// Blended between the cells, as RasterSpec::smooth.
+    pub smooth: bool,
 }
 
 /// Makes a raster layer ready to draw; None for a stream without a raster.
 pub fn prepare(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
-    Ok(prepare_paint(t, spec)?.map(|p| Prepared { marks: spec.marks.clone(), ..p }))
+    Ok(prepare_paint(t, spec)?.map(|p| Prepared { marks: spec.marks.clone(), smooth: spec.smooth, ..p }))
 }
 
 fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
     let opacity = spec.opacity.clamp(0.0, 1.0);
     let Some(i) = info(t) else { return Ok(None) };
     if i.image && t.grid.is_none() {
-        return Ok(Some(Prepared { marks: Marks::default(), paint: Paint::Image, opacity, keys: Vec::new() }));
+        return Ok(Some(Prepared { marks: Marks::default(), smooth: false, paint: Paint::Image, opacity, keys: Vec::new() }));
     }
     let mode = match spec.mode.as_str() {
         "" if i.classes.is_some() => "classes",
@@ -301,14 +336,17 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
     };
     let swatch = |c: [u8; 4]| Look { fill: Some(c), stroke: None, size: 10.0 };
     Ok(Some(match mode {
-        "shade" => Prepared { marks: Marks::default(), paint: Paint::Shade, opacity, keys: Vec::new() },
-        "soft" => Prepared { marks: Marks::default(), paint: Paint::Soft, opacity, keys: Vec::new() },
-        "hachures" => Prepared { marks: Marks::default(), paint: Paint::Hachures, opacity, keys: Vec::new() },
-        "texture" => Prepared { marks: Marks::default(), paint: Paint::Texture, opacity, keys: Vec::new() },
+        "shade" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::Shade, opacity, keys: Vec::new() },
+        "soft" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::Soft, opacity, keys: Vec::new() },
+        "hachures" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::Hachures, opacity, keys: Vec::new() },
+        "hachure_rows" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::HachureRows, opacity, keys: Vec::new() },
+        "molehills" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::Molehills, opacity, keys: Vec::new() },
+        "texture" => Prepared { marks: Marks::default(), smooth: false, paint: Paint::Texture, opacity, keys: Vec::new() },
         "depths" => {
             let (lo0, hi0) = i.range.unwrap_or((-50.0, 100.0));
             Prepared {
                 marks: Marks::default(),
+                smooth: false,
                 paint: Paint::Depths { deep: spec.min.unwrap_or(lo0.min(-1.0)), hi: spec.max.unwrap_or(hi0.max(1.0)) },
                 opacity,
                 keys: Vec::new(),
@@ -325,7 +363,13 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 "landsea" => (Some(own.first().copied().unwrap_or([0xec, 0xdc, 0xc6])), Some(own.get(1).copied().unwrap_or([0x8e, 0xd2, 0xd2]))),
                 _ => (Some(own.first().copied().unwrap_or([0xee, 0xe7, 0xd7])), None),
             };
-            Prepared { marks: Marks::default(), paint: Paint::Seafloor { deep: spec.min.unwrap_or(lo0.min(-1.0)), land, sea }, opacity, keys: Vec::new() }
+            Prepared {
+                marks: Marks::default(),
+                smooth: false,
+                paint: Paint::Seafloor { deep: spec.min.unwrap_or(lo0.min(-1.0)), land, sea },
+                opacity,
+                keys: Vec::new(),
+            }
         }
         "bands" | "paper" => {
             // Steps of one's own: from a value up to the next, with a colour and a name. Else
@@ -365,6 +409,7 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 .collect();
             Prepared {
                 marks: Marks::default(),
+                smooth: false,
                 paint: Paint::Bands { steps: own.into_iter().map(|(v, c, _)| (v, c)).collect(), shadow: mode == "paper" },
                 opacity,
                 keys,
@@ -372,7 +417,13 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
         }
         "swiss" => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
-            Prepared { marks: Marks::default(), paint: Paint::Swiss { lo: spec.min.unwrap_or(lo0), hi: spec.max.unwrap_or(hi0) }, opacity, keys: Vec::new() }
+            Prepared {
+                marks: Marks::default(),
+                smooth: false,
+                paint: Paint::Swiss { lo: spec.min.unwrap_or(lo0), hi: spec.max.unwrap_or(hi0) },
+                opacity,
+                keys: Vec::new(),
+            }
         }
         "relief" => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
@@ -384,7 +435,7 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 })
                 .rev()
                 .collect();
-            Prepared { marks: Marks::default(), paint: Paint::Relief { lo, hi }, opacity, keys }
+            Prepared { marks: Marks::default(), smooth: false, paint: Paint::Relief { lo, hi }, opacity, keys }
         }
         "classes" => {
             let mut values: Vec<f64> = i.classes.clone().unwrap_or_default();
@@ -410,7 +461,27 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 }
                 classes.push((*v, colour));
             }
-            Prepared { marks: Marks::default(), paint: Paint::Classes(classes), opacity, keys }
+            Prepared { marks: Marks::default(), smooth: false, paint: Paint::Classes(classes), opacity, keys }
+        }
+        _ if spec.ramp == "own" => {
+            // Colours of one's own at values of one's own: at least two, in order of value.
+            let mut stops: Vec<(f64, [u8; 4], String)> = spec
+                .colors
+                .iter()
+                .filter_map(|(v, c, name)| {
+                    let v = crate::model::parse_number(v)?;
+                    let c = crate::mapdraw::parse_color(c.trim()).ok().flatten()?;
+                    Some((v, c, name.trim().to_string()))
+                })
+                .collect();
+            stops.sort_by(|a, b| a.0.total_cmp(&b.0));
+            if stops.len() < 2 {
+                return Err(crate::model::GbError(
+                    "A ramp of one's own needs at least two colours, each at a value, such as 500 for #e3ecd3 and 4000 for #ffffff.".into(),
+                ));
+            }
+            let keys = stops.iter().rev().map(|(v, c, name)| Key { look: swatch(*c), text: if name.is_empty() { short(*v) } else { name.clone() } }).collect();
+            Prepared { marks: Marks::default(), smooth: false, paint: Paint::Stops(stops.into_iter().map(|(v, c, _)| (v, c)).collect()), opacity, keys }
         }
         _ => {
             let (lo0, hi0) = i.range.unwrap_or((0.0, 1.0));
@@ -424,7 +495,7 @@ fn prepare_paint(t: &Table, spec: &RasterSpec) -> Result<Option<Prepared>> {
                 })
                 .rev()
                 .collect();
-            Prepared { marks: Marks::default(), paint: Paint::Ramp { ramp, lo, hi }, opacity, keys }
+            Prepared { marks: Marks::default(), smooth: false, paint: Paint::Ramp { ramp, lo, hi }, opacity, keys }
         }
     }))
 }
@@ -453,7 +524,9 @@ pub fn colour_of(paint: &Paint, v: f32) -> Option<[u8; 4]> {
             Some([c[0], c[1], c[2], 255])
         }
         Paint::Classes(classes) => classes.iter().find(|(c, _)| *c == v as f64).and_then(|(_, c)| *c),
-        Paint::Shade | Paint::Image | Paint::Soft | Paint::Swiss { .. } | Paint::Hachures | Paint::Texture => Some([128, 128, 128, 255]),
+        Paint::Shade | Paint::Image | Paint::Soft | Paint::Swiss { .. } | Paint::Hachures | Paint::HachureRows | Paint::Molehills | Paint::Texture => {
+            Some([128, 128, 128, 255])
+        }
         Paint::Depths { deep, hi } => {
             Some(if (v as f64) < 0.0 { bathymetric((v as f64 / deep).clamp(0.0, 1.0) as f32) } else { hypsometric((v as f64 / hi).clamp(0.0, 1.0)) })
         }
@@ -467,7 +540,25 @@ pub fn colour_of(paint: &Paint, v: f32) -> Option<[u8; 4]> {
             }
         }
         Paint::Bands { steps, .. } => step_of(steps, v as f64).and_then(|k| steps[k].1),
+        Paint::Stops(stops) => Some(stop_colour(stops, v as f64)),
     }
+}
+
+/// The colour of a value on a ramp of stops: between the two stops around it, the colour of
+/// the end below the lowest and above the highest.
+pub fn stop_colour(stops: &[(f64, [u8; 4])], v: f64) -> [u8; 4] {
+    let Some(first) = stops.first() else { return [128, 128, 128, 255] };
+    if v <= first.0 {
+        return first.1;
+    }
+    for w in stops.windows(2) {
+        let ((a, ca), (b, cb)) = (w[0], w[1]);
+        if v <= b {
+            let t = if b > a { ((v - a) / (b - a)) as f32 } else { 1.0 };
+            return [0, 1, 2, 3].map(|k| (ca[k] as f32 + (cb[k] as f32 - ca[k] as f32) * t).round() as u8);
+        }
+    }
+    stops[stops.len() - 1].1
 }
 
 /// The step a value is on: the one with the highest value at or under it, or the lowest

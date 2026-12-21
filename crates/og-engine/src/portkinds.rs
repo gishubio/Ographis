@@ -58,7 +58,7 @@ pub fn gives(kind: &str, params: &Params, port: &str) -> Option<Data> {
         _ => match (category(kind), port) {
             ("Raster" | "Terrain" | "Point clouds", "Raster" | "Rasters" | "Composite" | "Depth") => Some(Data::Raster),
             ("Terrain", "Image") => Some(Data::Raster),
-            ("Raster", "Areas" | "Output" | "Classes") => Some(Data::Features),
+            ("Raster", "Areas" | "Output" | "Classes" | "Paths") => Some(Data::Features),
             ("Terrain", "Contours" | "Catchments" | "Streams" | "Profiles" | "Lines" | "Hollows" | "Volumes") => Some(Data::Features),
             ("Point clouds", "Points") => Some(Data::Cloud),
             ("Point clouds", "Buildings") => Some(Data::Features),

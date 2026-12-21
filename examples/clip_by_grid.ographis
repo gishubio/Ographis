@@ -6,67 +6,75 @@
     {
       "id": "blocks",
       "type": "Reader",
-      "x": 40,
-      "y": 40,
-      "comment": "The outlines of some blocks, with their number of floors",
+      "name": "Input",
+      "x": 40.0,
+      "y": 40.0,
       "params": {
         "path": "blocks.geojson"
-      }
+      },
+      "comment": "The outlines of some blocks, with their number of floors"
     },
     {
       "id": "extrude",
       "type": "Extruder",
-      "x": 300,
-      "y": 40,
-      "comment": "The blocks as 3D models, 3.2 m a floor, as the meshes of a DWG would come",
+      "name": "Extrude",
+      "x": 300.0,
+      "y": 40.0,
       "params": {
         "height": "floors * 3.2",
         "name": "id"
-      }
+      },
+      "comment": "The blocks as 3D models, 3.2 m a floor, as the meshes of a DWG would come"
     },
     {
       "id": "grid",
       "type": "GridCreator",
-      "x": 300,
-      "y": 240,
-      "comment": "Squares of 40 m over the blocks, each with its number, row and column",
+      "name": "Create grid",
+      "x": 300.0,
+      "y": 291.0,
       "params": {
-        "size": "40",
-        "keep": "touching"
-      }
+        "keep": "touching",
+        "size": "40"
+      },
+      "comment": "Squares of 40 m over the blocks, each with its number, row and column"
     },
     {
       "id": "clip",
       "type": "Clipper",
-      "x": 560,
-      "y": 140,
-      "comment": "Each square cuts its own piece of the models, and gives it its number, row and column, as square_cell_id, square_row and square_col. A block across a line between squares is cut in two, each half closed with a wall",
+      "name": "Clip",
+      "x": 560.0,
+      "y": 140.0,
       "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        },
+        "close": "true",
         "each": "each",
-        "prefix": "square_",
-        "close": "true"
-      }
+        "prefix": "square_"
+      },
+      "comment": "Each square cuts its own piece of the models, and gives it its number, row and column, as square_cell_id, square_row and square_col. A block across a line between squares is cut in two, each half closed with a wall"
     },
     {
       "id": "glb",
       "type": "Writer",
-      "x": 820,
-      "y": 40,
-      "comment": "A glTF file for each square, named by its number",
+      "name": "Output",
+      "x": 820.0,
+      "y": 40.0,
       "params": {
         "path": "out/clip_by_grid/square_{square_cell_id}.glb"
-      }
+      },
+      "comment": "A glTF file for each square, named by its number"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 240,
-      "comment": "The pieces seen from above in a colour for each row of squares, with the squares and their numbers, so that a block cut by a line between two rows shows its two halves",
+      "name": "Draw map",
+      "x": 820.0,
+      "y": 291.0,
       "params": {
-        "width": "1000",
-        "title": "Blocks cut by a grid, a colour for each row",
-        "legend": "none",
         "layers": [
           {
             "from": "grid:Grid",
@@ -87,15 +95,19 @@
             "stroke": "#333333",
             "width": 0.6
           }
-        ]
-      }
+        ],
+        "legend": "none",
+        "title": "Blocks cut by a grid, a colour for each row",
+        "width": "1000"
+      },
+      "comment": "The pieces seen from above in a colour for each row of squares, with the squares and their numbers, so that a block cut by a line between two rows shows its two halves"
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 1080,
-      "y": 240,
-      "comment": "",
+      "name": "Output",
+      "x": 1095.0,
+      "y": 291.0,
       "params": {
         "path": "out/clip_by_grid/blocks_cut_by_a_grid.png"
       }
@@ -124,6 +136,26 @@
     },
     {
       "from": [
+        "clip",
+        "Inside"
+      ],
+      "to": [
+        "glb",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "clip",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
         "extrude",
         "Output"
       ],
@@ -144,28 +176,8 @@
     },
     {
       "from": [
-        "clip",
-        "Inside"
-      ],
-      "to": [
-        "glb",
-        "Input"
-      ]
-    },
-    {
-      "from": [
         "grid",
         "Grid"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "clip",
-        "Inside"
       ],
       "to": [
         "map",

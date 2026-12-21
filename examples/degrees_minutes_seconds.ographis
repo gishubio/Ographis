@@ -7,8 +7,8 @@
       "id": "lighthouses",
       "type": "Reader",
       "name": "Input",
-      "x": 44.0,
-      "y": -13.0,
+      "x": 44,
+      "y": -13,
       "params": {
         "path": "lighthouses_dms.csv"
       },
@@ -24,8 +24,8 @@
       "id": "places",
       "type": "Reader",
       "name": "Input",
-      "x": 54.0,
-      "y": 441.0,
+      "x": 54,
+      "y": 485,
       "params": {
         "path": "places.geojson"
       },
@@ -35,8 +35,8 @@
       "id": "tool_dms",
       "type": "CoordinateExtractor",
       "name": "Extract coordinates from point",
-      "x": 298.0,
-      "y": 438.0,
+      "x": 314,
+      "y": 482,
       "params": {
         "write_as": "dms",
         "x_name": "lon_dms",
@@ -48,8 +48,8 @@
       "id": "degrees",
       "type": "CoordinateExtractor",
       "name": "Extract coordinates from point",
-      "x": 298.0,
-      "y": 630.0,
+      "x": 314,
+      "y": 695,
       "params": {
         "decimals": "6",
         "write_as": "degrees",
@@ -62,8 +62,8 @@
       "id": "to_decimal",
       "type": "AttributeManager",
       "name": "Manage attributes",
-      "x": 299.0,
-      "y": -13.0,
+      "x": 315,
+      "y": -13,
       "params": {
         "create": [
           {
@@ -90,8 +90,8 @@
       "id": "parse",
       "type": "CoordinateParser",
       "name": "Parse coordinates",
-      "x": 299.0,
-      "y": 155.0,
+      "x": 315,
+      "y": 199,
       "params": {
         "attribute": "position",
         "crs": "EPSG:4326"
@@ -108,8 +108,8 @@
       "id": "to_text",
       "type": "AttributeManager",
       "name": "Manage attributes",
-      "x": 578.0,
-      "y": 630.0,
+      "x": 625,
+      "y": 695,
       "params": {
         "create": [
           {
@@ -136,8 +136,8 @@
       "id": "decimal_csv",
       "type": "Writer",
       "name": "Output",
-      "x": 579.0,
-      "y": -13.0,
+      "x": 626,
+      "y": -13,
       "params": {
         "path": "out/lighthouses_decimal.csv"
       },
@@ -153,8 +153,8 @@
       "id": "points_gpkg",
       "type": "Writer",
       "name": "Output",
-      "x": 581.0,
-      "y": 166.0,
+      "x": 628,
+      "y": 210,
       "params": {
         "path": "out/lighthouses.gpkg"
       },
@@ -170,8 +170,8 @@
       "id": "dms_csv",
       "type": "Writer",
       "name": "Output",
-      "x": 841.0,
-      "y": 440.0,
+      "x": 939,
+      "y": 484,
       "params": {
         "path": "out/places_dms.csv"
       },
@@ -187,8 +187,8 @@
       "id": "text_csv",
       "type": "Writer",
       "name": "Output",
-      "x": 849.0,
-      "y": 630.0,
+      "x": 947,
+      "y": 695,
       "params": {
         "path": "out/places_text.csv"
       },
@@ -296,19 +296,19 @@
   "groups": [
     {
       "name": "From degrees, minutes and seconds to decimal degrees",
-      "x": -1.0,
-      "y": -143.0,
-      "w": 774.0,
-      "h": 432.0,
+      "x": -1,
+      "y": -151,
+      "w": 854,
+      "h": 494,
       "color": "purple",
       "locked": true
     },
     {
       "name": "From points to degrees, minutes and seconds",
-      "x": -2.0,
-      "y": 327.0,
-      "w": 1025.0,
-      "h": 444.0,
+      "x": -2,
+      "y": 361,
+      "w": 1143,
+      "h": 475,
       "color": "orange",
       "locked": true
     }

@@ -896,6 +896,8 @@ mod tests087;
 mod tests097;
 #[cfg(test)]
 mod tests0974;
+#[cfg(test)]
+mod tests0975;
 mod tools088;
 mod tools091;
 mod tools094;
@@ -908,6 +910,7 @@ pub mod vector_tiles;
 #[cfg(test)]
 pub(crate) use solid::add_block;
 mod terrain;
+mod terrain0975;
 mod web;
 pub use web::{constant_text, try_request, Tried};
 mod workflow;
@@ -994,6 +997,7 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         pointcloud090::TYPES,
         osm::TYPES,
         terrain::TYPES,
+        terrain0975::TYPES,
         raster::TYPES,
         network::TYPES,
         workflow::TYPES,

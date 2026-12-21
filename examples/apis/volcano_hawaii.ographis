@@ -53,7 +53,7 @@
       "type": "SceneRenderer",
       "comment": "A picture of it",
       "x": 300,
-      "y": 180,
+      "y": 239,
       "params": {
         "width": "1600",
         "height": "1000",
@@ -69,7 +69,7 @@
       "type": "Writer",
       "comment": "Rendering",
       "x": 580,
-      "y": 180,
+      "y": 239,
       "params": {
         "path": "out/volcano.png"
       }
@@ -79,7 +79,7 @@
       "type": "ModelLightener",
       "comment": "Lighter for the web",
       "x": 580,
-      "y": 320,
+      "y": 415,
       "params": {
         "most": "60000",
         "texture_most": "2048"
@@ -89,8 +89,8 @@
       "id": "walk",
       "type": "Writer",
       "comment": "Walk on the volcano",
-      "x": 840,
-      "y": 320,
+      "x": 855,
+      "y": 415,
       "params": {
         "path": "out/volcano_walk",
         "format": "walk",

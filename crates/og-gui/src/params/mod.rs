@@ -279,23 +279,36 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
                 "MapRenderer",
                 "title_place" | "title_fill" | "title_line" | "title_font" | "title_size" | "title_colour" | "title_bold" | "subtitle_size" | "subtitle_colour",
             ) => ["title", "subtitle"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
+            ("MapRenderer", "title_border") => param("title_line").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "logo_corner" | "logo_size") => param("logo").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "globe_lat" | "globe_lon" | "globe_grid" | "globe_sea" | "globe_shade") => param("projection").as_deref() == Some("globe"),
             ("MapRenderer", "inset_corner" | "inset_size") => param("inset").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "focus_fade" | "focus_colour") => ["focus", "atlas_by"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
-            ("MapRenderer", "legend_columns" | "legend_fill" | "legend_line") => param("legend").is_some_and(|v| v != "none"),
+            ("MapRenderer", "notes_size") => param("notes").is_some_and(|v| !v.trim().is_empty()),
+            ("MapRenderer", "legend_columns" | "legend_fill" | "legend_line" | "legend_size") => param("legend").is_some_and(|v| v != "none"),
             ("MapRenderer", "scale_style" | "scale_parts" | "scale_unit" | "scale_number") => param("scale_bar").is_some_and(|v| !v.is_empty() && v != "none"),
             ("MapRenderer", "north_style") => param("north_arrow").is_some_and(|v| !v.is_empty() && v != "none"),
-            ("MapRenderer", "focus_effect" | "focus_rest") => param("focus").is_some_and(|v| !v.trim().is_empty()),
+            ("MapRenderer", "index_list") => param("index_grid").is_some_and(|v| v.trim().parse::<usize>().is_ok_and(|n| n > 0)),
+            ("MapRenderer", "index_list_of" | "index_list_title") => matches!(param("index_list").as_deref(), Some("beside" | "under")),
+            ("MapRenderer", "focus_effect" | "focus_rest" | "focus_line" | "focus_line_width") => param("focus").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "multiples_columns") => param("multiples_by").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "grid_every") => !matches!(param("grid").as_deref(), None | Some("none") | Some("") | Some("sheets")),
             ("MapRenderer", "grid_frame") => param("grid").as_deref() == Some("degrees"),
-            ("MapRenderer", "profile_corner" | "profile_title" | "profile_places" | "profile_size") => {
+            ("MapRenderer", "grid_degrees_as") => param("grid").as_deref() == Some("degrees"),
+            ("MapRenderer", "profile_corner" | "profile_title" | "profile_places" | "profile_rocks" | "profile_size") => {
                 param("profile_from").is_some_and(|v| !v.trim().is_empty())
             }
-            ("MapRenderer", "overview_size" | "overview_zoom" | "overview_fill" | "overview_line" | "overview_frame" | "overview_mark") => {
-                !matches!(param("overview").as_deref(), None | Some("none") | Some(""))
-            }
+            (
+                "MapRenderer",
+                "overview_size"
+                | "overview_zoom"
+                | "overview_fill"
+                | "overview_line"
+                | "overview_frame"
+                | "overview_mark"
+                | "overview_focus"
+                | "overview_focus_fill",
+            ) => !matches!(param("overview").as_deref(), None | Some("none") | Some("")),
             ("MapRenderer", "print_mm") => param("size_as").as_deref() == Some("print"),
             ("MapRenderer", "print_dpi") => matches!(param("size_as").as_deref(), Some("print" | "scale")),
             ("MapRenderer", "background_colour") => param("background").as_deref() == Some("colour"),
@@ -1650,7 +1663,18 @@ fn is_colour(spec: &ParamSpec) -> bool {
     k.ends_with("colour")
         || k.ends_with("color")
         || k.starts_with("colour_")
-        || matches!(k, "overview_fill" | "overview_line" | "overview_frame" | "overview_mark" | "title_fill" | "title_line" | "legend_fill" | "legend_line")
+        || matches!(
+            k,
+            "overview_fill"
+                | "overview_line"
+                | "overview_frame"
+                | "overview_mark"
+                | "overview_focus_fill"
+                | "title_fill"
+                | "title_line"
+                | "legend_fill"
+                | "legend_line"
+        )
         || (spec.default.starts_with('#') && og_engine::mapdraw::parse_color(spec.default).is_ok_and(|c| c.is_some()))
 }
 
@@ -1673,6 +1697,7 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "title_place",
                     "title_fill",
                     "title_line",
+                    "title_border",
                     "title_font",
                     "title_size",
                     "title_colour",
@@ -1686,13 +1711,14 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "footer",
                 ],
             ),
-            ("Template, font and notes", &["template", "map_font", "notes"]),
+            ("Template, font and notes", &["template", "map_font", "notes", "notes_size"]),
             (
                 "Legend, scale bar and north arrow",
                 &[
                     "legend",
                     "legend_title",
                     "legend_columns",
+                    "legend_size",
                     "legend_fill",
                     "legend_line",
                     "scale_bar",
@@ -1704,9 +1730,12 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "north_style",
                 ],
             ),
-            ("Grid and coordinates", &["grid", "grid_every", "grid_frame", "index_grid", "map_frame"]),
+            (
+                "Grid and coordinates",
+                &["grid", "grid_every", "grid_degrees_as", "grid_frame", "index_grid", "index_list", "index_list_of", "index_list_title", "map_frame"],
+            ),
             ("Drawn as a globe", &["projection", "globe_lat", "globe_lon", "globe_grid", "globe_sea", "globe_shade"]),
-            ("Globe and height profile", &["globe", "profile_from", "profile_corner", "profile_title", "profile_places", "profile_size"]),
+            ("Globe and height profile", &["globe", "profile_from", "profile_corner", "profile_title", "profile_places", "profile_rocks", "profile_size"]),
             (
                 "Overview map and inset",
                 &[
@@ -1717,12 +1746,14 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "overview_line",
                     "overview_frame",
                     "overview_mark",
+                    "overview_focus",
+                    "overview_focus_fill",
                     "inset",
                     "inset_corner",
                     "inset_size",
                 ],
             ),
-            ("What the map is about", &["focus", "focus_rest", "focus_fade", "focus_colour", "focus_effect"]),
+            ("What the map is about", &["focus", "focus_rest", "focus_fade", "focus_colour", "focus_effect", "focus_line", "focus_line_width"]),
             ("Several maps or pages", &["multiples_by", "multiples_columns", "atlas_by"]),
             ("Lines and labels", &["knockout", "simplify", "check_contrast", "print_check", "vision"]),
         ]),
@@ -1908,6 +1939,7 @@ mod tests {
                 params: Default::default(),
                 comment: String::new(),
                 comment_box: None,
+                width: None,
                 disabled: false,
                 off_wires: Vec::new(),
                 bends: Vec::new(),
@@ -1961,6 +1993,7 @@ mod tests {
             params: Default::default(),
             comment: String::new(),
             comment_box: None,
+            width: None,
             disabled: false,
             off_wires: Vec::new(),
             bends: Vec::new(),
@@ -2018,6 +2051,7 @@ mod tests {
             params: Default::default(),
             comment: String::new(),
             comment_box: None,
+            width: None,
             disabled: false,
             off_wires: Vec::new(),
             bends: Vec::new(),

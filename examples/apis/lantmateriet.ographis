@@ -31,7 +31,7 @@
       "type": "GeodataFetcher",
       "comment": "Photo from above",
       "x": 20,
-      "y": 180,
+      "y": 239,
       "params": {
         "product": "lm_photo",
         "bbox": "$(area)",
@@ -44,7 +44,7 @@
       "type": "GeodataFetcher",
       "comment": "Map features",
       "x": 20,
-      "y": 340,
+      "y": 458,
       "params": {
         "product": "lm_topo10",
         "bbox": "$(area)",
@@ -56,7 +56,7 @@
       "type": "GeodataFetcher",
       "comment": "Addresses",
       "x": 20,
-      "y": 500,
+      "y": 677,
       "params": {
         "product": "lm_addresses",
         "bbox": "$(area)",
@@ -75,7 +75,7 @@
       "id": "glb",
       "type": "Writer",
       "comment": "Model for Blender",
-      "x": 560,
+      "x": 575,
       "y": 20,
       "params": {
         "path": "out/apis/skovde.glb"
@@ -85,8 +85,8 @@
       "id": "scene",
       "type": "SceneRenderer",
       "comment": "Picture",
-      "x": 560,
-      "y": 160,
+      "x": 575,
+      "y": 196,
       "params": {
         "width": "1600",
         "height": "1000",
@@ -100,8 +100,8 @@
       "id": "png",
       "type": "Writer",
       "comment": "Picture file",
-      "x": 820,
-      "y": 160,
+      "x": 850,
+      "y": 196,
       "params": {
         "path": "out/apis/skovde.png"
       }
@@ -111,7 +111,7 @@
       "type": "Writer",
       "comment": "Map features file",
       "x": 300,
-      "y": 340,
+      "y": 458,
       "params": {
         "path": "out/apis/skovde.gpkg",
         "layer": "topografi10"
@@ -122,7 +122,7 @@
       "type": "Writer",
       "comment": "Addresses file",
       "x": 300,
-      "y": 500,
+      "y": 677,
       "params": {
         "path": "out/apis/skovde.gpkg",
         "layer": "addresses"

@@ -26,7 +26,7 @@
     {
       "id": "val",
       "type": "JsonExtractor",
-      "x": 560,
+      "x": 574,
       "y": 40,
       "params": {
         "attribute": "value",
@@ -46,7 +46,7 @@
     {
       "id": "num",
       "type": "AttributeCreator",
-      "x": 820,
+      "x": 849,
       "y": 40,
       "params": {
         "name": "degrees",
@@ -57,7 +57,7 @@
     {
       "id": "when",
       "type": "AttributeCreator",
-      "x": 1080,
+      "x": 1119,
       "y": 40,
       "params": {
         "name": "observed",
@@ -68,7 +68,7 @@
     {
       "id": "pts",
       "type": "PointCreator",
-      "x": 1340,
+      "x": 1389,
       "y": 40,
       "params": {
         "x": "longitude",
@@ -80,7 +80,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1600,
+      "x": 1664,
       "y": 40,
       "params": {
         "path": "out/smhi_temperature.gpkg"

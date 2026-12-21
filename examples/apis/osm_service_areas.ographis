@@ -19,7 +19,7 @@
       "id": "walkable",
       "type": "Tester",
       "comment": "Not motorways. Where one may walk: every road but motorways",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "params": {
         "test": "highway is not null and highway not in ('motorway', 'motorway_link', 'trunk', 'trunk_link')"
@@ -29,7 +29,7 @@
       "id": "net",
       "type": "NetworkBuilder",
       "comment": "Roads as a network. Lines from OpenStreetMap are split where they cross or meet, so that routes can turn there",
-      "x": 540,
+      "x": 570,
       "y": 20,
       "params": {}
     },
@@ -38,7 +38,7 @@
       "type": "OsmDownloader",
       "comment": "Schools in Skövde. The schools, as points or as the areas of their grounds",
       "x": 20,
-      "y": 260,
+      "y": 286,
       "params": {
         "what": "custom",
         "filter": "[\"amenity\"=\"school\"]",
@@ -50,15 +50,15 @@
       "id": "middle",
       "type": "CenterPointReplacer",
       "comment": "Schools",
-      "x": 280,
-      "y": 260,
+      "x": 295,
+      "y": 286,
       "params": {}
     },
     {
       "id": "areas",
       "type": "ServiceAreas",
       "comment": "Within 5, 10 and 15 minutes on foot. Walking at 5 km/h to the nearest school, as an outline over the blocks between the streets",
-      "x": 800,
+      "x": 831,
       "y": 140,
       "params": {
         "cost": "time",
@@ -72,8 +72,8 @@
       "id": "out",
       "type": "Writer",
       "comment": "Areas",
-      "x": 1060,
-      "y": 260,
+      "x": 1091,
+      "y": 286,
       "params": {
         "path": "out/apis/schools_on_foot.gpkg"
       }
@@ -82,7 +82,7 @@
       "id": "map",
       "type": "MapRenderer",
       "comment": "Map",
-      "x": 1060,
+      "x": 1091,
       "y": 20,
       "params": {
         "width": "1400",
@@ -124,7 +124,7 @@
       "id": "map_out",
       "type": "Writer",
       "comment": "Map as PNG",
-      "x": 1320,
+      "x": 1361,
       "y": 20,
       "params": {
         "path": "out/apis/schools_on_foot.png"

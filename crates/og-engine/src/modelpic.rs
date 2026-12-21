@@ -119,11 +119,27 @@ fn wrap(text: &Text, s: &str, size: f32, face: Face, width: f32) -> Vec<String> 
         let mut line = String::new();
         for word in para.split_whitespace() {
             let try_line = if line.is_empty() { word.to_string() } else { format!("{} {}", line, word) };
-            if text.width_in(&try_line, size, face) > width && !line.is_empty() {
-                lines.push(std::mem::take(&mut line));
-                line = word.to_string();
-            } else {
+            if text.width_in(&try_line, size, face) <= width {
                 line = try_line;
+                continue;
+            }
+            if !line.is_empty() {
+                lines.push(std::mem::take(&mut line));
+            }
+            // The word on a line of its own. In the settings of a node, a word longer than the
+            // line, such as a web address, is broken where it must be, as on the canvas; in
+            // comments and notes it is not, and makes the box wider.
+            if !matches!(face, Face::Mono) {
+                line = word.to_string();
+                continue;
+            }
+            for ch in word.chars() {
+                line.push(ch);
+                if text.width_in(&line, size, face) > width && line.chars().count() > 1 {
+                    line.pop();
+                    lines.push(std::mem::take(&mut line));
+                    line.push(ch);
+                }
             }
         }
         lines.push(line);
@@ -173,7 +189,9 @@ fn body_text(n: &Node) -> String {
 fn lay_out(text: &Text, ws: &Workspace, n: &Node) -> Laid {
     let (ins, outs) = ports(ws, &n.id, &n.kind, &n.params);
     let body_full = body_text(n);
-    let body = if body_full.is_empty() { Vec::new() } else { wrap(text, &body_full, BODY, Face::Mono, BODY_W) };
+    // At the width the node was given on the canvas, when it was; the node is then that wide.
+    let given = n.width.map(|w| w as f32);
+    let body = if body_full.is_empty() { Vec::new() } else { wrap(text, &body_full, BODY, Face::Mono, given.unwrap_or(BODY_W)) };
     let port_w = |s: &String| text.width_in(s, PORT, Face::Mono);
     // Room is kept beside each output for the number of features of a run.
     let count = text.width_in("99 999", PORT, Face::Mono) + 8.0;
@@ -183,6 +201,7 @@ fn lay_out(text: &Text, ws: &Workspace, n: &Node) -> Laid {
         body.iter().map(|l| text.width_in(l, BODY, Face::Mono)).fold(0.0, f32::max) + 16.0,
         outs.iter().map(|p| 12.0 + port_w(p) + 5.0 + count + 12.0).fold(0.0, f32::max),
         80.0,
+        given.map_or(0.0, |g| g + 16.0),
     ]
     .into_iter()
     .fold(0.0, f32::max)
@@ -211,18 +230,56 @@ fn lay_out(text: &Text, ws: &Workspace, n: &Node) -> Laid {
     Laid { x: n.x as f32, y: n.y as f32, w, h: y + 6.0, ins, outs, body, body_y }
 }
 
-/// Where the comment of a node is: where it was put, or above the node, as wide as the node
-/// and high enough for its text, up to six lines.
+/// Where the comment of a node is: where it was put, or above the node, its text wrapped at
+/// the width of the node and the box as wide as the text then is, and high enough for its
+/// text, up to six lines.
 fn comment_box(text: &Text, n: &Node, b: &Laid) -> [f32; 4] {
     match n.comment_box {
         Some(c) => [b.x + c[0] as f32, b.y + c[1] as f32, c[2] as f32, c[3] as f32],
         None => {
-            let w = b.w.max(170.0);
-            let lines = wrap(text, n.comment.trim(), COMMENT, Face::Regular, w - 16.0).len().min(6);
-            let h = (lines as f32 * COMMENT_LINE + 10.0).ceil();
+            let most = b.w.max(170.0);
+            let lines = wrap(text, n.comment.trim(), COMMENT, Face::Regular, most - 16.0);
+            let widest = lines.iter().map(|l| text.width_in(l, COMMENT, Face::Regular)).fold(0.0, f32::max);
+            let w = (widest + 16.0).ceil().max(20.0);
+            let h = (lines.len().min(6) as f32 * COMMENT_LINE + 10.0).ceil();
             [b.x, b.y - h - 18.0, w, h]
         }
     }
+}
+
+/// The id of a node, its box, and the box of its comment when it has one.
+pub type NodeBoxes = (String, [f32; 4], Option<[f32; 4]>);
+
+/// Where each node is on the canvas and how big, as drawn, and the box of its comment when
+/// it has one: `[x, y, width, height]` in the units of the canvas. For laying out a model so
+/// that nothing in it covers anything else.
+pub fn boxes(ws: &Workspace) -> Result<Vec<NodeBoxes>> {
+    let text = Text::new()?;
+    Ok(ws
+        .nodes
+        .iter()
+        .map(|n| {
+            let b = lay_out(&text, ws, n);
+            let c = (!n.comment.trim().is_empty()).then(|| comment_box(&text, n, &b));
+            (n.id.clone(), [b.x, b.y, b.w, b.h], c)
+        })
+        .collect())
+}
+
+/// Where each free-standing note is on the canvas and how big, as drawn: `[x, y, width,
+/// height]`, in the order of the notes of the model.
+pub fn note_boxes(ws: &Workspace) -> Result<Vec<[f32; 4]>> {
+    let text = Text::new()?;
+    Ok(ws
+        .notes
+        .iter()
+        .map(|note| {
+            let w = note.w.map_or(NOTE_W, |w| w as f32).max(90.0);
+            let lines = wrap(&text, note.text.trim_end(), 13.0, Face::Regular, w).len();
+            let h = (lines as f32 * 17.0).max(note.h.unwrap_or(0.0) as f32);
+            [note.x as f32, note.y as f32, w + 16.0, 20.0 + h + 6.0]
+        })
+        .collect())
 }
 
 /// The model drawn, `scale` pixels to a unit of the canvas.

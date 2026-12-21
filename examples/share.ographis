@@ -16,7 +16,7 @@
       "id": "blocks",
       "type": "Reader",
       "x": 20,
-      "y": 300,
+      "y": 372,
       "comment": "Footprints. Made-up buildings with the number of floors",
       "params": {
         "path": "blocks.geojson"
@@ -68,7 +68,7 @@
       "id": "qgis",
       "type": "QgisProjectWriter",
       "x": 600,
-      "y": 160,
+      "y": 196,
       "params": {
         "path": "out/places.qgz",
         "format": "qgis",
@@ -97,7 +97,7 @@
       "id": "sld",
       "type": "SldWriter",
       "x": 900,
-      "y": 160,
+      "y": 196,
       "params": {
         "path": "out/styles",
         "format": "sld",
@@ -115,7 +115,7 @@
       "id": "extrude",
       "type": "Extruder",
       "x": 300,
-      "y": 300,
+      "y": 372,
       "params": {
         "height": "floors * 3.2",
         "name": "id"
@@ -126,7 +126,7 @@
       "id": "tiles",
       "type": "Writer",
       "x": 600,
-      "y": 300,
+      "y": 372,
       "params": {
         "path": "out/blocks_3dtiles",
         "format": "3dtiles",
@@ -138,7 +138,7 @@
       "id": "citygml",
       "type": "Writer",
       "x": 600,
-      "y": 420,
+      "y": 548,
       "params": {
         "path": "out/blocks.gml",
         "format": "citygml"

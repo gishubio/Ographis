@@ -1,0 +1,1004 @@
+{
+  "format": "ographis/1",
+  "name": "The Isle of Valda: an old map",
+  "description": "An old map of a made-up island: parchment, the coast with waterlines out into the sea, the fells drawn as hills seen from the side with hachures in rows on the slopes below them, over a soft relief with their heights, forests, woods and marsh in their old symbols. The rivers are found from the heights by Catchments and streams, widen downstream and get the names of their mouths; the roads run from the city to each town the way of least cost over the ground, found by Cost distance. Towns with castle and church, named in the legend, compass roses with their rhumb lines over the sea, names of the seas and the fells bending along curves, a legend called Explanation, a cartouche with a double edge for the title and a frame with dark and light fields and degrees and minutes of latitude and longitude. The letters are IM FELL English, a typeface of the 1670s cut anew by Igino Marini (SIL Open Font License, in fonts/), the names of the fells in its small capitals. The island and all its names are made up; tools/make_valda.py makes them.",
+  "nodes": [
+    {
+      "id": "land",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 57.0,
+      "params": {
+        "path": "valda/land.geojson"
+      },
+      "comment": "The island and its skerries",
+      "comment_box": [
+        -28.0,
+        -43.0,
+        152.0,
+        26.0
+      ]
+    },
+    {
+      "id": "sea",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 258.0,
+      "params": {
+        "path": "valda/sea.geojson"
+      },
+      "comment": "The sea around them"
+    },
+    {
+      "id": "cover",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 460.0,
+      "params": {
+        "path": "valda/cover.geojson"
+      },
+      "comment": "Rock, forest, woods and marsh"
+    },
+    {
+      "id": "heights",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 905.0,
+      "params": {
+        "path": "valda/heights.tif",
+        "raster_as": "grid"
+      },
+      "comment": "Heights in metres, the sea 0: for the hachures, the spot heights, the relief, the rivers and the roads",
+      "comment_box": [
+        -26.0,
+        -90.0,
+        169.0,
+        74.0
+      ]
+    },
+    {
+      "id": "lakes",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1158.0,
+      "params": {
+        "path": "valda/lakes.geojson"
+      },
+      "comment": "Lakes",
+      "comment_box": [
+        22.0,
+        -48.0,
+        46.0,
+        28.0
+      ]
+    },
+    {
+      "id": "mouths",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1424.0,
+      "params": {
+        "path": "valda/mouths.geojson"
+      },
+      "comment": "The mouths of the six largest rivers, with their names"
+    },
+    {
+      "id": "towns",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 1698.0,
+      "params": {
+        "path": "valda/towns.geojson"
+      },
+      "comment": "Towns, with a castle, a church or a village by symbol",
+      "comment_box": [
+        -32.0,
+        -60.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "names",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2137.0,
+      "params": {
+        "path": "valda/names.geojson"
+      },
+      "comment": "Curves for the names of the seas and the fells to bend along",
+      "comment_box": [
+        -35.0,
+        -78.0,
+        166.0,
+        58.0
+      ]
+    },
+    {
+      "id": "roses",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 2369.0,
+      "params": {
+        "path": "valda/roses.geojson"
+      },
+      "comment": "Two points out at sea for compass roses, as on an old sea chart",
+      "comment_box": [
+        -29.0,
+        -76.0,
+        168.0,
+        58.0
+      ]
+    },
+    {
+      "id": "conifer",
+      "type": "Tester",
+      "name": "Test",
+      "x": 371.0,
+      "y": 447.0,
+      "params": {
+        "test": "kind = 'conifer'"
+      },
+      "comment": "Conifer forest"
+    },
+    {
+      "id": "deciduous",
+      "type": "Tester",
+      "name": "Test",
+      "x": 371.0,
+      "y": 669.0,
+      "params": {
+        "test": "kind = 'deciduous'"
+      },
+      "comment": "Deciduous woods"
+    },
+    {
+      "id": "marsh",
+      "type": "Tester",
+      "name": "Test",
+      "x": 371.0,
+      "y": 892.0,
+      "params": {
+        "test": "kind = 'marsh'"
+      },
+      "comment": "Marsh"
+    },
+    {
+      "id": "onland",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 371.0,
+      "y": 1145.0,
+      "params": {},
+      "comment": "The heights on land only, the sea empty, so that the water runs off at the coast"
+    },
+    {
+      "id": "rivers",
+      "type": "Watershed",
+      "name": "Catchments and streams",
+      "x": 371.0,
+      "y": 1411.0,
+      "params": {
+        "snap": "600",
+        "stream": "6"
+      },
+      "comment": "The rivers, found from the heights: each stream with its Strahler order, and the land that drains to each mouth"
+    },
+    {
+      "id": "slope",
+      "type": "TerrainAnalyzer",
+      "name": "Slope and aspect",
+      "x": 371.0,
+      "y": 1685.0,
+      "params": {
+        "measure": "slope"
+      },
+      "comment": "Slope in degrees"
+    },
+    {
+      "id": "others",
+      "type": "Tester",
+      "name": "Test",
+      "x": 383.0,
+      "y": 1964.0,
+      "params": {
+        "test": "kind <> 'city' and mainland = 'yes'"
+      },
+      "comment": "The other towns on the mainland, which the roads go to"
+    },
+    {
+      "id": "city",
+      "type": "Tester",
+      "name": "Test",
+      "x": 625.0,
+      "y": 1843.0,
+      "params": {
+        "test": "kind = 'city'"
+      },
+      "comment": "The city, where the roads start",
+      "comment_box": [
+        0.0,
+        -60.0,
+        104.0,
+        42.0
+      ]
+    },
+    {
+      "id": "named",
+      "type": "SpatialJoiner",
+      "name": "Join by location",
+      "x": 646.0,
+      "y": 1411.0,
+      "params": {
+        "attributes": "name",
+        "mode": "first",
+        "relation": "within"
+      },
+      "comment": "Each stream gets the name of the river whose land it lies in"
+    },
+    {
+      "id": "cost",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 646.0,
+      "y": 1685.0,
+      "params": {
+        "expression": "1 + (A / 3) ^ 2"
+      },
+      "comment": "What it costs to build a road over each cell: steep ground costs much more"
+    },
+    {
+      "id": "mainstem",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1188.0,
+      "y": 1411.0,
+      "params": {
+        "test": "order >= 2"
+      },
+      "comment": "The larger streams of the named rivers, where their names are written"
+    },
+    {
+      "id": "roads",
+      "type": "CostDistance",
+      "name": "Cost distance",
+      "x": 1188.0,
+      "y": 1685.0,
+      "params": {},
+      "comment": "The roads: from the city to each town the way of least cost, over the easiest ground",
+      "comment_box": [
+        -28.0,
+        -74.0,
+        169.0,
+        58.0
+      ]
+    },
+    {
+      "id": "seanames",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1577.0,
+      "y": 2044.0,
+      "params": {
+        "test": "kind = 'sea'"
+      },
+      "comment": "The seas, and the fells on Failed",
+      "comment_box": [
+        -24.0,
+        -59.0,
+        152.0,
+        42.0
+      ]
+    },
+    {
+      "id": "rivernames",
+      "type": "LineMerger",
+      "name": "Merge lines",
+      "x": 1706.0,
+      "y": 1411.0,
+      "params": {
+        "group_by": "name"
+      },
+      "comment": "The streams of each river joined into longer lines, for its name"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2142.0,
+      "y": 884.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#e8dab4",
+        "grid": "degrees",
+        "grid_degrees_as": "minutes",
+        "grid_every": "0.25",
+        "layers": [
+          {
+            "from": "seanames:Passed",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "Names of the seas",
+            "label": "name",
+            "label_all": true,
+            "label_italic": true,
+            "label_size": 46.0,
+            "label_tracking": 0.44999998807907104,
+            "label_rank": 3,
+            "label_colour": "#3f6178"
+          },
+          {
+            "from": "seanames:Failed",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "Names of the fells",
+            "label": "name",
+            "label_font": "fonts/IMFeENsc28P.ttf",
+            "label_all": true,
+            "label_size": 44.0,
+            "label_halo_width": 6.0,
+            "label_tracking": 0.699999988079071,
+            "label_rank": 3,
+            "label_colour": "#3b2a1a",
+            "label_halo": "#eedfb6ee"
+          },
+          {
+            "from": "roses:Output",
+            "fill": "#efe3c4",
+            "stroke": "#5e4a33",
+            "width": 0.800000011920929,
+            "size": 100.0,
+            "legend": false,
+            "compass": "rose",
+            "name": "Compass roses"
+          },
+          {
+            "from": "towns:Output",
+            "fill": "#3b2a1a",
+            "stroke": "#efe3c4",
+            "width": 1.0,
+            "size": 22.0,
+            "name": "Towns",
+            "label": "name",
+            "label_size_by": "population",
+            "label_upper_where": "kind = 'city'",
+            "label_size": 28.0,
+            "label_size_max": 46.0,
+            "label_halo_width": 2.5,
+            "label_rank": 2,
+            "label_prefer": "classic",
+            "label_colour": "#3b2a1a",
+            "label_halo": "#efe3c4cc",
+            "icon_by": "symbol",
+            "icon_style": "plain",
+            "icon_names": "castle=City, religious-christian=Town, village=Village"
+          },
+          {
+            "from": "roads:Paths",
+            "fill": "none",
+            "stroke": "#f3e6c6",
+            "width": 3.200000047683716,
+            "size": 6.0,
+            "casing": "#6b4b2a",
+            "casing_width": 1.2999999523162842,
+            "smooth": true,
+            "name": "Roads"
+          },
+          {
+            "from": "rivernames:Merged",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "River names",
+            "label": "name",
+            "label_spaced": true,
+            "label_italic": true,
+            "label_size": 24.0,
+            "label_colour": "#3f6178",
+            "label_halo": "#efe3c4aa"
+          },
+          {
+            "from": "lakes:Output",
+            "fill": "#cfdccf",
+            "stroke": "#3f6178",
+            "width": 1.2000000476837158,
+            "size": 6.0,
+            "name": "Lakes",
+            "label": "name",
+            "label_italic": true,
+            "label_curved": true,
+            "label_size": 22.0,
+            "label_colour": "#3f6178"
+          },
+          {
+            "from": "rivers:Streams",
+            "fill": "none",
+            "stroke": "#3f6178",
+            "width": 2.200000047683716,
+            "size": 6.0,
+            "smooth": true,
+            "taper": true,
+            "width_by": "order",
+            "name": "Rivers"
+          },
+          {
+            "from": "marsh:Passed",
+            "fill": "none",
+            "stroke": "none",
+            "width": 1.0,
+            "size": 6.0,
+            "pattern": "marsh",
+            "pattern_every": 17.0,
+            "pattern_colour": "#4d6a5e",
+            "name": "Marsh"
+          },
+          {
+            "from": "deciduous:Passed",
+            "fill": "#cdd2a0",
+            "stroke": "none",
+            "width": 1.0,
+            "size": 6.0,
+            "pattern": "deciduous",
+            "pattern_every": 13.0,
+            "pattern_colour": "#56622f",
+            "name": "Woods",
+            "opacity": 85.0
+          },
+          {
+            "from": "conifer:Passed",
+            "fill": "#b9c08e",
+            "stroke": "none",
+            "width": 1.0,
+            "size": 6.0,
+            "pattern": "conifers",
+            "pattern_every": 12.0,
+            "pattern_colour": "#3e4a26",
+            "name": "Forest",
+            "opacity": 85.0
+          },
+          {
+            "from": "heights:Output",
+            "fill": "#d9d9d9",
+            "stroke": "#525252",
+            "width": 1.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "Hills",
+            "raster": "molehills",
+            "raster_above": 250.0,
+            "raster_spot_heights": 5.0
+          },
+          {
+            "from": "heights:Output",
+            "fill": "#a6cee3",
+            "stroke": "#1f78b4",
+            "width": 1.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "Hachures",
+            "raster": "hachure_rows",
+            "raster_above": 0.0,
+            "opacity": 80.0
+          },
+          {
+            "from": "heights:Output",
+            "fill": "#b2df8a",
+            "stroke": "#33a02c",
+            "width": 1.0,
+            "size": 6.0,
+            "blend": "multiply",
+            "legend": false,
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0.0,
+            "opacity": 40.0
+          },
+          {
+            "from": "land:Output",
+            "fill": "#eedfb6",
+            "stroke": "#3b2a1a",
+            "width": 1.7999999523162842,
+            "size": 6.0,
+            "legend": false,
+            "smooth": true,
+            "waterlines": true,
+            "name": "Land"
+          },
+          {
+            "from": "roses:Output",
+            "fill": "none",
+            "stroke": "#7d6a4f",
+            "width": 0.800000011920929,
+            "size": 100.0,
+            "legend": false,
+            "compass": "lines",
+            "compass_lines": 32,
+            "name": "Rhumb lines",
+            "opacity": 55.0
+          },
+          {
+            "from": "sea:Output",
+            "fill": "#dde3cf",
+            "stroke": "none",
+            "width": 1.0,
+            "size": 6.0,
+            "legend": false,
+            "name": "Sea"
+          }
+        ],
+        "legend": "top-left",
+        "legend_fill": "#f3e8cdee",
+        "legend_line": "#3b2a1a",
+        "legend_title": "Explanation",
+        "map_font": "fonts/IMFeENrm28P.ttf",
+        "map_frame": "fields",
+        "map_style": "",
+        "margin": "0",
+        "scale_bar": "bottom-right",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "source": "A made-up island, drawn by Ographis",
+        "subtitle": "Shewing its Towns, Roads, Rivers, Forests and Fells · from the latest Surveys",
+        "subtitle_colour": "#6b4b2a",
+        "title": "A New and Accurate Map of the Isle of Valda",
+        "title_bold": "no",
+        "title_border": "double",
+        "title_colour": "#3b2a1a",
+        "title_fill": "#f3e8cdee",
+        "title_font": "fonts/IMFeENsc28P.ttf",
+        "title_line": "#3b2a1a",
+        "title_place": "bottom-left",
+        "title_size": "30",
+        "width": "2600"
+      },
+      "comment": "The old map: parchment, IM FELL English, a cartouche with a double edge, compass roses, a frame with fields and a legend called Explanation",
+      "comment_box": [
+        -43.0,
+        -121.0,
+        169.0,
+        106.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2460.0,
+      "y": 787.0,
+      "params": {
+        "path": "out/isle_of_valda.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        41.0,
+        -46.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2460.0,
+      "y": 967.0,
+      "params": {
+        "path": "out/isle_of_valda.pdf",
+        "pdf_size": "a3"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        40.0,
+        -44.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "city",
+        "Passed"
+      ],
+      "to": [
+        "roads",
+        "From"
+      ]
+    },
+    {
+      "from": [
+        "conifer",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cost",
+        "Raster"
+      ],
+      "to": [
+        "roads",
+        "Cost"
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "conifer",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "deciduous",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "marsh",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "deciduous",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Output"
+      ],
+      "to": [
+        "onland",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Output"
+      ],
+      "to": [
+        "onland",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "mainstem",
+        "Passed"
+      ],
+      "to": [
+        "rivernames",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "marsh",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "mouths",
+        "Output"
+      ],
+      "to": [
+        "rivers",
+        "Outlets"
+      ]
+    },
+    {
+      "from": [
+        "named",
+        "Joined"
+      ],
+      "to": [
+        "mainstem",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "names",
+        "Output"
+      ],
+      "to": [
+        "seanames",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "onland",
+        "Inside"
+      ],
+      "to": [
+        "rivers",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "onland",
+        "Inside"
+      ],
+      "to": [
+        "slope",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "others",
+        "Passed"
+      ],
+      "to": [
+        "roads",
+        "To"
+      ]
+    },
+    {
+      "from": [
+        "rivernames",
+        "Merged"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Catchments"
+      ],
+      "to": [
+        "named",
+        "Join"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Streams"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Streams"
+      ],
+      "to": [
+        "named",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Paths"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "roses",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sea",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "seanames",
+        "Failed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "seanames",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "slope",
+        "Raster"
+      ],
+      "to": [
+        "cost",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "city",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "others",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 2440.0,
+      "y": 697.0,
+      "w": 159.0,
+      "h": 364.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 2078.0,
+      "y": 719.0,
+      "w": 205.0,
+      "h": 291.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -55.0,
+      "y": -30.0,
+      "w": 236.0,
+      "h": 2506.0,
+      "locked": true
+    },
+    {
+      "name": "Prepare for map",
+      "x": 351.0,
+      "y": 359.0,
+      "w": 1534.0,
+      "h": 1811.0,
+      "color": "teal",
+      "locked": true
+    }
+  ]
+}

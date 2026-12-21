@@ -2,46 +2,13 @@
   "format": "ographis/1",
   "name": "The village over time",
   "description": "The houses of the made-up village come as they are built, from 1890 to 2020, and some go again forty years on: on a map, where each fades in over four years, as a GIF and an MP4 with the year on each frame; and in 3D every five years, where each rises from the ground. The years are made up from the id of each house, as a register of buildings would give them.",
-  "variables": [],
   "nodes": [
-    {
-      "id": "hull",
-      "type": "ConvexHuller",
-      "x": 360,
-      "y": -120,
-      "comment": "The village: around all the houses, with room around it",
-      "params": {
-        "for": "together"
-      }
-    },
-    {
-      "id": "room",
-      "type": "Bufferer",
-      "x": 680,
-      "y": -120,
-      "params": {
-        "distance": "120"
-      }
-    },
-    {
-      "id": "cut_districts",
-      "type": "Clipper",
-      "x": 360,
-      "y": 40,
-      "params": {}
-    },
-    {
-      "id": "cut_roads",
-      "type": "Clipper",
-      "x": 360,
-      "y": 160,
-      "params": {}
-    },
     {
       "id": "districts",
       "type": "Reader",
-      "x": 40,
-      "y": 40,
+      "name": "Input",
+      "x": 40.0,
+      "y": 40.0,
       "params": {
         "path": "made_up_districts.geojson"
       }
@@ -49,8 +16,9 @@
     {
       "id": "roads",
       "type": "Reader",
-      "x": 40,
-      "y": 160,
+      "name": "Input",
+      "x": 40.0,
+      "y": 201.0,
       "params": {
         "path": "made_up_roads.geojson"
       }
@@ -58,40 +26,149 @@
     {
       "id": "houses",
       "type": "Reader",
-      "x": 40,
-      "y": 400,
-      "comment": "203 houses with an id and their floors",
+      "name": "Input",
+      "x": 40.0,
+      "y": 449.0,
       "params": {
         "path": "made_up_houses.geojson"
+      },
+      "comment": "203 houses with an id and their floors"
+    },
+    {
+      "id": "dem",
+      "type": "Reader",
+      "name": "Input",
+      "x": 58.0,
+      "y": 880.0,
+      "params": {
+        "path": "terrain.tif",
+        "raster_as": "grid"
       }
+    },
+    {
+      "id": "hull",
+      "type": "ConvexHuller",
+      "name": "Convex hull",
+      "x": 360.0,
+      "y": -120.0,
+      "params": {
+        "for": "together"
+      },
+      "comment": "The village: around all the houses, with room around it"
+    },
+    {
+      "id": "cut_districts",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 360.0,
+      "y": 40.0,
+      "params": {}
+    },
+    {
+      "id": "cut_roads",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 360.0,
+      "y": 201.0,
+      "params": {}
     },
     {
       "id": "years",
       "type": "TimeShower",
-      "x": 360,
-      "y": 400,
-      "comment": "Built in a year made up from the id; every eleventh house pulled down forty years on",
+      "name": "Show over time",
+      "x": 360.0,
+      "y": 449.0,
       "params": {
+        "fade": "4",
+        "from": "1890",
         "shown_from": "1890 + to_int(substr(id, 2)) * 47 % 131",
         "shown_until": "if(to_int(substr(id, 2)) % 11 = 0, 1890 + to_int(substr(id, 2)) * 47 % 131 + 40, null)",
+        "to": "2020"
+      },
+      "comment": "Built in a year made up from the id; every eleventh house pulled down forty years on"
+    },
+    {
+      "id": "make",
+      "type": "BuildingMaker",
+      "name": "Make buildings",
+      "x": 365.0,
+      "y": 727.0,
+      "params": {
+        "levels_by": "floors"
+      },
+      "comment": "Houses as high as their floors"
+    },
+    {
+      "id": "years_3d",
+      "type": "TimeShower",
+      "name": "Show over time",
+      "x": 616.0,
+      "y": 731.0,
+      "params": {
+        "fade": "1",
+        "frames": "27",
         "from": "1890",
-        "to": "2020",
-        "fade": "4"
+        "shown_from": "1890 + to_int(substr(id, 2)) * 47 % 131",
+        "shown_until": "if(to_int(substr(id, 2)) % 11 = 0, 1890 + to_int(substr(id, 2)) * 47 % 131 + 40, null)",
+        "to": "2020"
+      },
+      "comment": "The same years, every five years, after the houses are made",
+      "comment_box": [
+        14.0,
+        -72.0,
+        159.0,
+        58.0
+      ]
+    },
+    {
+      "id": "room",
+      "type": "Bufferer",
+      "name": "Buffer",
+      "x": 680.0,
+      "y": -120.0,
+      "params": {
+        "distance": "120"
       }
+    },
+    {
+      "id": "scene",
+      "type": "SceneRenderer",
+      "name": "Render 3D scene",
+      "x": 980.0,
+      "y": 909.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Models",
+            "Terrain",
+            "Map",
+            "Water",
+            "Lights",
+            "Trees",
+            "Names"
+          ]
+        },
+        "background": "sky",
+        "elevation": "35",
+        "frames_by": "frame",
+        "height": "800",
+        "quality": "draft",
+        "view_azimuth": "200",
+        "width": "1280",
+        "zoom": "200"
+      },
+      "comment": "A draft to see the movement: choose Good for the fine film"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 680,
-      "y": 160,
+      "name": "Draw map",
+      "x": 1015.0,
+      "y": 220.0,
       "params": {
-        "width": "1200",
-        "title": "The village grows",
-        "title_place": "top-left",
-        "frames_by": "frame",
         "background": "colour",
         "background_colour": "#f4f1ea",
-        "scale_bar": "bottom-right",
+        "frames_by": "frame",
         "layers": [
           {
             "from": "years:Frames",
@@ -115,93 +192,118 @@
             "width": 0.6,
             "legend": false
           }
-        ]
-      }
-    },
-    {
-      "id": "gif",
-      "type": "Writer",
-      "x": 1000,
-      "y": 100,
-      "params": {
-        "path": "out/village_over_time/village.gif",
-        "fps": "10"
-      }
-    },
-    {
-      "id": "mp4",
-      "type": "Writer",
-      "x": 1000,
-      "y": 220,
-      "params": {
-        "path": "out/village_over_time/village.mp4",
-        "fps": "10"
-      }
-    },
-    {
-      "id": "dem",
-      "type": "Reader",
-      "x": 40,
-      "y": 560,
-      "params": {
-        "path": "terrain.tif",
-        "raster_as": "grid"
-      }
-    },
-    {
-      "id": "make",
-      "type": "BuildingMaker",
-      "x": 360,
-      "y": 560,
-      "comment": "Houses as high as their floors",
-      "params": {
-        "levels_by": "floors"
-      }
-    },
-    {
-      "id": "years_3d",
-      "type": "TimeShower",
-      "x": 680,
-      "y": 560,
-      "comment": "The same years, every five years, after the houses are made",
-      "params": {
-        "shown_from": "1890 + to_int(substr(id, 2)) * 47 % 131",
-        "shown_until": "if(to_int(substr(id, 2)) % 11 = 0, 1890 + to_int(substr(id, 2)) * 47 % 131 + 40, null)",
-        "from": "1890",
-        "to": "2020",
-        "frames": "27",
-        "fade": "1"
-      }
-    },
-    {
-      "id": "scene",
-      "type": "SceneRenderer",
-      "x": 1000,
-      "y": 560,
-      "comment": "A draft to see the movement: choose Good for the fine film",
-      "params": {
-        "width": "1280",
-        "height": "800",
-        "quality": "draft",
-        "background": "sky",
-        "view_azimuth": "200",
-        "elevation": "35",
-        "frames_by": "frame",
-        "zoom": "200"
+        ],
+        "scale_bar": "bottom-right",
+        "title": "The village grows",
+        "title_place": "top-left",
+        "width": "1200"
       }
     },
     {
       "id": "mp4_3d",
       "type": "Writer",
-      "x": 1320,
-      "y": 560,
+      "name": "Output",
+      "x": 1320.0,
+      "y": 709.0,
       "params": {
-        "path": "out/village_over_time/village_in_3d.mp4",
-        "fps": "4"
+        "fps": "4",
+        "path": "out/village_over_time/village_in_3d.mp4"
+      }
+    },
+    {
+      "id": "gif",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1333.0,
+      "y": 127.0,
+      "params": {
+        "fps": "10",
+        "path": "out/village_over_time/village.gif"
+      }
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1333.0,
+      "y": 288.0,
+      "params": {
+        "fps": "10",
+        "path": "out/village_over_time/village.mp4"
       }
     }
   ],
   "edges": [
+    {
+      "from": [
+        "cut_districts",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cut_roads",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "make",
+        "Terrain"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "scene",
+        "Terrain"
+      ]
+    },
+    {
+      "from": [
+        "districts",
+        "Output"
+      ],
+      "to": [
+        "cut_districts",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "houses",
+        "Output"
+      ],
+      "to": [
+        "hull",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "houses",
+        "Output"
+      ],
+      "to": [
+        "make",
+        "Buildings"
+      ]
+    },
     {
       "from": [
         "houses",
@@ -214,12 +316,22 @@
     },
     {
       "from": [
-        "years",
-        "Frames"
+        "hull",
+        "Output"
       ],
       "to": [
-        "map",
-        "Layers"
+        "room",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "make",
+        "Buildings"
+      ],
+      "to": [
+        "years_3d",
+        "Features"
       ]
     },
     {
@@ -244,52 +356,32 @@
     },
     {
       "from": [
-        "houses",
+        "roads",
         "Output"
       ],
       "to": [
-        "make",
-        "Buildings"
+        "cut_roads",
+        "Clippee"
       ]
     },
     {
       "from": [
-        "dem",
-        "Output"
+        "room",
+        "Buffered"
       ],
       "to": [
-        "make",
-        "Terrain"
+        "cut_districts",
+        "Clipper"
       ]
     },
     {
       "from": [
-        "make",
-        "Buildings"
+        "room",
+        "Buffered"
       ],
       "to": [
-        "years_3d",
-        "Features"
-      ]
-    },
-    {
-      "from": [
-        "years_3d",
-        "Frames"
-      ],
-      "to": [
-        "scene",
-        "Models"
-      ]
-    },
-    {
-      "from": [
-        "dem",
-        "Output"
-      ],
-      "to": [
-        "scene",
-        "Terrain"
+        "cut_roads",
+        "Clipper"
       ]
     },
     {
@@ -304,48 +396,8 @@
     },
     {
       "from": [
-        "houses",
-        "Output"
-      ],
-      "to": [
-        "hull",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "hull",
-        "Output"
-      ],
-      "to": [
-        "room",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "room",
-        "Buffered"
-      ],
-      "to": [
-        "cut_districts",
-        "Clipper"
-      ]
-    },
-    {
-      "from": [
-        "districts",
-        "Output"
-      ],
-      "to": [
-        "cut_districts",
-        "Clippee"
-      ]
-    },
-    {
-      "from": [
-        "cut_districts",
-        "Inside"
+        "years",
+        "Frames"
       ],
       "to": [
         "map",
@@ -354,33 +406,41 @@
     },
     {
       "from": [
-        "room",
-        "Buffered"
+        "years_3d",
+        "Frames"
       ],
       "to": [
-        "cut_roads",
-        "Clipper"
+        "scene",
+        "Models"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1300.0,
+      "y": 83.0,
+      "w": 159.0,
+      "h": 720.0,
+      "color": "pink",
+      "locked": true
     },
     {
-      "from": [
-        "roads",
-        "Output"
-      ],
-      "to": [
-        "cut_roads",
-        "Clippee"
-      ]
+      "name": "Input",
+      "x": 20.0,
+      "y": -4.0,
+      "w": 207.0,
+      "h": 991.0,
+      "locked": true
     },
     {
-      "from": [
-        "cut_roads",
-        "Inside"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
+      "name": "Map + animation",
+      "x": 329.0,
+      "y": -224.0,
+      "w": 842.0,
+      "h": 1354.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

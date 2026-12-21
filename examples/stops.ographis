@@ -40,7 +40,7 @@
     {
       "id": "join",
       "type": "FeatureMerger",
-      "x": 520,
+      "x": 560,
       "y": 70,
       "params": {
         "requestor_key": "muni_code",
@@ -51,7 +51,7 @@
     {
       "id": "id",
       "type": "StringConcatenator",
-      "x": 750,
+      "x": 835,
       "y": 70,
       "params": {
         "attributes": [
@@ -67,7 +67,7 @@
       "id": "nospace",
       "type": "StringReplacer",
       "x": 290,
-      "y": 290,
+      "y": 331,
       "params": {
         "attributes": "stop_id",
         "find": " ",
@@ -78,8 +78,8 @@
     {
       "id": "stamp",
       "type": "DateTimeStamper",
-      "x": 520,
-      "y": 290,
+      "x": 560,
+      "y": 331,
       "params": {
         "value": "date",
         "name": "exported"
@@ -89,8 +89,8 @@
     {
       "id": "tidy",
       "type": "AttributeManager",
-      "x": 750,
-      "y": 290,
+      "x": 835,
+      "y": 331,
       "params": {
         "attributes": [
           {
@@ -104,7 +104,7 @@
     {
       "id": "out_xlsx",
       "type": "Writer",
-      "x": 1030,
+      "x": 1115,
       "y": 70,
       "params": {
         "path": "out/stops.xlsx",
@@ -116,7 +116,7 @@
     {
       "id": "out_gpkg",
       "type": "Writer",
-      "x": 1030,
+      "x": 1115,
       "y": 270,
       "params": {
         "path": "out/stops.gpkg",
@@ -221,25 +221,25 @@
     {
       "name": "Input",
       "x": 0,
-      "y": 20,
+      "y": -21,
       "w": 250,
-      "h": 430,
+      "h": 471,
       "color": "yellow"
     },
     {
       "name": "Manage attributes",
       "x": 270,
-      "y": 20,
-      "w": 720,
-      "h": 430,
+      "y": -21,
+      "w": 805,
+      "h": 512,
       "color": "blue"
     },
     {
       "name": "Output",
-      "x": 1010,
-      "y": 20,
+      "x": 1095,
+      "y": -21,
       "w": 250,
-      "h": 430,
+      "h": 471,
       "color": "green"
     }
   ],
@@ -247,7 +247,7 @@
     {
       "text": "The stops are made up. Each file is named after its municipality code, and the first four characters of the file name become the attribute muni_code.",
       "x": 290,
-      "y": 480
+      "y": 521
     }
   ]
 }

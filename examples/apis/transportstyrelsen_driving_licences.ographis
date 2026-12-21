@@ -69,7 +69,7 @@
       "id": "number",
       "type": "AttributeCreator",
       "x": 40,
-      "y": 210,
+      "y": 290,
       "comment": "As a number",
       "params": {
         "name": "holders",
@@ -80,7 +80,7 @@
       "id": "chart",
       "type": "ChartDrawer",
       "x": 320,
-      "y": 210,
+      "y": 290,
       "comment": "Lines over the years",
       "params": {
         "kind": "lines",
@@ -98,7 +98,7 @@
       "id": "png",
       "type": "Writer",
       "x": 600,
-      "y": 210,
+      "y": 290,
       "comment": "Chart",
       "params": {
         "path": "out/driving_licences_by_sex.png"
@@ -108,7 +108,7 @@
       "id": "csv",
       "type": "Writer",
       "x": 880,
-      "y": 210,
+      "y": 290,
       "comment": "Table",
       "params": {
         "path": "out/driving_licences_by_sex.csv"
@@ -118,7 +118,7 @@
       "id": "by_county",
       "type": "HttpCaller",
       "x": 40,
-      "y": 380,
+      "y": 664,
       "comment": "The share of the population (andelbefolk) with a B licence in each county (reglan), in $(year)",
       "params": {
         "url": "'https://api.trafa.se/api/data?lang=sv&query=t10012|andelbefolk|ar:$(year)|korkort:1|reglan'",
@@ -129,7 +129,7 @@
       "id": "c_rows",
       "type": "JsonExploder",
       "x": 320,
-      "y": 380,
+      "y": 664,
       "comment": "A feature per county",
       "params": {
         "attribute": "_response",
@@ -140,7 +140,7 @@
       "id": "c_cells",
       "type": "JsonExtractor",
       "x": 600,
-      "y": 380,
+      "y": 664,
       "comment": "County and share",
       "params": {
         "attribute": "Cell",
@@ -164,7 +164,7 @@
       "id": "c_real",
       "type": "AttributeCreator",
       "x": 880,
-      "y": 380,
+      "y": 664,
       "comment": "As a number",
       "params": {
         "name": "share",
@@ -175,7 +175,7 @@
       "id": "counties",
       "type": "Tester",
       "x": 40,
-      "y": 550,
+      "y": 930,
       "comment": "Counties, not the whole country",
       "params": {
         "test": "county <> 'Totalt'"
@@ -185,7 +185,7 @@
       "id": "bars",
       "type": "ChartDrawer",
       "x": 320,
-      "y": 550,
+      "y": 930,
       "comment": "Counties from the highest share",
       "params": {
         "kind": "bars",
@@ -204,7 +204,7 @@
       "id": "png2",
       "type": "Writer",
       "x": 600,
-      "y": 550,
+      "y": 930,
       "comment": "Chart",
       "params": {
         "path": "out/driving_licences_by_county_$(year).png"
@@ -214,7 +214,7 @@
       "id": "csv_keep",
       "type": "AttributeKeeper",
       "x": 880,
-      "y": 300,
+      "y": 466,
       "comment": "The table, without the cells",
       "params": {
         "keep": [

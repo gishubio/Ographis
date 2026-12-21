@@ -22,7 +22,7 @@
     {
       "id": "rows",
       "type": "JsonExploder",
-      "x": 280,
+      "x": 295,
       "y": 40,
       "params": {
         "attribute": "_response",
@@ -33,7 +33,7 @@
     {
       "id": "cells",
       "type": "JsonExtractor",
-      "x": 540,
+      "x": 569,
       "y": 40,
       "params": {
         "attribute": "Cell",
@@ -61,7 +61,7 @@
     {
       "id": "keep",
       "type": "AttributeKeeper",
-      "x": 800,
+      "x": 844,
       "y": 40,
       "params": {
         "keep": [
@@ -76,7 +76,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 1060,
+      "x": 1119,
       "y": 40,
       "params": {
         "path": "out/new_cars.csv"

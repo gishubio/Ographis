@@ -18,7 +18,7 @@
       "id": "isles",
       "type": "Reader",
       "x": 40,
-      "y": 180,
+      "y": 251,
       "comment": "The islands, with their names",
       "params": {
         "path": "made_up_isles.geojson"
@@ -28,7 +28,7 @@
       "id": "trail",
       "type": "Reader",
       "x": 40,
-      "y": 320,
+      "y": 477,
       "comment": "A trail along the ridge of the largest island",
       "params": {
         "path": "made_up_trail.geojson"
@@ -38,7 +38,7 @@
       "id": "dem",
       "type": "Reader",
       "x": 40,
-      "y": 460,
+      "y": 690,
       "comment": "The made-up terrain of the valley",
       "params": {
         "path": "terrain.tif",
@@ -48,8 +48,8 @@
     {
       "id": "contours",
       "type": "ContourGenerator",
-      "x": 300,
-      "y": 460,
+      "x": 315,
+      "y": 690,
       "comment": "Contour lines every 20 m",
       "params": {
         "interval": "20",
@@ -60,7 +60,7 @@
       "id": "districts",
       "type": "Reader",
       "x": 40,
-      "y": 600,
+      "y": 888,
       "comment": "Districts",
       "params": {
         "path": "made_up_districts.geojson"
@@ -70,7 +70,7 @@
       "id": "roads",
       "type": "Reader",
       "x": 40,
-      "y": 740,
+      "y": 1085,
       "comment": "Roads",
       "params": {
         "path": "made_up_roads.geojson"
@@ -80,7 +80,7 @@
       "id": "rivers",
       "type": "Reader",
       "x": 40,
-      "y": 880,
+      "y": 1283,
       "comment": "Rivers",
       "params": {
         "path": "made_up_rivers.geojson"
@@ -90,7 +90,7 @@
       "id": "houses",
       "type": "Reader",
       "x": 40,
-      "y": 1020,
+      "y": 1517,
       "comment": "Houses of a village along road 49, some of them close to the road",
       "params": {
         "path": "made_up_houses.geojson"
@@ -99,8 +99,8 @@
     {
       "id": "moved",
       "type": "FeatureDisplacer",
-      "x": 300,
-      "y": 1020,
+      "x": 315,
+      "y": 1517,
       "comment": "The houses moved off the road, as it is drawn wide",
       "params": {
         "distance": "18"
@@ -109,8 +109,8 @@
     {
       "id": "blocks",
       "type": "BuildingGeneralizer",
-      "x": 560,
-      "y": 1020,
+      "x": 590,
+      "y": 1517,
       "comment": "The houses as blocks for a smaller scale",
       "params": {
         "join": "8",
@@ -121,7 +121,7 @@
     {
       "id": "archipelago",
       "type": "MapRenderer",
-      "x": 820,
+      "x": 865,
       "y": 40,
       "comment": "Depth tints, island names along their coasts, a height profile and a globe",
       "params": {
@@ -170,8 +170,8 @@
     {
       "id": "valley",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 320,
+      "x": 865,
+      "y": 477,
       "comment": "Texture shading, with contour labels that read uphill, on the sheets of a 10 km grid",
       "params": {
         "width": "1800",
@@ -205,8 +205,8 @@
     {
       "id": "drawn",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 600,
+      "x": 865,
+      "y": 888,
       "comment": "Drawn by hand, with the lines of borders",
       "params": {
         "width": "1600",
@@ -249,8 +249,8 @@
     {
       "id": "box",
       "type": "BoundingBoxReplacer",
-      "x": 300,
-      "y": 1160,
+      "x": 315,
+      "y": 1751,
       "comment": "The box around the village",
       "params": {
         "for": "together"
@@ -259,8 +259,8 @@
     {
       "id": "around",
       "type": "Bufferer",
-      "x": 560,
-      "y": 1160,
+      "x": 590,
+      "y": 1751,
       "comment": "A little more around it",
       "params": {
         "distance": "40",
@@ -270,16 +270,16 @@
     {
       "id": "near",
       "type": "Clipper",
-      "x": 560,
-      "y": 1300,
+      "x": 590,
+      "y": 1979,
       "comment": "The roads near the village, so that the maps show the village only",
       "params": {}
     },
     {
       "id": "village_before",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 880,
+      "x": 865,
+      "y": 1283,
       "comment": "The houses as they are: some are under the road as it is drawn",
       "params": {
         "width": "1000",
@@ -310,8 +310,8 @@
     {
       "id": "village_moved",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 1020,
+      "x": 865,
+      "y": 1517,
       "comment": "The same houses, moved off the road",
       "params": {
         "width": "1000",
@@ -342,8 +342,8 @@
     {
       "id": "village_blocks",
       "type": "MapRenderer",
-      "x": 820,
-      "y": 1160,
+      "x": 865,
+      "y": 1751,
       "comment": "Houses joined into blocks for a smaller scale",
       "params": {
         "width": "1000",
@@ -374,7 +374,7 @@
     {
       "id": "w0",
       "type": "Writer",
-      "x": 1100,
+      "x": 1145,
       "y": 40,
       "comment": "",
       "params": {
@@ -384,8 +384,8 @@
     {
       "id": "w1",
       "type": "Writer",
-      "x": 1100,
-      "y": 160,
+      "x": 1145,
+      "y": 231,
       "comment": "Four A4 sheets to put together, each with its neighbours named",
       "params": {
         "path": "out/even_finer/outer_isles_sheets.pdf",
@@ -397,8 +397,8 @@
     {
       "id": "w2",
       "type": "Writer",
-      "x": 1100,
-      "y": 280,
+      "x": 1145,
+      "y": 437,
       "comment": "One A2 page with marks where it is folded, four across and two down",
       "params": {
         "path": "out/even_finer/outer_isles_folded.pdf",
@@ -411,8 +411,8 @@
     {
       "id": "w3",
       "type": "Writer",
-      "x": 1100,
-      "y": 400,
+      "x": 1145,
+      "y": 557,
       "comment": "",
       "params": {
         "path": "out/even_finer/valley_texture.png"
@@ -421,8 +421,8 @@
     {
       "id": "w4",
       "type": "Writer",
-      "x": 1100,
-      "y": 520,
+      "x": 1145,
+      "y": 750,
       "comment": "",
       "params": {
         "path": "out/even_finer/drawn_by_hand.png"
@@ -431,8 +431,8 @@
     {
       "id": "w5",
       "type": "Writer",
-      "x": 1100,
-      "y": 640,
+      "x": 1145,
+      "y": 928,
       "comment": "",
       "params": {
         "path": "out/even_finer/village_before.png"
@@ -441,8 +441,8 @@
     {
       "id": "w6",
       "type": "Writer",
-      "x": 1100,
-      "y": 760,
+      "x": 1145,
+      "y": 1105,
       "comment": "",
       "params": {
         "path": "out/even_finer/village_moved.png"
@@ -451,8 +451,8 @@
     {
       "id": "w7",
       "type": "Writer",
-      "x": 1100,
-      "y": 880,
+      "x": 1145,
+      "y": 1283,
       "comment": "",
       "params": {
         "path": "out/even_finer/village_blocks.png"

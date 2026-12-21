@@ -16,7 +16,7 @@
       "id": "areas",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 277,
       "params": {
         "path": "subregions.gpkg"
       },
@@ -26,7 +26,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 380,
+      "y": 533,
       "params": {
         "path": "towns.csv",
         "crs": "EPSG:4326"
@@ -36,7 +36,7 @@
     {
       "id": "routes_sweref",
       "type": "Reprojector",
-      "x": 260,
+      "x": 269,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -46,8 +46,8 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 260,
-      "y": 380,
+      "x": 269,
+      "y": 533,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -56,7 +56,7 @@
     {
       "id": "cut",
       "type": "Clipper",
-      "x": 500,
+      "x": 544,
       "y": 20,
       "comment": "Routes cut by subregion. Each route in pieces, one in each subregion it runs through",
       "params": {
@@ -67,7 +67,7 @@
     {
       "id": "length",
       "type": "AreaCalculator",
-      "x": 740,
+      "x": 819,
       "y": 20,
       "params": {
         "what": "length"
@@ -77,7 +77,7 @@
     {
       "id": "km",
       "type": "StatisticsCalculator",
-      "x": 980,
+      "x": 1094,
       "y": 20,
       "params": {
         "attributes": "_length",
@@ -88,8 +88,8 @@
     {
       "id": "crossing",
       "type": "SpatialJoiner",
-      "x": 500,
-      "y": 200,
+      "x": 544,
+      "y": 277,
       "params": {
         "relation": "intersects",
         "mode": "summary",
@@ -101,8 +101,8 @@
     {
       "id": "where",
       "type": "SpatialJoiner",
-      "x": 500,
-      "y": 380,
+      "x": 544,
+      "y": 533,
       "params": {
         "relation": "within",
         "attributes": "subregion"
@@ -112,8 +112,8 @@
     {
       "id": "hull",
       "type": "ConcaveHuller",
-      "x": 740,
-      "y": 380,
+      "x": 819,
+      "y": 533,
       "params": {
         "group_by": "subregion",
         "concavity": "2"
@@ -123,16 +123,16 @@
     {
       "id": "convex",
       "type": "ConvexHuller",
-      "x": 740,
-      "y": 520,
+      "x": 819,
+      "y": 731,
       "params": {},
       "comment": "All towns"
     },
     {
       "id": "segments",
       "type": "LineSplitter",
-      "x": 260,
-      "y": 140,
+      "x": 269,
+      "y": 217,
       "params": {
         "part": "segment",
         "at": "corners"
@@ -142,8 +142,8 @@
     {
       "id": "view",
       "type": "Viewer",
-      "x": 1220,
-      "y": 200,
+      "x": 1369,
+      "y": 277,
       "params": {},
       "comment": "Look at it"
     }

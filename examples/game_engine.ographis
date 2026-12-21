@@ -18,7 +18,7 @@
       "type": "Reader",
       "comment": "Land cover. Kinds of land named as in Lantmäteriet's land cover: a mask for each",
       "x": 20,
-      "y": 160,
+      "y": 247,
       "params": {
         "path": "islands.geojson"
       }

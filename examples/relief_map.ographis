@@ -5,31 +5,41 @@
     {
       "id": "dem",
       "type": "Reader",
-      "x": 20,
-      "y": 40,
-      "comment": "Heights of the terrain, 10 m cells",
+      "name": "Input",
+      "x": 20.0,
+      "y": 40.0,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "Heights of the terrain, 10 m cells",
+      "comment_box": [
+        -35.0,
+        -44.0,
+        189.0,
+        26.0
+      ]
     },
     {
       "id": "contours",
       "type": "ContourGenerator",
-      "x": 260,
-      "y": 160,
-      "comment": "A contour every 10 m",
+      "name": "Contour lines",
+      "x": 263.0,
+      "y": 402.0,
       "params": {
         "interval": "10"
-      }
+      },
+      "comment": "A contour every 10 m"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 520,
-      "y": 60,
-      "comment": "Heights in colours lit from several sides, index contours every 50 m named, in a frame with index squares",
+      "name": "Draw map",
+      "x": 533.0,
+      "y": 60.0,
       "params": {
+        "index_grid": "6",
+        "knockout": "yes",
         "layers": [
           {
             "from": "contours:Contours",
@@ -49,49 +59,28 @@
             "raster": "relief"
           }
         ],
-        "title": "The heights around Skövde",
-        "subtitle": "Made-up example data",
-        "title_place": "top-left",
-        "title_fill": "#ffffffdd",
-        "title_line": "#999999",
-        "knockout": "yes",
-        "map_frame": "frame",
-        "index_grid": "6",
         "legend": "top-right",
-        "scale_bar": "bottom-right",
-        "scale_number": "both",
+        "map_frame": "frame",
+        "margin": "0",
         "north_arrow": "top-right",
         "north_style": "star",
-        "width": "1600",
-        "margin": "0"
-      }
-    },
-    {
-      "id": "png",
-      "type": "Writer",
-      "x": 800,
-      "y": 20,
-      "comment": "The map",
-      "params": {
-        "path": "out/relief_map.png"
-      }
-    },
-    {
-      "id": "register",
-      "type": "Writer",
-      "x": 800,
-      "y": 140,
-      "comment": "Which square each name is in",
-      "params": {
-        "path": "out/relief_register.csv"
-      }
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "subtitle": "Made-up example data",
+        "title": "The heights around Skövde",
+        "title_fill": "#ffffffdd",
+        "title_line": "#999999",
+        "title_place": "top-left",
+        "width": "1600"
+      },
+      "comment": "Heights in colours lit from several sides, index contours every 50 m named, in a frame with index squares"
     },
     {
       "id": "drape",
       "type": "MapRenderer",
-      "x": 520,
-      "y": 320,
-      "comment": "The same map without title, legend or frame, to lay over the terrain in 3D",
+      "name": "Draw map",
+      "x": 533.0,
+      "y": 402.0,
       "params": {
         "layers": [
           {
@@ -112,40 +101,110 @@
             "raster": "relief"
           }
         ],
-        "width": "2400",
-        "margin": "0"
-      }
+        "margin": "0",
+        "width": "2400"
+      },
+      "comment": "The same map without title, legend or frame, to lay over the terrain in 3D",
+      "comment_box": [
+        -24.0,
+        137.0,
+        167.0,
+        58.0
+      ]
     },
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 820,
-      "y": 320,
-      "comment": "The map draped over the terrain, with morning mist in the valleys",
+      "name": "Render 3D scene",
+      "x": 811.0,
+      "y": 369.0,
       "params": {
-        "width": "1600",
-        "height": "900",
         "background": "sky",
-        "sun_azimuth": "120",
-        "sun_altitude": "14",
-        "fog": "35",
         "elevation": "32",
-        "view_azimuth": "200",
+        "fog": "35",
+        "height": "900",
         "quality": "16",
+        "sun_altitude": "14",
+        "sun_azimuth": "120",
+        "view_azimuth": "200",
+        "width": "1600",
         "zoom": "190"
-      }
+      },
+      "comment": "The map draped over the terrain, with morning mist in the valleys"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1121.0,
+      "y": 24.0,
+      "params": {
+        "path": "out/relief_map.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        29.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "register",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1124.0,
+      "y": 209.0,
+      "params": {
+        "path": "out/relief_register.csv"
+      },
+      "comment": "CSV\nWhich square each name is in",
+      "comment_box": [
+        -18.0,
+        -55.0,
+        174.0,
+        42.0
+      ]
     },
     {
       "id": "png3d",
       "type": "Writer",
-      "x": 1120,
-      "y": 320,
+      "name": "Output",
+      "x": 1133.0,
+      "y": 402.0,
       "params": {
         "path": "out/relief_3d.png"
-      }
+      },
+      "comment": "PNG",
+      "comment_box": [
+        28.0,
+        -43.0,
+        40.0,
+        26.0
+      ]
     }
   ],
   "edges": [
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
     {
       "from": [
         "dem",
@@ -158,48 +217,8 @@
     },
     {
       "from": [
-        "contours",
-        "Contours"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
         "dem",
         "Output"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "map",
-        "Map"
-      ],
-      "to": [
-        "png",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "map",
-        "Register"
-      ],
-      "to": [
-        "register",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "contours",
-        "Contours"
       ],
       "to": [
         "drape",
@@ -212,7 +231,7 @@
         "Output"
       ],
       "to": [
-        "drape",
+        "map",
         "Layers"
       ]
     },
@@ -238,6 +257,26 @@
     },
     {
       "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Register"
+      ],
+      "to": [
+        "register",
+        "Input"
+      ]
+    },
+    {
+      "from": [
         "scene",
         "Image"
       ],
@@ -245,6 +284,34 @@
         "png3d",
         "Input"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1086.0,
+      "y": -64.0,
+      "w": 210.0,
+      "h": 560.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -35.0,
+      "y": -48.0,
+      "w": 225.0,
+      "h": 195.0,
+      "locked": true
+    },
+    {
+      "name": "Create maps",
+      "x": 243.0,
+      "y": -76.0,
+      "w": 754.0,
+      "h": 689.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

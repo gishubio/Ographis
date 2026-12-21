@@ -16,7 +16,7 @@
       "id": "routes",
       "type": "Reader",
       "x": 20,
-      "y": 160,
+      "y": 217,
       "params": {
         "path": "routes.shp"
       },
@@ -26,7 +26,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 300,
+      "y": 415,
       "params": {
         "path": "towns.csv",
         "crs": "EPSG:4326"
@@ -37,7 +37,7 @@
       "id": "places",
       "type": "Reader",
       "x": 20,
-      "y": 560,
+      "y": 675,
       "comment": "Places in Skövde. Made up, with the kind of place as in OpenStreetMap or in Swedish",
       "params": {
         "path": "places.geojson"
@@ -101,7 +101,7 @@
       "id": "pois",
       "type": "MapRenderer",
       "x": 300,
-      "y": 540,
+      "y": 655,
       "params": {
         "width": "1400",
         "background": "#f4f1ea",
@@ -138,7 +138,7 @@
       "id": "poipng",
       "type": "Writer",
       "x": 560,
-      "y": 520,
+      "y": 635,
       "params": {
         "path": "out/places.png"
       },
@@ -148,7 +148,7 @@
       "id": "poipdf",
       "type": "Writer",
       "x": 560,
-      "y": 640,
+      "y": 812,
       "params": {
         "path": "out/places.pdf",
         "pdf_size": "a3",

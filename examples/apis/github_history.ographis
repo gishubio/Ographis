@@ -17,7 +17,7 @@
       "type": "Reader",
       "comment": "Repository history. A line for each run of github_statistics.ographis",
       "x": 20,
-      "y": 20,
+      "y": 127,
       "params": {
         "path": "out/github/repository_history.csv"
       }
@@ -26,8 +26,8 @@
       "id": "repo_day",
       "type": "AttributeCreator",
       "comment": "Day",
-      "x": 280,
-      "y": 20,
+      "x": 295,
+      "y": 127,
       "params": {
         "name": "day",
         "expression": "date"
@@ -37,8 +37,8 @@
       "id": "stars_what",
       "type": "AttributeCreator",
       "comment": "Stars",
-      "x": 540,
-      "y": -115.0,
+      "x": 570,
+      "y": -115,
       "params": {
         "name": "what",
         "expression": "'Stars'"
@@ -48,8 +48,8 @@
       "id": "stars_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 800,
-      "y": -115.0,
+      "x": 845,
+      "y": -115,
       "params": {
         "name": "n",
         "expression": "stars"
@@ -59,8 +59,8 @@
       "id": "watching_what",
       "type": "AttributeCreator",
       "comment": "Watching",
-      "x": 540,
-      "y": -25.0,
+      "x": 570,
+      "y": 82,
       "params": {
         "name": "what",
         "expression": "'Watching'"
@@ -70,8 +70,8 @@
       "id": "watching_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 800,
-      "y": -25.0,
+      "x": 845,
+      "y": 82,
       "params": {
         "name": "n",
         "expression": "watching"
@@ -81,8 +81,8 @@
       "id": "forks_what",
       "type": "AttributeCreator",
       "comment": "Forks",
-      "x": 540,
-      "y": 65.0,
+      "x": 570,
+      "y": 280,
       "params": {
         "name": "what",
         "expression": "'Forks'"
@@ -92,8 +92,8 @@
       "id": "forks_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 800,
-      "y": 65.0,
+      "x": 845,
+      "y": 280,
       "params": {
         "name": "n",
         "expression": "forks"
@@ -103,8 +103,8 @@
       "id": "open_issues_and_prs_what",
       "type": "AttributeCreator",
       "comment": "Open issues and pull requests",
-      "x": 540,
-      "y": 155.0,
+      "x": 570,
+      "y": 478,
       "params": {
         "name": "what",
         "expression": "'Open issues and pull requests'"
@@ -114,8 +114,8 @@
       "id": "open_issues_and_prs_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 800,
-      "y": 155.0,
+      "x": 845,
+      "y": 478,
       "params": {
         "name": "n",
         "expression": "open_issues_and_prs"
@@ -125,8 +125,8 @@
       "id": "repo_chart",
       "type": "ChartDrawer",
       "comment": "The repository over time",
-      "x": 1060,
-      "y": 20,
+      "x": 1120,
+      "y": 127,
       "params": {
         "kind": "lines",
         "x": "day",
@@ -146,8 +146,8 @@
       "id": "repo_chart_png",
       "type": "Writer",
       "comment": "The repository over time as PNG",
-      "x": 1320,
-      "y": 20,
+      "x": 1390,
+      "y": 127,
       "params": {
         "path": "out/github/repository_over_time.png"
       }
@@ -157,7 +157,7 @@
       "type": "Reader",
       "comment": "Clones history. The days of each run. A day that came in several runs is taken at its highest count, as the last run saw it whole",
       "x": 20,
-      "y": 360,
+      "y": 741,
       "params": {
         "path": "out/github/clones_history.csv"
       }
@@ -166,8 +166,8 @@
       "id": "clones_all",
       "type": "AttributeCreator",
       "comment": "Clones",
-      "x": 280,
-      "y": 310,
+      "x": 295,
+      "y": 691,
       "params": {
         "name": "what",
         "expression": "'Clones'"
@@ -177,8 +177,8 @@
       "id": "clones_all_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 540,
-      "y": 310,
+      "x": 570,
+      "y": 691,
       "params": {
         "name": "n",
         "expression": "count"
@@ -188,8 +188,8 @@
       "id": "clones_uniq",
       "type": "AttributeCreator",
       "comment": "Unique cloners",
-      "x": 280,
-      "y": 410,
+      "x": 295,
+      "y": 889,
       "params": {
         "name": "what",
         "expression": "'Unique cloners'"
@@ -199,8 +199,8 @@
       "id": "clones_uniq_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 540,
-      "y": 410,
+      "x": 570,
+      "y": 889,
       "params": {
         "name": "n",
         "expression": "uniques"
@@ -210,8 +210,8 @@
       "id": "clones_chart",
       "type": "ChartDrawer",
       "comment": "Clones over time",
-      "x": 800,
-      "y": 360,
+      "x": 845,
+      "y": 741,
       "params": {
         "kind": "lines",
         "x": "day",
@@ -231,8 +231,8 @@
       "id": "clones_chart_png",
       "type": "Writer",
       "comment": "Clones over time as PNG",
-      "x": 1060,
-      "y": 360,
+      "x": 1120,
+      "y": 741,
       "params": {
         "path": "out/github/clones_over_time.png"
       }
@@ -242,7 +242,7 @@
       "type": "Reader",
       "comment": "Views history. The days of each run. A day that came in several runs is taken at its highest count, as the last run saw it whole",
       "x": 20,
-      "y": 620,
+      "y": 1136,
       "params": {
         "path": "out/github/views_history.csv"
       }
@@ -251,8 +251,8 @@
       "id": "views_all",
       "type": "AttributeCreator",
       "comment": "Views",
-      "x": 280,
-      "y": 570,
+      "x": 295,
+      "y": 1086,
       "params": {
         "name": "what",
         "expression": "'Views'"
@@ -262,8 +262,8 @@
       "id": "views_all_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 540,
-      "y": 570,
+      "x": 570,
+      "y": 1086,
       "params": {
         "name": "n",
         "expression": "count"
@@ -273,8 +273,8 @@
       "id": "views_uniq",
       "type": "AttributeCreator",
       "comment": "Unique visitors",
-      "x": 280,
-      "y": 670,
+      "x": 295,
+      "y": 1284,
       "params": {
         "name": "what",
         "expression": "'Unique visitors'"
@@ -284,8 +284,8 @@
       "id": "views_uniq_n",
       "type": "AttributeCreator",
       "comment": "Count",
-      "x": 540,
-      "y": 670,
+      "x": 570,
+      "y": 1284,
       "params": {
         "name": "n",
         "expression": "uniques"
@@ -295,8 +295,8 @@
       "id": "views_chart",
       "type": "ChartDrawer",
       "comment": "Views over time",
-      "x": 800,
-      "y": 620,
+      "x": 845,
+      "y": 1136,
       "params": {
         "kind": "lines",
         "x": "day",
@@ -316,8 +316,8 @@
       "id": "views_chart_png",
       "type": "Writer",
       "comment": "Views over time as PNG",
-      "x": 1060,
-      "y": 620,
+      "x": 1120,
+      "y": 1136,
       "params": {
         "path": "out/github/views_over_time.png"
       }

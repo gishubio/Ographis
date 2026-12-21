@@ -27,7 +27,7 @@
     {
       "id": "island",
       "type": "Dissolver",
-      "x": 580,
+      "x": 585,
       "y": 40,
       "comment": "The islands as one shape each",
       "params": {}
@@ -35,7 +35,7 @@
     {
       "id": "sea",
       "type": "Tester",
-      "x": 850,
+      "x": 855,
       "y": 40,
       "comment": "The sea",
       "params": {
@@ -45,7 +45,7 @@
     {
       "id": "lakes",
       "type": "Tester",
-      "x": 1120,
+      "x": 1125,
       "y": 40,
       "comment": "The lakes",
       "params": {
@@ -56,7 +56,7 @@
       "id": "grid",
       "type": "GridCreator",
       "x": 40,
-      "y": 210,
+      "y": 274,
       "comment": "A sounding every 420 m or so, in a honeycomb, as surveyors laid them",
       "params": {
         "shape": "hexagon",
@@ -68,23 +68,23 @@
       "id": "spots",
       "type": "CenterPointReplacer",
       "x": 310,
-      "y": 210,
+      "y": 274,
       "comment": "The middle of each cell",
       "params": {}
     },
     {
       "id": "wet",
       "type": "Clipper",
-      "x": 580,
-      "y": 210,
+      "x": 585,
+      "y": 274,
       "comment": "Only those in the sea",
       "params": {}
     },
     {
       "id": "near",
       "type": "NeighborFinder",
-      "x": 850,
-      "y": 210,
+      "x": 855,
+      "y": 274,
       "comment": "How far each sounding is from land",
       "params": {
         "distance": "to_land"
@@ -93,8 +93,8 @@
     {
       "id": "depth",
       "type": "AttributeCreator",
-      "x": 1120,
-      "y": 210,
+      "x": 1125,
+      "y": 274,
       "comment": "Deeper further out, in fathoms",
       "params": {
         "name": "depth",
@@ -105,7 +105,7 @@
       "id": "heights",
       "type": "Reader",
       "x": 40,
-      "y": 380,
+      "y": 507,
       "comment": "Heights of the islands",
       "params": {
         "path": "islands_heights.tif",
@@ -116,7 +116,7 @@
       "id": "contours",
       "type": "ContourGenerator",
       "x": 310,
-      "y": 380,
+      "y": 507,
       "comment": "A contour every 10 m",
       "params": {
         "interval": "10"
@@ -125,8 +125,8 @@
     {
       "id": "above",
       "type": "Tester",
-      "x": 580,
-      "y": 380,
+      "x": 585,
+      "y": 507,
       "comment": "Not the shore line itself",
       "params": {
         "test": "height > 0"
@@ -135,8 +135,8 @@
     {
       "id": "chart",
       "type": "MapRenderer",
-      "x": 850,
-      "y": 380,
+      "x": 855,
+      "y": 507,
       "comment": "The chart, in the old topographic style",
       "params": {
         "width": "2200",
@@ -229,8 +229,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 1120,
-      "y": 380,
+      "x": 1125,
+      "y": 507,
       "comment": "As a picture",
       "params": {
         "path": "out/sea_chart.png"
@@ -240,7 +240,7 @@
       "id": "pdf",
       "type": "Writer",
       "x": 40,
-      "y": 550,
+      "y": 720,
       "comment": "For print",
       "params": {
         "path": "out/sea_chart.pdf",
@@ -252,7 +252,7 @@
       "id": "register",
       "type": "Writer",
       "x": 310,
-      "y": 550,
+      "y": 720,
       "comment": "Where each sounding and height stands in the index",
       "params": {
         "path": "out/sea_chart_register.csv"
@@ -262,7 +262,7 @@
       "id": "bog",
       "type": "Tester",
       "x": 310,
-      "y": 560,
+      "y": 911,
       "comment": "The bogs, drawn with tufts of grass",
       "params": {
         "test": "kind = 'Sankmark'"
@@ -272,7 +272,7 @@
       "id": "forest",
       "type": "Tester",
       "x": 310,
-      "y": 700,
+      "y": 1130,
       "comment": "The forests, drawn with small firs",
       "params": {
         "test": "kind = 'Barr- och blandskog'"

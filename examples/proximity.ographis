@@ -7,7 +7,7 @@
       "type": "Reader",
       "comment": "Streets. A made-up small town, from tools/make_analysis_example.py. Speeds in km/h",
       "x": 20,
-      "y": 20,
+      "y": 99,
       "params": {
         "path": "analysis/roads.geojson"
       }
@@ -16,8 +16,8 @@
       "id": "walk",
       "type": "AttributeCreator",
       "comment": "On foot. Walking at 5 km/h on every street",
-      "x": 280,
-      "y": 20,
+      "x": 295,
+      "y": 99,
       "params": {
         "name": "walk_kmh",
         "expression": "5"
@@ -27,7 +27,7 @@
       "id": "net",
       "type": "NetworkBuilder",
       "comment": "Streets as a network",
-      "x": 540,
+      "x": 558,
       "y": -180,
       "params": {}
     },
@@ -36,7 +36,7 @@
       "type": "Reader",
       "comment": "People in squares of 250 m",
       "x": 20,
-      "y": 220,
+      "y": 299,
       "params": {
         "path": "analysis/people.geojson"
       }
@@ -46,7 +46,7 @@
       "type": "Reader",
       "comment": "Districts",
       "x": 20,
-      "y": 420,
+      "y": 520,
       "params": {
         "path": "analysis/districts.geojson"
       }
@@ -56,7 +56,7 @@
       "type": "Reader",
       "comment": "Health centres",
       "x": 20,
-      "y": 620,
+      "y": 720,
       "params": {
         "path": "analysis/health_centres.geojson"
       }
@@ -66,7 +66,7 @@
       "type": "Reader",
       "comment": "Places for a new one",
       "x": 20,
-      "y": 820,
+      "y": 920,
       "params": {
         "path": "analysis/candidates.geojson"
       }
@@ -75,8 +75,8 @@
       "id": "areas",
       "type": "ServiceAreas",
       "comment": "Within 10, 20 and 30 minutes on foot. Walking to the nearest health centre at 5 km/h, as an outline over the blocks between the streets",
-      "x": 540,
-      "y": 20,
+      "x": 558,
+      "y": 99,
       "params": {
         "cost": "time",
         "speed": "walk_kmh",
@@ -89,8 +89,8 @@
       "id": "alloc",
       "type": "NetworkAllocation",
       "comment": "Minutes on foot to the nearest",
-      "x": 540,
-      "y": 260,
+      "x": 558,
+      "y": 360,
       "params": {
         "cost": "time",
         "speed": "walk_kmh"
@@ -100,8 +100,8 @@
       "id": "near",
       "type": "AttributeCreator",
       "comment": "People within 20 minutes",
-      "x": 800,
-      "y": 260,
+      "x": 833,
+      "y": 360,
       "params": {
         "name": "people_near",
         "expression": "if(minutes <= 20, people, 0)"
@@ -111,8 +111,8 @@
       "id": "realloc",
       "type": "AreaReallocator",
       "comment": "People in each district. The squares that a border cuts are shared by area",
-      "x": 1060,
-      "y": 360,
+      "x": 1108,
+      "y": 460,
       "params": {
         "counts": "people, people_near"
       }
@@ -121,8 +121,8 @@
       "id": "share",
       "type": "AttributeCreator",
       "comment": "Share within 20 minutes",
-      "x": 1320,
-      "y": 360,
+      "x": 1383,
+      "y": 460,
       "params": {
         "name": "share_near",
         "expression": "round(100 * people_near / people, 1)"
@@ -132,8 +132,8 @@
       "id": "share_out",
       "type": "Writer",
       "comment": "Districts",
-      "x": 1580,
-      "y": 360,
+      "x": 1658,
+      "y": 460,
       "params": {
         "path": "out/analysis/districts_near_care.csv"
       }
@@ -142,8 +142,8 @@
       "id": "choose",
       "type": "LocationChooser",
       "comment": "Three health centres. The two there are, and the best of the eight places for a third, by the least walking for all",
-      "x": 540,
-      "y": 700,
+      "x": 558,
+      "y": 800,
       "params": {
         "cost": "time",
         "speed": "walk_kmh",
@@ -156,8 +156,8 @@
       "id": "chosen_out",
       "type": "Writer",
       "comment": "The chosen",
-      "x": 800,
-      "y": 700,
+      "x": 833,
+      "y": 800,
       "params": {
         "path": "out/analysis/chosen_health_centres.geojson"
       }
@@ -166,8 +166,8 @@
       "id": "map",
       "type": "MapRenderer",
       "comment": "Map",
-      "x": 1580,
-      "y": 60,
+      "x": 1658,
+      "y": 139,
       "params": {
         "width": "1400",
         "background": "#ffffff",
@@ -216,8 +216,8 @@
       "id": "map_out",
       "type": "Writer",
       "comment": "Map as PNG",
-      "x": 1840,
-      "y": 60,
+      "x": 1933,
+      "y": 139,
       "params": {
         "path": "out/analysis/proximity.png"
       }

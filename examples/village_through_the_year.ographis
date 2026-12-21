@@ -34,7 +34,7 @@
       "id": "names",
       "type": "Reader",
       "x": 40,
-      "y": 430,
+      "y": 470,
       "comment": "Places to name",
       "params": {
         "path": "village_names.geojson"
@@ -44,7 +44,7 @@
       "id": "trees",
       "type": "Reader",
       "x": 40,
-      "y": 630,
+      "y": 670,
       "comment": "Trees",
       "params": {
         "path": "village_trees.geojson"
@@ -54,7 +54,7 @@
       "id": "lamps",
       "type": "Reader",
       "x": 40,
-      "y": 830,
+      "y": 910,
       "comment": "Street lamps",
       "params": {
         "path": "lamps.geojson"
@@ -63,7 +63,7 @@
     {
       "id": "make",
       "type": "BuildingMaker",
-      "x": 300,
+      "x": 315,
       "y": 140,
       "comment": "",
       "params": {}
@@ -71,7 +71,7 @@
     {
       "id": "spring",
       "type": "SceneRenderer",
-      "x": 620,
+      "x": 635,
       "y": 100,
       "comment": "Spring: light green leaves and blossom",
       "params": {
@@ -94,7 +94,7 @@
     {
       "id": "png_spring",
       "type": "Writer",
-      "x": 900,
+      "x": 915,
       "y": 210,
       "params": {
         "path": "out/year/spring.png"
@@ -103,8 +103,8 @@
     {
       "id": "summer",
       "type": "SceneRenderer",
-      "x": 620,
-      "y": 400,
+      "x": 635,
+      "y": 440,
       "comment": "Midsummer evening, warm and low sun",
       "params": {
         "width": "1280",
@@ -127,8 +127,8 @@
     {
       "id": "png_summer",
       "type": "Writer",
-      "x": 900,
-      "y": 510,
+      "x": 915,
+      "y": 550,
       "params": {
         "path": "out/year/summer.png"
       }
@@ -136,8 +136,8 @@
     {
       "id": "autumn",
       "type": "SceneRenderer",
-      "x": 620,
-      "y": 700,
+      "x": 635,
+      "y": 780,
       "comment": "An autumn morning with mist and colours",
       "params": {
         "width": "1280",
@@ -159,8 +159,8 @@
     {
       "id": "png_autumn",
       "type": "Writer",
-      "x": 900,
-      "y": 810,
+      "x": 915,
+      "y": 890,
       "params": {
         "path": "out/year/autumn.png"
       }
@@ -168,8 +168,8 @@
     {
       "id": "winter",
       "type": "SceneRenderer",
-      "x": 620,
-      "y": 1000,
+      "x": 635,
+      "y": 1105,
       "comment": "Winter: snow falling and lying",
       "params": {
         "width": "1280",
@@ -192,8 +192,8 @@
     {
       "id": "png_winter",
       "type": "Writer",
-      "x": 900,
-      "y": 1110,
+      "x": 915,
+      "y": 1215,
       "params": {
         "path": "out/year/winter.png"
       }
@@ -201,8 +201,8 @@
     {
       "id": "night",
       "type": "SceneRenderer",
-      "x": 620,
-      "y": 1300,
+      "x": 635,
+      "y": 1445,
       "comment": "A winter night under the northern lights",
       "params": {
         "width": "1280",
@@ -227,8 +227,8 @@
     {
       "id": "png_night",
       "type": "Writer",
-      "x": 900,
-      "y": 1410,
+      "x": 915,
+      "y": 1555,
       "params": {
         "path": "out/year/night.png"
       }
@@ -236,8 +236,8 @@
     {
       "id": "deck",
       "type": "SlideWriter",
-      "x": 1180,
-      "y": 690,
+      "x": 1195,
+      "y": 770,
       "comment": "A slide for each picture, titled by its comment",
       "params": {
         "path": "out/year/the_village_through_the_year.pptx",
@@ -583,25 +583,25 @@
   "groups": [
     {
       "name": "The village and what is in it",
-      "x": 10.0,
-      "y": -20.0,
-      "w": 500.0,
-      "h": 990.0
+      "x": 10,
+      "y": -20,
+      "w": 524,
+      "h": 1070
     },
     {
       "name": "Five times of the year, each as a picture and a PNG",
-      "x": 590.0,
-      "y": -20.0,
-      "w": 520.0,
-      "h": 1560.0,
+      "x": 605,
+      "y": -20,
+      "w": 520,
+      "h": 1715,
       "color": "teal"
     },
     {
       "name": "A deck",
-      "x": 1150.0,
-      "y": 595.0,
-      "w": 240.0,
-      "h": 225.0,
+      "x": 1165,
+      "y": 664,
+      "w": 257,
+      "h": 236,
       "color": "pink"
     }
   ]

@@ -1,0 +1,124 @@
+{
+  "format": "ographis/1",
+  "name": "A made-up island",
+  "description": "Terrain made up from noise by Make up terrain: an island in a sea, its heights in colours over the land and depths in blues in the sea, with hachures in rows on the slopes and the coast at 0. Another seed gives another island.",
+  "nodes": [
+    {
+      "id": "terrain",
+      "type": "TerrainMaker",
+      "x": 0,
+      "y": 87,
+      "params": {
+        "bbox": "400000, 6400000, 430000, 6420000",
+        "crs": "EPSG:3006",
+        "cell": "50",
+        "shape": "island",
+        "height": "700",
+        "depth": "120",
+        "rough": "0.55",
+        "seed": "12"
+      },
+      "comment": "An island of 30 by 20 km with tops up to 700 m, the sea down to 120 m"
+    },
+    {
+      "id": "coast",
+      "type": "ContourGenerator",
+      "x": 262,
+      "y": 87,
+      "params": {
+        "interval": "1000",
+        "base": "0"
+      },
+      "comment": "The coast, where the heights are 0"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 523,
+      "y": 87,
+      "params": {
+        "width": "1600",
+        "margin": "0",
+        "title": "A made-up island",
+        "subtitle": "Seed 12",
+        "scale_bar": "bottom-right",
+        "layers": [
+          {
+            "from": "coast:Contours",
+            "name": "Coast",
+            "fill": "none",
+            "stroke": "#30404a",
+            "width": 1.4,
+            "legend": false
+          },
+          {
+            "from": "terrain:Raster",
+            "name": "Hachures",
+            "raster": "hachure_rows",
+            "raster_above": 0,
+            "opacity": 70,
+            "legend": false
+          },
+          {
+            "from": "terrain:Raster",
+            "name": "Heights and depths",
+            "raster": "depths"
+          }
+        ]
+      },
+      "comment": "Heights and depths in colours, hachures on the land and the coast"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 776,
+      "y": 87,
+      "params": {
+        "path": "out/made_up_island.png"
+      },
+      "comment": "The map as a picture"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "terrain",
+        "Raster"
+      ],
+      "to": [
+        "coast",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "coast",
+        "Contours"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "terrain",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    }
+  ]
+}

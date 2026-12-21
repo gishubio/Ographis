@@ -5,42 +5,73 @@
     {
       "id": "dem",
       "type": "Reader",
-      "x": 20,
-      "y": 20,
-      "comment": "Terrain model. A made-up terrain, 12.8 × 9.6 km in cells of 20 m",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
         "path": "terrain.tif",
         "raster_as": "grid"
-      }
+      },
+      "comment": "Terrain model. A made-up terrain, 12.8 × 9.6 km in cells of 20 m",
+      "comment_box": [
+        -34.0,
+        -77.0,
+        170.0,
+        58.0
+      ]
     },
     {
       "id": "water",
       "type": "Reader",
-      "x": 20,
-      "y": 220,
+      "name": "Input",
+      "x": 25.0,
+      "y": 289.0,
       "params": {
         "path": "water.geojson"
       },
-      "comment": "Water"
+      "comment": "Water",
+      "comment_box": [
+        27.0,
+        -43.0,
+        48.0,
+        26.0
+      ]
     },
     {
       "id": "lakes",
       "type": "Tester",
-      "x": 240,
-      "y": 220,
+      "name": "Test",
+      "x": 250.0,
+      "y": 292.0,
       "params": {
         "test": "kind = 'lake'"
       },
-      "comment": "Lakes"
+      "comment": "Lakes",
+      "comment_box": [
+        28.0,
+        -43.0,
+        46.0,
+        26.0
+      ]
+    },
+    {
+      "id": "contours",
+      "type": "ContourGenerator",
+      "name": "Contour lines",
+      "x": 267.0,
+      "y": -150.0,
+      "params": {
+        "interval": "10"
+      },
+      "comment": "Contours every 10 m"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 460,
-      "y": 220,
+      "name": "Draw map",
+      "x": 481.0,
+      "y": 297.0,
       "params": {
-        "width": "2000",
-        "margin": "0",
         "background": "none",
         "crs": "EPSG:3006",
         "layers": [
@@ -60,76 +91,105 @@
             "size": 6,
             "name": "Lakes"
           }
-        ]
+        ],
+        "margin": "0",
+        "width": "2000"
       },
-      "comment": "Water as a map"
-    },
-    {
-      "id": "shade",
-      "type": "TerrainShader",
-      "x": 700,
-      "y": 20,
-      "params": {
-        "exaggeration": "2",
-        "haze": "35"
-      },
-      "comment": "Shaded relief"
+      "comment": "Water as a map",
+      "comment_box": [
+        5.0,
+        136.0,
+        99.0,
+        26.0
+      ]
     },
     {
       "id": "view",
       "type": "TerrainRenderer",
-      "x": 700,
-      "y": 240,
+      "name": "Quick terrain view",
+      "x": 769.0,
+      "y": 304.0,
       "params": {
         "exaggeration": "2.5",
+        "height": "900",
         "sun_altitude": "25",
-        "width": "1600",
-        "height": "900"
+        "width": "1600"
       },
       "comment": "3D view from the south-west"
     },
     {
-      "id": "out_shade",
-      "type": "Writer",
-      "x": 940,
-      "y": 20,
+      "id": "shade",
+      "type": "TerrainShader",
+      "name": "Shade terrain",
+      "x": 770.0,
+      "y": 20.0,
       "params": {
-        "path": "out/relief.tif"
+        "exaggeration": "2",
+        "haze": "35"
       },
-      "comment": "Relief as GeoTIFF"
+      "comment": "Shaded relief",
+      "comment_box": [
+        32.0,
+        -45.0,
+        86.0,
+        26.0
+      ]
+    },
+    {
+      "id": "out_contours",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1035.0,
+      "y": -156.0,
+      "params": {
+        "path": "out/contours.gpkg"
+      },
+      "comment": "Contours"
     },
     {
       "id": "out_view",
       "type": "Writer",
-      "x": 940,
-      "y": 240,
+      "name": "Output",
+      "x": 1038.0,
+      "y": 323.0,
       "params": {
         "path": "out/terrain_3d.png"
       },
       "comment": "3D view as PNG"
     },
     {
-      "id": "contours",
-      "type": "ContourGenerator",
-      "x": 240,
-      "y": 20,
-      "params": {
-        "interval": "10"
-      },
-      "comment": "Contours every 10 m"
-    },
-    {
-      "id": "out_contours",
+      "id": "out_shade",
       "type": "Writer",
-      "x": 460,
-      "y": 20,
+      "name": "Output",
+      "x": 1045.0,
+      "y": 20.0,
       "params": {
-        "path": "out/contours.gpkg"
+        "path": "out/relief.tif"
       },
-      "comment": "Contours"
+      "comment": "Relief as GeoTIFF"
     }
   ],
   "edges": [
+    {
+      "from": [
+        "contours",
+        "Contours"
+      ],
+      "to": [
+        "out_contours",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "contours",
+        "Heights"
+      ]
+    },
     {
       "from": [
         "dem",
@@ -152,18 +212,8 @@
     },
     {
       "from": [
-        "water",
-        "Output"
-      ],
-      "to": [
         "lakes",
-        "Input"
-      ]
-    },
-    {
-      "from": [
-        "lakes",
-        "Passed"
+        "Failed"
       ],
       "to": [
         "map",
@@ -173,7 +223,7 @@
     {
       "from": [
         "lakes",
-        "Failed"
+        "Passed"
       ],
       "to": [
         "map",
@@ -222,23 +272,41 @@
     },
     {
       "from": [
-        "dem",
+        "water",
         "Output"
       ],
       "to": [
-        "contours",
-        "Heights"
-      ]
-    },
-    {
-      "from": [
-        "contours",
-        "Contours"
-      ],
-      "to": [
-        "out_contours",
+        "lakes",
         "Input"
       ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Output",
+      "x": 1015.0,
+      "y": -244.0,
+      "w": 152.0,
+      "h": 661.0,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -34.0,
+      "y": -101.0,
+      "w": 206.0,
+      "h": 497.0,
+      "locked": true
+    },
+    {
+      "name": "Draw maps",
+      "x": 230.0,
+      "y": -238.0,
+      "w": 724.0,
+      "h": 713.0,
+      "color": "purple",
+      "locked": true
     }
   ]
 }

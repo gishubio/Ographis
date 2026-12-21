@@ -456,9 +456,11 @@ impl Server {
                 free_name(&path)
             )));
         }
-        // Laid out on the canvas when the assistant gave no places.
+        // Laid out on the canvas when the assistant gave no places, and moved apart where a
+        // node or its comment would lie over another.
         let mut ws = ws;
         lay_out(&mut ws);
+        let _ = og_engine::tidy::tidy(&mut ws);
         std::fs::write(&path, ws.to_json()).map_err(|e| format!("Not saved: {}", e))?;
         self.made.insert(path.clone());
         let mut found = findings_answer(&ws.to_json());

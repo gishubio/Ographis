@@ -290,6 +290,11 @@ pub struct Node {
     /// width and height. Without it the box stands above the node.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub comment_box: Option<[f64; 4]>,
+    /// How wide the settings of the node are written on the canvas, when the node has been
+    /// made wider or narrower by its right edge. Without it they wrap at a width of their
+    /// own. Does not affect the run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub width: Option<f64>,
     /// A disabled node does not run and lets nothing through.
     #[serde(default, skip_serializing_if = "is_false")]
     pub disabled: bool,

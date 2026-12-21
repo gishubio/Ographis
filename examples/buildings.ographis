@@ -22,7 +22,7 @@
       "id": "town",
       "type": "Reader",
       "x": 40,
-      "y": 200,
+      "y": 222,
       "params": {
         "path": "town.geojson"
       }
@@ -31,7 +31,7 @@
       "id": "make",
       "type": "BuildingMaker",
       "x": 300,
-      "y": 200,
+      "y": 222,
       "params": {}
     },
     {
@@ -46,14 +46,14 @@
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 560,
+      "x": 575,
       "y": 120,
       "params": {}
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 800,
+      "x": 850,
       "y": 60,
       "params": {
         "path": "out/buildings.png"
@@ -62,8 +62,8 @@
     {
       "id": "walk",
       "type": "Writer",
-      "x": 800,
-      "y": 220,
+      "x": 850,
+      "y": 242,
       "params": {
         "path": "out/walk_village",
         "format": "walk",

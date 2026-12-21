@@ -78,8 +78,36 @@ impl Drop for HeadersFor {
 
 fn open(name: &str, shown: &str) -> Result<Dataset> {
     og_engine::web::check_offline(name)?;
-    Dataset::open_ex(name, DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_VECTOR | GdalOpenFlags::GDAL_OF_READONLY, ..Default::default() })
-        .map_err(|e| GbError(format!("Cannot read {} as a web service: {}", shown, crate::last_gdal_error().unwrap_or_else(|| e.to_string()))))
+    // OGC API Features a hundred features a page rather than a thousand, so that a page of
+    // large areas, such as those of a geological map, is not too long an answer to come whole.
+    let options: &[&str] = if name.starts_with("OAPIF:") { &["PAGE_SIZE=100"] } else { &[] };
+    Dataset::open_ex(
+        name,
+        DatasetOptions {
+            open_flags: GdalOpenFlags::GDAL_OF_VECTOR | GdalOpenFlags::GDAL_OF_READONLY,
+            open_options: if options.is_empty() { None } else { Some(options) },
+            ..Default::default()
+        },
+    )
+    .map_err(|e| GbError(format!("Cannot read {} as a web service: {}", shown, crate::last_gdal_error().unwrap_or_else(|| e.to_string()))))
+}
+
+/// Whether GDAL said that an answer of the service broke off before its end: then the pages
+/// after it were never read, and what was read is not all.
+fn broke_off(messages: &[String]) -> bool {
+    messages.iter().any(|m| {
+        let m = m.to_lowercase();
+        m.contains("transfer closed with outstanding read data")
+            || m.contains("connection reset")
+            || m.contains("operation timed out")
+            || m.contains("reset before headers")
+            // A page that did not come after it was asked for again, as GDAL says when it
+            // stops asking: a busy or broken server, not a question the service has no answer to.
+            || (!m.contains("retrying") && m.split("http error code").nth(1).is_some_and(|rest| {
+                let code: String = rest.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+                code.parse::<u32>().is_ok_and(|c| c >= 500 || c == 429)
+            }))
+    })
 }
 
 /// The layers of a service: the collections of OGC API, the feature types of WFS, the
@@ -153,6 +181,7 @@ fn arcgis_layers(service: &str, headers: &[(String, String)]) -> Result<Vec<Laye
 pub(crate) fn read(path: &Path, opts: &ReadOpts, notes: &mut Notes, progress: &dyn Fn(u64, Option<u64>) -> bool) -> Result<Table> {
     let _h = HeadersFor::set(&opts.headers);
     clear_messages();
+    let before = notes.warnings.len();
     let wanted = opts.layer.as_deref().map(str::trim).filter(|l| !l.is_empty());
     let out = match service(path) {
         Some(Service::OgcApi { base, collection }) => {
@@ -202,6 +231,13 @@ pub(crate) fn read(path: &Path, opts: &ReadOpts, notes: &mut Notes, progress: &d
         None => Err(GbError("This is not a web service.".into())),
     };
     drain_messages(notes);
+    if out.is_ok() && broke_off(&notes.warnings[before.min(notes.warnings.len())..]) {
+        let read = out.as_ref().map(|t| t.len()).unwrap_or(0);
+        return Err(GbError(format!(
+            "The service broke off an answer in the middle, so only {} features were read and the rest is missing. Run again, or read within a rectangle.",
+            og_engine::model::fmt_count(read as u64)
+        )));
+    }
     out
 }
 

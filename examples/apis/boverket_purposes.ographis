@@ -33,7 +33,7 @@
     {
       "id": "out",
       "type": "Writer",
-      "x": 540,
+      "x": 555,
       "y": 40,
       "params": {
         "path": "out/purposes.csv"

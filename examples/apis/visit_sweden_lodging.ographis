@@ -6,8 +6,8 @@
       "id": "vs",
       "type": "HttpCaller",
       "name": "HTTP request",
-      "x": -1.0,
-      "y": 40.0,
+      "x": -1,
+      "y": 40,
       "params": {
         "cache": "disk",
         "items_path": "resource.children",
@@ -24,8 +24,8 @@
       "id": "entries",
       "type": "JsonExploder",
       "name": "Explode JSON list",
-      "x": 280.0,
-      "y": 40.0,
+      "x": 280,
+      "y": 40,
       "params": {
         "attribute": "_response",
         "path": "resource.children"
@@ -42,8 +42,8 @@
       "id": "values",
       "type": "JsonExtractor",
       "name": "Extract JSON values",
-      "x": 499.0,
-      "y": 41.0,
+      "x": 555,
+      "y": 41,
       "params": {
         "attribute": "metadata.@graph",
         "paths": [
@@ -75,8 +75,8 @@
       "id": "points",
       "type": "PointCreator",
       "name": "Create points from x and y",
-      "x": 755.0,
-      "y": 39.0,
+      "x": 830,
+      "y": 39,
       "params": {
         "crs": "EPSG:4326",
         "x": "lon",
@@ -88,8 +88,8 @@
       "id": "out",
       "type": "Writer",
       "name": "Output",
-      "x": 1060.0,
-      "y": 40.0,
+      "x": 1135,
+      "y": 40,
       "params": {
         "path": "out/visit_sweden.gpkg"
       },
@@ -147,36 +147,36 @@
   "groups": [
     {
       "name": "Input",
-      "x": -31.0,
-      "y": -89.0,
-      "w": 242.0,
-      "h": 337.0,
+      "x": -31,
+      "y": -89,
+      "w": 257,
+      "h": 351,
       "locked": true
     },
     {
       "name": "Manage JSON and attributes",
-      "x": 254.0,
-      "y": -94.0,
-      "w": 435.0,
-      "h": 288.0,
+      "x": 254,
+      "y": -94,
+      "w": 528,
+      "h": 288,
       "color": "orange",
       "locked": true
     },
     {
       "name": "Geometry",
-      "x": 735.0,
-      "y": -45.0,
-      "w": 239.0,
-      "h": 218.0,
+      "x": 810,
+      "y": -52,
+      "w": 247,
+      "h": 235,
       "color": "purple",
       "locked": true
     },
     {
       "name": "Output",
-      "x": 1040.0,
-      "y": -57.0,
-      "w": 168.0,
-      "h": 191.0,
+      "x": 1115,
+      "y": -67,
+      "w": 225,
+      "h": 208,
       "color": "pink",
       "locked": true
     }
@@ -184,8 +184,8 @@
   "notes": [
     {
       "text": "Task\nFind places to stay in Sweden, using the API from Visit Sweden",
-      "x": 323.0,
-      "y": -211.0,
+      "x": 323,
+      "y": -211,
       "w": 369.0,
       "h": 18.0
     }

@@ -7,8 +7,8 @@
       "id": "place",
       "type": "PlaceFetcher",
       "name": "Fetch a place",
-      "x": -18.0,
-      "y": 18.0,
+      "x": -18,
+      "y": 18,
       "params": {
         "brightness": "0.85",
         "place": "$(place)",
@@ -21,8 +21,8 @@
       "id": "model",
       "type": "TerrainModel",
       "name": "Terrain to 3D model",
-      "x": 284.0,
-      "y": 19.0,
+      "x": 284,
+      "y": 19,
       "params": {
         "base": "block",
         "exaggerate": "1",
@@ -35,8 +35,8 @@
       "id": "ar",
       "type": "Writer",
       "name": "Output",
-      "x": 620.0,
-      "y": 27.0,
+      "x": 620,
+      "y": 27,
       "params": {
         "ar_address": "https://gishubio.github.io/ar/matterhorn/",
         "ar_most": "200000",
@@ -89,27 +89,27 @@
   "groups": [
     {
       "name": "Output",
-      "x": 561.0,
-      "y": -105.0,
-      "w": 206.0,
-      "h": 227.0,
+      "x": 561,
+      "y": -110,
+      "w": 231,
+      "h": 238,
       "color": "pink",
       "locked": true
     },
     {
       "name": "Input",
-      "x": -39.0,
-      "y": -151.0,
-      "w": 206.0,
-      "h": 300.0,
+      "x": -39,
+      "y": -151,
+      "w": 228,
+      "h": 313,
       "locked": true
     },
     {
       "name": "Create 3D model for augmented reality export",
-      "x": 221.0,
-      "y": -117.0,
-      "w": 308.0,
-      "h": 262.0,
+      "x": 221,
+      "y": -117,
+      "w": 308,
+      "h": 280,
       "color": "purple",
       "locked": true
     }

@@ -16,7 +16,7 @@
       "id": "heights",
       "type": "Reader",
       "x": 20,
-      "y": 160,
+      "y": 232,
       "comment": "Heights. A made-up terrain model of the islands",
       "params": {
         "path": "islands_heights.tif",
@@ -26,7 +26,7 @@
     {
       "id": "diorama",
       "type": "DioramaMaker",
-      "x": 280,
+      "x": 285,
       "y": 20,
       "params": {
         "class": "kind",
@@ -43,7 +43,7 @@
     {
       "id": "scene",
       "type": "SceneRenderer",
-      "x": 540,
+      "x": 555,
       "y": 20,
       "comment": "Toy picture. Parallel projection, no floor, warm light and a background colour, with a title",
       "params": {
@@ -68,7 +68,7 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 800,
+      "x": 830,
       "y": 20,
       "params": {
         "path": "out/diorama.png"
@@ -78,8 +78,8 @@
     {
       "id": "glb",
       "type": "Writer",
-      "x": 540,
-      "y": 200,
+      "x": 555,
+      "y": 345,
       "params": {
         "path": "out/diorama.glb"
       },

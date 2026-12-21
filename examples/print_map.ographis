@@ -18,7 +18,7 @@
       "id": "clip",
       "type": "Clipper",
       "comment": "Around the town. Only the terrain around the town",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "params": {
         "crop": "yes"
@@ -38,7 +38,7 @@
       "id": "box",
       "type": "BoundingBoxReplacer",
       "comment": "The extent",
-      "x": 280,
+      "x": 295,
       "y": 260,
       "params": {}
     },
@@ -46,7 +46,7 @@
       "id": "wider",
       "type": "Bufferer",
       "comment": "With room around",
-      "x": 540,
+      "x": 570,
       "y": 260,
       "params": {
         "distance": "1200"
@@ -56,7 +56,7 @@
       "id": "square",
       "type": "BoundingBoxReplacer",
       "comment": "As a rectangle",
-      "x": 700,
+      "x": 845,
       "y": 380,
       "params": {}
     },
@@ -64,7 +64,7 @@
       "id": "relief",
       "type": "TerrainShader",
       "comment": "Relief. Light from several directions, as on a good relief map, with soft shadows from the sun",
-      "x": 540,
+      "x": 570,
       "y": 20,
       "params": {
         "light": "several",
@@ -98,7 +98,7 @@
       "id": "map",
       "type": "MapRenderer",
       "comment": "Map for print",
-      "x": 860,
+      "x": 1120,
       "y": 260,
       "params": {
         "size_as": "print",
@@ -167,7 +167,7 @@
       "id": "pdf",
       "type": "Writer",
       "comment": "As a PDF of shapes, A3. Lines, areas and text stay sharp at any size, and can be edited in Inkscape or Illustrator. The relief is a picture in it",
-      "x": 1120,
+      "x": 1380,
       "y": 140,
       "params": {
         "path": "out/print_map/town.pdf",
@@ -179,7 +179,7 @@
       "id": "png",
       "type": "Writer",
       "comment": "As a PNG",
-      "x": 1120,
+      "x": 1380,
       "y": 380,
       "params": {
         "path": "out/print_map/town.png"

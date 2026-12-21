@@ -18,7 +18,7 @@
       "id": "dem2",
       "type": "Reader",
       "x": 40,
-      "y": 180,
+      "y": 274,
       "comment": "The same terrain again, for hachures over the relief",
       "params": {
         "path": "terrain.tif",
@@ -28,7 +28,7 @@
     {
       "id": "bands",
       "type": "ContourGenerator",
-      "x": 300,
+      "x": 315,
       "y": 40,
       "comment": "The land between contours every 10 m, as areas",
       "params": {
@@ -40,7 +40,7 @@
       "id": "rivers",
       "type": "Reader",
       "x": 40,
-      "y": 320,
+      "y": 486,
       "comment": "Rivers, with the order of each stream",
       "params": {
         "path": "made_up_rivers.geojson"
@@ -50,7 +50,7 @@
       "id": "roads",
       "type": "Reader",
       "x": 40,
-      "y": 460,
+      "y": 714,
       "comment": "Roads, with their numbers, bridges, a tunnel and one-way streets",
       "params": {
         "path": "made_up_roads.geojson"
@@ -60,7 +60,7 @@
       "id": "districts",
       "type": "Reader",
       "x": 40,
-      "y": 600,
+      "y": 927,
       "comment": "Districts, with how many live there and the share over 65",
       "params": {
         "path": "made_up_districts.geojson"
@@ -69,8 +69,8 @@
     {
       "id": "circles",
       "type": "CartogramMaker",
-      "x": 300,
-      "y": 600,
+      "x": 315,
+      "y": 927,
       "comment": "A circle for each district, as large as the people living there",
       "params": {
         "kind": "circles",
@@ -81,8 +81,8 @@
     {
       "id": "tiles",
       "type": "CartogramMaker",
-      "x": 300,
-      "y": 740,
+      "x": 315,
+      "y": 1161,
       "comment": "A square for each district, on a grid",
       "params": {
         "kind": "squares",
@@ -92,7 +92,7 @@
     {
       "id": "lit",
       "type": "MapRenderer",
-      "x": 560,
+      "x": 590,
       "y": 40,
       "comment": "Illuminated contours over heights in colours",
       "params": {
@@ -117,8 +117,8 @@
     {
       "id": "relief",
       "type": "MapRenderer",
-      "x": 560,
-      "y": 180,
+      "x": 590,
+      "y": 274,
       "comment": "Swiss relief, hachures, rivers and roads",
       "params": {
         "width": "1800",
@@ -175,8 +175,8 @@
     {
       "id": "who",
       "type": "MapRenderer",
-      "x": 560,
-      "y": 600,
+      "x": 590,
+      "y": 927,
       "comment": "Value by alpha: colour by one value, faintness by another",
       "params": {
         "width": "1400",
@@ -204,8 +204,8 @@
     {
       "id": "who_seen",
       "type": "MapRenderer",
-      "x": 560,
-      "y": 740,
+      "x": 590,
+      "y": 1161,
       "comment": "The same map in the colours of deuteranopia",
       "params": {
         "width": "1400",
@@ -232,8 +232,8 @@
     {
       "id": "cartogram",
       "type": "MapRenderer",
-      "x": 840,
-      "y": 600,
+      "x": 870,
+      "y": 927,
       "comment": "A Dorling cartogram over the districts",
       "params": {
         "width": "1400",
@@ -267,8 +267,8 @@
     {
       "id": "tilemap",
       "type": "MapRenderer",
-      "x": 840,
-      "y": 740,
+      "x": 870,
+      "y": 1161,
       "comment": "A tile map: the small districts are seen as well as the large",
       "params": {
         "width": "1200",
@@ -291,7 +291,7 @@
     {
       "id": "w0",
       "type": "Writer",
-      "x": 1120,
+      "x": 1150,
       "y": 40,
       "comment": "",
       "params": {
@@ -301,7 +301,7 @@
     {
       "id": "w1",
       "type": "Writer",
-      "x": 1120,
+      "x": 1150,
       "y": 160,
       "comment": "",
       "params": {
@@ -311,8 +311,8 @@
     {
       "id": "w2",
       "type": "Writer",
-      "x": 1120,
-      "y": 280,
+      "x": 1150,
+      "y": 374,
       "comment": "For print, in inks with black printed over the colours",
       "params": {
         "path": "out/finer/valley_relief.pdf",
@@ -324,8 +324,8 @@
     {
       "id": "w3",
       "type": "Writer",
-      "x": 1120,
-      "y": 400,
+      "x": 1150,
+      "y": 566,
       "comment": "",
       "params": {
         "path": "out/finer/where_the_old_live.png"
@@ -334,8 +334,8 @@
     {
       "id": "w4",
       "type": "Writer",
-      "x": 1120,
-      "y": 520,
+      "x": 1150,
+      "y": 774,
       "comment": "",
       "params": {
         "path": "out/finer/where_the_old_live_deuteranopia.png"
@@ -344,8 +344,8 @@
     {
       "id": "w5",
       "type": "Writer",
-      "x": 1120,
-      "y": 640,
+      "x": 1150,
+      "y": 967,
       "comment": "",
       "params": {
         "path": "out/finer/cartogram_circles.png"
@@ -354,8 +354,8 @@
     {
       "id": "w6",
       "type": "Writer",
-      "x": 1120,
-      "y": 760,
+      "x": 1150,
+      "y": 1181,
       "comment": "",
       "params": {
         "path": "out/finer/cartogram_tiles.png"

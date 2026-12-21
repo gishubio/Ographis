@@ -17,7 +17,7 @@
       "id": "footprints",
       "type": "Reader",
       "x": 20,
-      "y": 420,
+      "y": 536,
       "params": {
         "path": "pointcloud/footprints.geojson"
       },
@@ -36,8 +36,8 @@
     {
       "id": "dem",
       "type": "PointCloudRasterizer",
-      "x": 540,
-      "y": 120,
+      "x": 555,
+      "y": 137,
       "params": {
         "stat": "min",
         "fill": "50"
@@ -47,7 +47,7 @@
     {
       "id": "dsm",
       "type": "PointCloudRasterizer",
-      "x": 540,
+      "x": 555,
       "y": -60,
       "params": {
         "stat": "max",
@@ -58,14 +58,14 @@
     {
       "id": "above",
       "type": "HeightAboveGround",
-      "x": 800,
+      "x": 830,
       "y": 20,
       "params": {}
     },
     {
       "id": "tall",
       "type": "PointCloudFilter",
-      "x": 1060,
+      "x": 1111,
       "y": 20,
       "params": {
         "zmin": "2",
@@ -76,16 +76,16 @@
     {
       "id": "houses",
       "type": "BuildingHeights",
-      "x": 800,
-      "y": 300,
+      "x": 830,
+      "y": 416,
       "params": {},
       "comment": "Measure the buildings"
     },
     {
       "id": "out_dem",
       "type": "Writer",
-      "x": 800,
-      "y": 160,
+      "x": 830,
+      "y": 239,
       "params": {
         "path": "out/drone_terrain.tif"
       },
@@ -94,7 +94,7 @@
     {
       "id": "out_dsm",
       "type": "Writer",
-      "x": 800,
+      "x": 830,
       "y": -100,
       "params": {
         "path": "out/drone_surface.tif"
@@ -104,7 +104,7 @@
     {
       "id": "out_tall",
       "type": "Writer",
-      "x": 1320,
+      "x": 1386,
       "y": 20,
       "params": {
         "path": "out/drone_above_2m.laz"
@@ -114,8 +114,8 @@
     {
       "id": "out_houses",
       "type": "Writer",
-      "x": 1060,
-      "y": 300,
+      "x": 1111,
+      "y": 416,
       "params": {
         "path": "out/building_heights.gpkg"
       },

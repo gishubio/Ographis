@@ -51,7 +51,7 @@
       "id": "sea",
       "type": "Reader",
       "x": 40,
-      "y": 200,
+      "y": 274,
       "comment": "The made-up sea floor",
       "params": {
         "path": "made_up_sea_floor.tif",
@@ -62,7 +62,7 @@
       "id": "sea_map",
       "type": "MapRenderer",
       "x": 320,
-      "y": 200,
+      "y": 274,
       "comment": "Depths written over the water, as on a sea chart",
       "params": {
         "width": "1600",
@@ -84,7 +84,7 @@
       "id": "sea_png",
       "type": "Writer",
       "x": 600,
-      "y": 200,
+      "y": 274,
       "params": {
         "path": "out/finishing/sea_chart_depths.png"
       }
@@ -93,7 +93,7 @@
       "id": "districts",
       "type": "Reader",
       "x": 40,
-      "y": 360,
+      "y": 523,
       "comment": "The made-up districts",
       "params": {
         "path": "made_up_districts.geojson"
@@ -103,7 +103,7 @@
       "id": "border_map",
       "type": "MapRenderer",
       "x": 320,
-      "y": 360,
+      "y": 523,
       "comment": "The names of the districts in their middles and along each border they share",
       "params": {
         "width": "1400",
@@ -129,7 +129,7 @@
       "id": "border_png",
       "type": "Writer",
       "x": 600,
-      "y": 360,
+      "y": 523,
       "params": {
         "path": "out/finishing/names_along_borders.png"
       }
@@ -138,7 +138,7 @@
       "id": "long_names",
       "type": "MapRenderer",
       "x": 320,
-      "y": 520,
+      "y": 787,
       "comment": "Long names that make way: on two lines, smaller or shortened before they are left out. The log names those left out",
       "params": {
         "width": "900",
@@ -163,7 +163,7 @@
       "id": "long_png",
       "type": "Writer",
       "x": 600,
-      "y": 520,
+      "y": 787,
       "params": {
         "path": "out/finishing/names_that_make_way.png"
       }

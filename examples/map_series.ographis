@@ -15,7 +15,7 @@
     {
       "id": "areas_sweref",
       "type": "Reprojector",
-      "x": 240,
+      "x": 269,
       "y": 20,
       "params": {
         "crs": "EPSG:3006"
@@ -25,7 +25,7 @@
     {
       "id": "area",
       "type": "AreaCalculator",
-      "x": 460,
+      "x": 544,
       "y": 20,
       "params": {
         "name": "area_km2",
@@ -38,7 +38,7 @@
       "id": "towns",
       "type": "Reader",
       "x": 20,
-      "y": 200,
+      "y": 217,
       "params": {
         "path": "towns.csv",
         "crs": "EPSG:4326"
@@ -48,8 +48,8 @@
     {
       "id": "towns_sweref",
       "type": "Reprojector",
-      "x": 240,
-      "y": 200,
+      "x": 269,
+      "y": 217,
       "params": {
         "crs": "EPSG:3006"
       },
@@ -58,7 +58,7 @@
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 700,
+      "x": 819,
       "y": 160,
       "params": {
         "print_dpi": "150",
@@ -117,14 +117,14 @@
       "params": {
         "path": "out/subregion_pages.pdf"
       },
-      "x": 960,
-      "y": 220
+      "x": 1079,
+      "y": 237
     },
     {
       "id": "gif",
       "type": "Writer",
-      "x": 960,
-      "y": 360,
+      "x": 1079,
+      "y": 429,
       "comment": "The same pages one after another, as a moving picture",
       "params": {
         "path": "out/subregion_pages.gif"

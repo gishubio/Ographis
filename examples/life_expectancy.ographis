@@ -6,58 +6,66 @@
     {
       "id": "world_bank",
       "type": "HttpCaller",
-      "x": 20,
-      "y": 20,
-      "comment": "Life expectancy at birth from the World Bank's API, the latest year each country has (mrnev=1), all in one page",
+      "name": "HTTP request",
+      "x": 20.0,
+      "y": 20.0,
       "params": {
         "url": "'https://api.worldbank.org/v2/country/all/indicator/SP.DYN.LE00.IN?format=json&per_page=400&mrnev=1'"
-      }
-    },
-    {
-      "id": "rows",
-      "type": "JsonExploder",
-      "x": 240,
-      "y": 20,
-      "comment": "The answer is a list of two: what it is, and the values. Each value a feature",
-      "params": {
-        "attribute": "_response",
-        "path": "1"
-      }
+      },
+      "comment": "Life expectancy at birth from the World Bank's API, the latest year each country has (mrnev=1), all in one page"
     },
     {
       "id": "countries",
       "type": "Reader",
-      "x": 20,
-      "y": 220,
-      "comment": "Countries of the world, Natural Earth 1:50 million, public domain",
+      "name": "Input",
+      "x": 20.0,
+      "y": 301.0,
       "params": {
-        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
-        "keep_download": "true"
-      }
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson"
+      },
+      "comment": "Countries of the world, Natural Earth 1:50 million, public domain"
+    },
+    {
+      "id": "rows",
+      "type": "JsonExploder",
+      "name": "Explode JSON list",
+      "x": 295.0,
+      "y": 20.0,
+      "params": {
+        "attribute": "_response",
+        "path": "1"
+      },
+      "comment": "The answer is a list of two: what it is, and the values. Each value a feature"
     },
     {
       "id": "join",
       "type": "FeatureMerger",
-      "x": 460,
-      "y": 120,
-      "comment": "The value of each country on its area, by its ISO code. Regions of the World Bank, such as Euro area, find no area and are left out",
+      "name": "Join by attribute",
+      "x": 515.0,
+      "y": 83.0,
       "params": {
+        "_port_order": {
+          "in": [
+            "Supplier",
+            "Requestor"
+          ]
+        },
+        "join": "inner",
         "requestor_key": "ADM0_A3",
-        "supplier_key": "countryiso3code",
-        "join": "inner"
-      }
+        "supplier_key": "countryiso3code"
+      },
+      "comment": "The value of each country on its area, by its ISO code. Regions of the World Bank, such as Euro area, find no area and are left out"
     },
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 700,
-      "y": 120,
-      "comment": "World map in Equal Earth: the countries in seven classes of natural breaks, those without a value in grey beneath",
+      "name": "Draw map",
+      "x": 820.0,
+      "y": 120.0,
       "params": {
-        "width": "2400",
-        "margin": "2",
-        "crs": "EPSG:8857",
         "background": "#ffffff",
+        "crs": "EPSG:8857",
         "grid": "degrees",
         "grid_every": "30",
         "grid_frame": "true",
@@ -82,32 +90,38 @@
           }
         ],
         "legend": "bottom-left",
+        "margin": "2",
+        "subtitle": "The latest year of each country, World Bank (SP.DYN.LE00.IN)",
         "title": "Life expectancy at birth",
-        "subtitle": "The latest year of each country, World Bank (SP.DYN.LE00.IN)"
-      }
+        "width": "2400"
+      },
+      "comment": "World map in Equal Earth: the countries in seven classes of natural breaks, those without a value in grey beneath",
+      "comment_box": [
+        -24.0,
+        -107.0,
+        157.0,
+        90.0
+      ]
     },
     {
       "id": "png",
       "type": "Writer",
-      "x": 920,
-      "y": 120,
-      "comment": "Map as PNG",
+      "name": "Output",
+      "x": 1034.0,
+      "y": 121.0,
       "params": {
         "path": "out/life_expectancy.png"
-      }
+      },
+      "comment": "PNG",
+      "comment_box": [
+        42.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
     }
   ],
   "edges": [
-    {
-      "from": [
-        "world_bank",
-        "Output"
-      ],
-      "to": [
-        "rows",
-        "Input"
-      ]
-    },
     {
       "from": [
         "countries",
@@ -120,28 +134,24 @@
     },
     {
       "from": [
-        "rows",
-        "Exploded"
+        "countries",
+        "Output"
       ],
       "to": [
-        "join",
-        "Supplier"
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          683.0,
+          398.0
+        ]
       ]
     },
     {
       "from": [
         "join",
         "Merged"
-      ],
-      "to": [
-        "map",
-        "Layers"
-      ]
-    },
-    {
-      "from": [
-        "countries",
-        "Output"
       ],
       "to": [
         "map",
@@ -157,6 +167,63 @@
         "png",
         "Input"
       ]
+    },
+    {
+      "from": [
+        "rows",
+        "Exploded"
+      ],
+      "to": [
+        "join",
+        "Supplier"
+      ]
+    },
+    {
+      "from": [
+        "world_bank",
+        "Output"
+      ],
+      "to": [
+        "rows",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 0.0,
+      "y": -116.0,
+      "w": 219.0,
+      "h": 563.0,
+      "locked": true
+    },
+    {
+      "name": "Prepare data for map",
+      "x": 275.0,
+      "y": -100.0,
+      "w": 455.0,
+      "h": 387.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Draw map",
+      "x": 776.0,
+      "y": -31.0,
+      "w": 193.0,
+      "h": 277.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1014.0,
+      "y": 33.0,
+      "w": 171.0,
+      "h": 182.0,
+      "color": "pink",
+      "locked": true
     }
   ]
 }

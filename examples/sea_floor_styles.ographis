@@ -18,7 +18,7 @@
       "id": "relief",
       "type": "Reader",
       "x": 40,
-      "y": 200,
+      "y": 267,
       "comment": "The same heights again, for the grey relief of the land under the sea in the fourth map",
       "params": {
         "path": "made_up_sea_floor.tif",
@@ -29,7 +29,7 @@
       "id": "waters",
       "type": "Reader",
       "x": 40,
-      "y": 360,
+      "y": 480,
       "comment": "The names of the basins and the gulf",
       "params": {
         "path": "made_up_sea_waters.geojson"
@@ -39,7 +39,7 @@
       "id": "lands",
       "type": "Reader",
       "x": 40,
-      "y": 520,
+      "y": 693,
       "comment": "The names of the lands around the sea",
       "params": {
         "path": "made_up_sea_lands.geojson"
@@ -48,7 +48,7 @@
     {
       "id": "coast",
       "type": "ContourGenerator",
-      "x": 300,
+      "x": 315,
       "y": 40,
       "comment": "The coast: the line at 0 m. Every 100 km is more than the heights reach, so it is the only line",
       "params": {
@@ -60,7 +60,7 @@
     {
       "id": "paper",
       "type": "MapRenderer",
-      "x": 620,
+      "x": 635,
       "y": 40,
       "comment": "Depths in steps as layers of paper: from pale lilac at the shore through blues to black, each step casting a soft shadow on the deeper ones, the land white",
       "params": {
@@ -93,7 +93,7 @@
     {
       "id": "paper_png",
       "type": "Writer",
-      "x": 960,
+      "x": 975,
       "y": 40,
       "comment": "",
       "params": {
@@ -103,8 +103,8 @@
     {
       "id": "landsea",
       "type": "MapRenderer",
-      "x": 620,
-      "y": 280,
+      "x": 635,
+      "y": 347,
       "comment": "Land and sea in a colour each, beige and turquoise, both with a strong relief, as a model seen from above",
       "params": {
         "width": "1400",
@@ -125,8 +125,8 @@
     {
       "id": "landsea_png",
       "type": "Writer",
-      "x": 960,
-      "y": 280,
+      "x": 975,
+      "y": 347,
       "comment": "",
       "params": {
         "path": "out/sea_floor_styles/landsea.png"
@@ -135,8 +135,8 @@
     {
       "id": "atlas",
       "type": "MapRenderer",
-      "x": 620,
-      "y": 520,
+      "x": 635,
+      "y": 693,
       "comment": "An atlas map: the depths in flat blue steps, the land cream, the names of the lands in bold capitals and of the waters in blue italics, and degrees of latitude and longitude",
       "params": {
         "width": "1400",
@@ -231,8 +231,8 @@
     {
       "id": "atlas_png",
       "type": "Writer",
-      "x": 960,
-      "y": 520,
+      "x": 975,
+      "y": 693,
       "comment": "",
       "params": {
         "path": "out/sea_floor_styles/atlas.png"
@@ -241,8 +241,8 @@
     {
       "id": "grey_land",
       "type": "MapRenderer",
-      "x": 620,
-      "y": 760,
+      "x": 635,
+      "y": 972,
       "comment": "The sea alone in blues with relief over a land of grey relief, a white line along the coast, the waters in italics and a frame with the coordinates",
       "params": {
         "width": "1400",
@@ -293,8 +293,8 @@
     {
       "id": "grey_land_png",
       "type": "Writer",
-      "x": 960,
-      "y": 760,
+      "x": 975,
+      "y": 972,
       "comment": "",
       "params": {
         "path": "out/sea_floor_styles/grey_land.png"
@@ -303,8 +303,8 @@
     {
       "id": "hypsometric",
       "type": "MapRenderer",
-      "x": 620,
-      "y": 1000,
+      "x": 635,
+      "y": 1221,
       "comment": "Heights in colours from green lowland to brown hills and depths in blues, both with relief",
       "params": {
         "width": "1400",
@@ -339,8 +339,8 @@
     {
       "id": "hypsometric_png",
       "type": "Writer",
-      "x": 960,
-      "y": 1000,
+      "x": 975,
+      "y": 1221,
       "comment": "",
       "params": {
         "path": "out/sea_floor_styles/hypsometric.png"

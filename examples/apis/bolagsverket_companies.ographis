@@ -108,7 +108,7 @@
       "id": "out",
       "type": "Writer",
       "x": 40,
-      "y": 210,
+      "y": 305,
       "comment": "Companies",
       "params": {
         "path": "out/companies.csv"
@@ -118,7 +118,7 @@
       "id": "failed",
       "type": "Writer",
       "x": 320,
-      "y": 210,
+      "y": 305,
       "comment": "Numbers the API did not answer, with the status",
       "params": {
         "path": "out/companies_failed.csv"

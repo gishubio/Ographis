@@ -34,7 +34,7 @@
     {
       "id": "geocode",
       "type": "HttpCaller",
-      "x": 280,
+      "x": 295,
       "y": 20,
       "comment": "Geocode with HERE. Geocoding and Search API v7: the best match for each address in Sweden. The key is under Settings → API connections as HERE, of the kind 'A key only where {{key}} is written'. Get one at platform.here.com",
       "params": {
@@ -48,7 +48,7 @@
     {
       "id": "geo_take",
       "type": "JsonExtractor",
-      "x": 540,
+      "x": 570,
       "y": 20,
       "params": {
         "attribute": "_response",
@@ -80,7 +80,7 @@
     {
       "id": "geo_pts",
       "type": "PointCreator",
-      "x": 800,
+      "x": 845,
       "y": 20,
       "params": {
         "x": "lon",
@@ -92,7 +92,7 @@
     {
       "id": "geo_keep",
       "type": "AttributeKeeper",
-      "x": 1060,
+      "x": 1120,
       "y": 20,
       "params": {
         "keep": "address, found, result_type, score"
@@ -102,7 +102,7 @@
     {
       "id": "geo_out",
       "type": "Writer",
-      "x": 1320,
+      "x": 1395,
       "y": 20,
       "params": {
         "path": "out/here.gpkg",
@@ -114,7 +114,7 @@
       "id": "route",
       "type": "HttpCaller",
       "x": 20,
-      "y": 220,
+      "y": 301,
       "comment": "Car routes. Routing API v8: by car from Drottningtorget to Liseberg on Wednesday morning, with two alternatives, the traffic of that time and the route as a flexible polyline. One request, as nothing comes in",
       "params": {
         "url": "'https://router.hereapi.com/v8/routes?transportMode=car&origin=$(from)&destination=$(to)&departureTime=$(departure)&alternatives=2&return=polyline,summary&apiKey={{key}}'",
@@ -126,8 +126,8 @@
     {
       "id": "routes",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 220,
+      "x": 295,
+      "y": 301,
       "params": {
         "attribute": "_response",
         "path": "routes",
@@ -139,8 +139,8 @@
     {
       "id": "sections",
       "type": "JsonExploder",
-      "x": 540,
-      "y": 220,
+      "x": 570,
+      "y": 301,
       "params": {
         "attribute": "route.sections",
         "path": "",
@@ -151,8 +151,8 @@
     {
       "id": "route_geom",
       "type": "GeometryFromText",
-      "x": 800,
-      "y": 220,
+      "x": 845,
+      "y": 301,
       "comment": "Section as a line. HERE writes its lines as flexible polylines",
       "params": {
         "attribute": "sec.polyline",
@@ -163,8 +163,8 @@
     {
       "id": "route_attrs",
       "type": "AttributeManager",
-      "x": 1060,
-      "y": 220,
+      "x": 1120,
+      "y": 301,
       "params": {
         "attributes": [],
         "create": [
@@ -195,8 +195,8 @@
     {
       "id": "route_keep",
       "type": "AttributeKeeper",
-      "x": 1320,
-      "y": 220,
+      "x": 1395,
+      "y": 301,
       "params": {
         "keep": "alternative, minutes, km, delay_minutes, leaves, arrives"
       },
@@ -205,8 +205,8 @@
     {
       "id": "route_out",
       "type": "Writer",
-      "x": 1580,
-      "y": 220,
+      "x": 1670,
+      "y": 301,
       "params": {
         "path": "out/here.gpkg",
         "layer": "routes"
@@ -217,7 +217,7 @@
       "id": "iso",
       "type": "HttpCaller",
       "x": 20,
-      "y": 420,
+      "y": 673,
       "comment": "Reached by car in 10, 20 and 30 minutes. Isoline Routing API v8: the areas reached from Drottningtorget within 10, 20 and 30 minutes by car, in the traffic of Wednesday morning",
       "params": {
         "url": "'https://isoline.router.hereapi.com/v8/isolines?transportMode=car&origin=$(from)&departureTime=$(departure)&range[type]=time&range[values]=600,1200,1800&apiKey={{key}}'",
@@ -229,8 +229,8 @@
     {
       "id": "isolines",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 420,
+      "x": 295,
+      "y": 673,
       "params": {
         "attribute": "_response",
         "path": "isolines",
@@ -241,8 +241,8 @@
     {
       "id": "iso_polys",
       "type": "JsonExploder",
-      "x": 540,
-      "y": 420,
+      "x": 570,
+      "y": 673,
       "params": {
         "attribute": "iso.polygons",
         "path": "",
@@ -253,8 +253,8 @@
     {
       "id": "iso_geom",
       "type": "GeometryFromText",
-      "x": 800,
-      "y": 420,
+      "x": 845,
+      "y": 673,
       "params": {
         "attribute": "poly.outer",
         "kind": "flexpolyline_area",
@@ -265,8 +265,8 @@
     {
       "id": "iso_attrs",
       "type": "AttributeManager",
-      "x": 1060,
-      "y": 420,
+      "x": 1120,
+      "y": 673,
       "params": {
         "attributes": [],
         "create": [
@@ -281,8 +281,8 @@
     {
       "id": "iso_keep",
       "type": "AttributeKeeper",
-      "x": 1320,
-      "y": 420,
+      "x": 1395,
+      "y": 673,
       "params": {
         "keep": "minutes"
       },
@@ -291,8 +291,8 @@
     {
       "id": "iso_sort",
       "type": "Sorter",
-      "x": 1580,
-      "y": 420,
+      "x": 1670,
+      "y": 673,
       "comment": "Largest first. So that the smaller areas are drawn on top",
       "params": {
         "sort_keys": [
@@ -306,8 +306,8 @@
     {
       "id": "iso_out",
       "type": "Writer",
-      "x": 1840,
-      "y": 420,
+      "x": 1930,
+      "y": 673,
       "params": {
         "path": "out/here.gpkg",
         "layer": "isolines"
@@ -318,7 +318,7 @@
       "id": "disc",
       "type": "HttpCaller",
       "x": 20,
-      "y": 620,
+      "y": 1031,
       "comment": "Pharmacies nearby. Discover in the Geocoding and Search API: places that match a text near a point, here pharmacies (apotek) around Drottningtorget",
       "params": {
         "url": "'https://discover.search.hereapi.com/v1/discover?at=$(from)&q=$(search)&limit=50&lang=sv&apiKey={{key}}'",
@@ -330,8 +330,8 @@
     {
       "id": "places",
       "type": "JsonExploder",
-      "x": 280,
-      "y": 620,
+      "x": 295,
+      "y": 1031,
       "params": {
         "attribute": "_response",
         "path": "items",
@@ -342,8 +342,8 @@
     {
       "id": "place_pts",
       "type": "PointCreator",
-      "x": 540,
-      "y": 620,
+      "x": 570,
+      "y": 1031,
       "params": {
         "x": "item.position.lng",
         "y": "item.position.lat",
@@ -354,8 +354,8 @@
     {
       "id": "place_keep",
       "type": "AttributeKeeper",
-      "x": 800,
-      "y": 620,
+      "x": 845,
+      "y": 1031,
       "params": {
         "keep": "item.title, item.address.label, item.distance, item.categories"
       },
@@ -364,8 +364,8 @@
     {
       "id": "place_out",
       "type": "Writer",
-      "x": 1060,
-      "y": 620,
+      "x": 1120,
+      "y": 1031,
       "params": {
         "path": "out/here.gpkg",
         "layer": "places"
@@ -375,8 +375,8 @@
     {
       "id": "map",
       "type": "MapRenderer",
-      "x": 2100,
-      "y": 320,
+      "x": 2190,
+      "y": 401,
       "params": {
         "width": "1600",
         "crs": "EPSG:3006",
@@ -419,8 +419,8 @@
     {
       "id": "png",
       "type": "Writer",
-      "x": 2360,
-      "y": 320,
+      "x": 2450,
+      "y": 401,
       "params": {
         "path": "out/here.png"
       },
