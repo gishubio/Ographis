@@ -313,8 +313,8 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | khronos_api | 3.1.0 | Apache-2.0 | https://github.com/brendanzab/gl-rs/ |
 | kparse | 3.0.5 | MIT/Apache-2.0 | https://github.com/thscharler/kparse |
 | kurbo | 0.13.1 | Apache-2.0 OR MIT | https://github.com/linebender/kurbo |
-| las | 0.11.2 | MIT | https://github.com/gadomski/las-rs |
-| laz | 0.13.0 | Apache-2.0 | https://github.com/tmontaigu/laz-rs |
+| las | 0.11.3 | MIT | https://github.com/gadomski/las-rs |
+| laz | 0.14.0 | Apache-2.0 | https://github.com/tmontaigu/laz-rs |
 | lazy_static | 1.5.1 | MIT OR Apache-2.0 | https://github.com/rust-lang-nursery/lazy-static.rs |
 | lexical-core | 1.0.6 | MIT/Apache-2.0 | https://github.com/Alexhuszagh/rust-lexical |
 | lexical-parse-float | 1.0.6 | MIT/Apache-2.0 | https://github.com/Alexhuszagh/rust-lexical |
@@ -374,7 +374,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | openusd | 0.9.0 | MIT | https://github.com/mxpv/openusd |
 | ordered-float | 5.5.1 | MIT | https://github.com/reem/rust-ordered-float |
 | owned_ttf_parser | 0.25.3 | Apache-2.0 | https://github.com/alexheretic/owned-ttf-parser |
-| p12-keystore | 0.4.2 | MIT/Apache-2.0 | https://github.com/ancwrd1/p12-keystore |
+| p12-keystore | 0.4.3 | MIT/Apache-2.0 | https://github.com/ancwrd1/p12-keystore |
 | parking_lot | 0.12.5 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | parking_lot_core | 0.9.12 | MIT OR Apache-2.0 | https://github.com/Amanieu/parking_lot |
 | parquet | 60.2.0 | Apache-2.0 | https://github.com/apache/arrow-rs |
@@ -612,7 +612,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | zerovec-derive | 0.11.7 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | zip | 6.0.0 | MIT | https://github.com/zip-rs/zip2.git |
 | zip | 8.6.0 | MIT | https://github.com/zip-rs/zip2 |
-| zip | 9.9.0 | MIT | https://github.com/zip-rs/zip2 |
+| zip | 9.10.0 | MIT | https://github.com/zip-rs/zip2 |
 | zlib-rs | 0.6.9 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
@@ -41947,7 +41947,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### las 0.11.2
+### las 0.11.3
 
 `LICENSE.txt`
 
@@ -41975,7 +41975,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### laz 0.13.0
+### laz 0.14.0
 
 `COPYING`
 
@@ -53883,7 +53883,7 @@ DEALINGS IN THE SOFTWARE.
    END OF TERMS AND CONDITIONS
 ```
 
-### p12-keystore 0.4.2
+### p12-keystore 0.4.3
 
 Licensed under MIT/Apache-2.0. The crate comes without a licence file; the standard texts are at the end.
 
@@ -94155,7 +94155,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### zip 9.9.0
+### zip 9.10.0
 
 `LICENSE`
 

@@ -3,6 +3,11 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.6
+
+- **Dependencies brought up to date** within their versions: zip 9.10, las 0.11.3 with
+  laz 0.14 for point clouds, and p12-keystore 0.4.3.
+
 ## 0.97.5
 
 - **Old maps in Draw map.** Heights as **hills seen from the side** (molehills), larger the

@@ -6682,20 +6682,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "las@0.11.2",
+      "bom-ref": "las@0.11.3",
       "name": "las",
-      "version": "0.11.2",
+      "version": "0.11.3",
       "description": "Reads and writes point clouds stored in the ASPRS las file format.",
       "licenses": [
         {
           "expression": "MIT"
         }
       ],
-      "purl": "pkg:cargo/las@0.11.2",
+      "purl": "pkg:cargo/las@0.11.3",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a8823fdc8209bf345e7ec7586f2e1f5ad0f978899ebb9e637c6d54e0f26cba0b"
+          "content": "799974195021201c8f42115f128c15aa59ea1c18d094528a304e0069adfbdc94"
         }
       ],
       "externalReferences": [
@@ -6707,20 +6707,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "laz@0.13.0",
+      "bom-ref": "laz@0.14.0",
       "name": "laz",
-      "version": "0.13.0",
+      "version": "0.14.0",
       "description": "Rust port of Laszip compression. of the LAS format",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/laz@0.13.0",
+      "purl": "pkg:cargo/laz@0.14.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "5a1bd8242fad6a61a7520b73d072ddf63dff1f3680e3f5c157b1dc6e8e5ab2ec"
+          "content": "0dccd63a9175618371557b3e92b61ab4e7cffb459d8d2d32ec4e39feaddc61b2"
         }
       ],
       "externalReferences": [
@@ -8311,20 +8311,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "p12-keystore@0.4.2",
+      "bom-ref": "p12-keystore@0.4.3",
       "name": "p12-keystore",
-      "version": "0.4.2",
+      "version": "0.4.3",
       "description": "Convenient API to work with PKCS#12 files",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/p12-keystore@0.4.2",
+      "purl": "pkg:cargo/p12-keystore@0.4.3",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "eea566db3bb59e13f5476a86f540a1538b11311f644014e6a3d96307420c9bc4"
+          "content": "3e3deca284d37ac9cda576fccec53919f8d7932c58af3f81ae4632e922c9bff7"
         }
       ],
       "externalReferences": [
@@ -14458,20 +14458,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "zip@9.9.0",
+      "bom-ref": "zip@9.10.0",
       "name": "zip",
-      "version": "9.9.0",
+      "version": "9.10.0",
       "description": "Library to support the reading and writing of zip files.",
       "licenses": [
         {
           "expression": "MIT"
         }
       ],
-      "purl": "pkg:cargo/zip@9.9.0",
+      "purl": "pkg:cargo/zip@9.10.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "07db37dec4a7c468df4723fba4cadb4822d1d0f10dbea367100b6a6881b2a9c9"
+          "content": "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
         }
       ],
       "externalReferences": [
@@ -16846,11 +16846,11 @@
       ]
     },
     {
-      "ref": "las@0.11.2",
+      "ref": "las@0.11.3",
       "dependsOn": [
         "byteorder@1.5.1",
         "chrono@0.4.46",
-        "laz@0.13.0",
+        "laz@0.14.0",
         "log@0.4.35",
         "num-traits@0.2.19",
         "thiserror@2.0.21",
@@ -16858,7 +16858,7 @@
       ]
     },
     {
-      "ref": "laz@0.13.0",
+      "ref": "laz@0.14.0",
       "dependsOn": [
         "byteorder@1.5.1",
         "num-traits@0.2.19"
@@ -17243,7 +17243,7 @@
         "image@0.25.10",
         "kamadak-exif@0.6.2",
         "keyring@3.6.3",
-        "las@0.11.2",
+        "las@0.11.3",
         "meshopt@0.7.0",
         "openusd@0.9.0",
         "parquet@60.2.0",
@@ -17263,7 +17263,7 @@
         "spade@2.15.1",
         "tiny-skia@0.12.0",
         "wkt@0.15.0",
-        "zip@9.9.0"
+        "zip@9.10.0"
       ]
     },
     {
@@ -17275,7 +17275,7 @@
         "geo@0.34.0",
         "icu_locale_core@2.4.0",
         "og-engine@0.97.5",
-        "p12-keystore@0.4.2",
+        "p12-keystore@0.4.3",
         "rayon@1.12.0",
         "rustls-platform-verifier@0.7.1",
         "rustls@0.23.49",
@@ -17333,7 +17333,7 @@
         "strum@0.28.0",
         "thiserror@2.0.21",
         "windows-sys@0.61.2",
-        "zip@9.9.0",
+        "zip@9.10.0",
         "zmij@1.0.23"
       ]
     },
@@ -17350,7 +17350,7 @@
       ]
     },
     {
-      "ref": "p12-keystore@0.4.2",
+      "ref": "p12-keystore@0.4.3",
       "dependsOn": [
         "cbc@0.2.1",
         "cms@0.3.0-rc.2",
@@ -19092,7 +19092,7 @@
       ]
     },
     {
-      "ref": "zip@9.9.0",
+      "ref": "zip@9.10.0",
       "dependsOn": [
         "constant_time_eq@0.6.2",
         "crc32fast@1.5.6",
@@ -19101,7 +19101,7 @@
         "indexmap@2.14.2",
         "memchr@2.8.4",
         "typed-path@0.13.0",
-        "windows-sys@0.61.2",
+        "windows-sys@0.101.0",
         "zeroize@1.9.2",
         "zopfli@0.8.4"
       ]
