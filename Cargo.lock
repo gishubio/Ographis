@@ -1264,9 +1264,9 @@ dependencies = [
 
 [[package]]
 name = "cfb"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fef29b910ef2b9dbecc60168d1568d643c633b0518af970c17e83bd5f6e2c94f"
+checksum = "e248fafff4fe4ec504973c4f6789f29f1b5d5131f2999949abba8e661275d197"
 dependencies = [
  "fnv",
  "uuid",
@@ -5688,12 +5688,12 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rvt"
-version = "0.29.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "148012711d125822d951f56467b6af836e233821b779c73a741fa06cb4f4ebd7"
+checksum = "a9763a70b5a8330eb85fd5c2b1178791b73f6d596c351d4e9cedae13e5f6d038"
 dependencies = [
  "anyhow",
- "cfb 0.16.0",
+ "cfb 0.17.0",
  "clap",
  "earcut",
  "encoding_rs",
