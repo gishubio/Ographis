@@ -2978,9 +2978,9 @@ dependencies = [
 
 [[package]]
 name = "i_float"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ecaff1ce29bcacd72cdf581ba6fce636ef4c4e0b2da7e7846dd0137d98141e2"
+checksum = "f22f48d61ab8407d1764ce387d6688028fb936c9f0e748f41c523ef90a29d449"
 dependencies = [
  "libm",
 ]
@@ -2996,9 +2996,9 @@ dependencies = [
 
 [[package]]
 name = "i_overlay"
-version = "9.3.0"
+version = "9.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a30d80d539888b17422f35c3a7d9ab85d535975860c91cca17d01d24616bc363"
+checksum = "9ea6d146a0109540379a0675cda4672426091ed788416d9e084f4e2d6d24ee7b"
 dependencies = [
  "i_float",
  "i_key_sort",
@@ -4448,7 +4448,7 @@ dependencies = [
  "spade",
  "tiny-skia 0.12.0",
  "wkt",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -4471,7 +4471,7 @@ dependencies = [
  "spreadsheet-ods",
  "umya-spreadsheet",
  "ureq",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
@@ -4541,7 +4541,7 @@ dependencies = [
  "strum 0.28.0",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
- "zip 9.10.0",
+ "zip 9.10.1",
  "zmij",
 ]
 
@@ -8086,9 +8086,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.10.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",
