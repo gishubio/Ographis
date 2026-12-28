@@ -28,7 +28,7 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 # Spreads the shading and rendering of terrain over the cores.
 rayon = "1.12"
 # The cells of H3, the grid of hexagons over the whole earth, in Rust.
-h3o = "0.11"
+h3o = "0.12"
 # Descriptions of web APIs (OpenAPI) are often written in YAML.
 serde_yaml_ng = "0.10"
 e57 = "0.11"
