@@ -1,0 +1,235 @@
+{
+  "format": "ographis/1",
+  "name": "stockholm_population_3d",
+  "nodes": [
+    {
+      "id": "reader_1",
+      "type": "Reader",
+      "name": "Input",
+      "x": 298,
+      "y": 310,
+      "params": {
+        "path": "$(population)",
+        "within": "rectangle",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "within_crs": "EPSG:3006",
+        "keep_download": "true"
+      },
+      "comment": "Inhabitants in squares of 1 km, from the open WFS of SCB",
+      "comment_box": [
+        24.0,
+        -59.0,
+        116.0,
+        42.0
+      ]
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 313,
+      "y": 523,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3006",
+        "kind": "polygon",
+        "name": "Greater Stockholm"
+      },
+      "comment": "Greater Stockholm, in SWEREF 99 TM"
+    },
+    {
+      "id": "clipper_1",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 780,
+      "y": 338,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      }
+    },
+    {
+      "id": "extruder_1",
+      "type": "Extruder",
+      "name": "Extrude",
+      "x": 1062,
+      "y": 340,
+      "params": {
+        "height": "beftotalt"
+      },
+      "comment": "As high as the number of inhabitants",
+      "comment_box": [
+        -27.0,
+        -42.0,
+        162.0,
+        26.0
+      ]
+    },
+    {
+      "id": "scenerenderer_1",
+      "type": "SceneRenderer",
+      "name": "Render 3D scene",
+      "x": 1311,
+      "y": 335,
+      "params": {
+        "background": "clear",
+        "distance": "75000",
+        "frost": "80",
+        "lightning": "storm",
+        "quality": "64",
+        "terrain_colours": "land",
+        "view_azimuth": "165"
+      },
+      "comment": "Render 3D scene",
+      "comment_box": [
+        24.0,
+        -42.0,
+        106.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1586,
+      "y": 339,
+      "params": {
+        "path": "out/stockholm_population_3d.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        78.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "clipper_1",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "clipper_1",
+        "Inside"
+      ],
+      "to": [
+        "extruder_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "extruder_1",
+        "Output"
+      ],
+      "to": [
+        "scenerenderer_1",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "reader_1",
+        "Output"
+      ],
+      "to": [
+        "clipper_1",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "scenerenderer_1",
+        "Image"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 278,
+      "y": 203,
+      "w": 249,
+      "h": 440,
+      "locked": true
+    },
+    {
+      "name": "Prepare for 3D render",
+      "x": 553,
+      "y": 250,
+      "w": 710,
+      "h": 370,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1566,
+      "y": 249,
+      "w": 247,
+      "h": 196,
+      "color": "pink",
+      "locked": true
+    },
+    {
+      "name": "Render",
+      "x": 1291,
+      "y": 245,
+      "w": 247,
+      "h": 341,
+      "locked": true
+    }
+  ],
+  "notes": [
+    {
+      "text": "Task\nRender population statistics in 3D",
+      "x": 832,
+      "y": 109
+    }
+  ],
+  "cache": true,
+  "description": "The inhabitants of Greater Stockholm in 3D: SCB's open population grid of 1 km squares, read from its WFS for a rectangle, each square raised as high as the number of people living in it, and rendered in a thunderstorm. The year of the grid and the rectangle are variables. Needs the internet.",
+  "variables": [
+    {
+      "name": "population",
+      "value": "https://geodata.scb.se/geoserver/stat/wfs?service=WFS&typeName=stat:befolkning_1km_2025"
+    },
+    {
+      "name": "xmin",
+      "value": "640000"
+    },
+    {
+      "name": "ymin",
+      "value": "6545000"
+    },
+    {
+      "name": "xmax",
+      "value": "710000"
+    },
+    {
+      "name": "ymax",
+      "value": "6615000"
+    }
+  ]
+}

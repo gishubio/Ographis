@@ -5,6 +5,11 @@ in later ones; where a tool changed what it does, it says so here.
 
 ## 0.97.7
 
+- **Two more examples in 3D**: `diorama_vastra_gotaland.ographis`, Västra Götaland as a diorama
+  from Lantmäteriet's Topografi 250, and `apis/stockholm_population_3d.ographis`, the people of
+  Greater Stockholm in squares of 1 km from SCB's WFS, raised as high as the number living in each.
+- **Six more pictures in the gallery of the README**: the heat of the West Coast, the North by
+  night, the ice around Antarctica, Gothenburg within its moat and the two above.
 - Libraries brought up to date within their versions: arrow and parquet 60.3, which read and
   write GeoParquet, flate2 1.2, ureq 3.6.1 and p12-keystore 0.4.4. The SBOM and
   THIRD-PARTY-LICENSES.md follow them.

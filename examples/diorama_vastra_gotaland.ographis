@@ -1,0 +1,402 @@
+{
+  "format": "ographis/1",
+  "name": "diorama_vastra_gotaland",
+  "nodes": [
+    {
+      "id": "reader_1",
+      "type": "Reader",
+      "name": "Input",
+      "x": 700,
+      "y": 428,
+      "params": {
+        "layer": [
+          "mark"
+        ],
+        "path": "lantmateriet/mark_sverige.gpkg"
+      },
+      "comment": "Land cover of Topografi 250 from Lantmäteriet\nGeoPackage",
+      "comment_box": [
+        51.0,
+        -62.0,
+        81.0,
+        42.0
+      ]
+    },
+    {
+      "id": "reader_2",
+      "type": "Reader",
+      "name": "Input",
+      "x": 715,
+      "y": 639,
+      "params": {
+        "layer": [
+          "lan"
+        ],
+        "path": "lantmateriet/kommun-lan-rike_aktuell.gpkg"
+      },
+      "comment": "The counties, from Lantmäteriet's Kommun, län och rike\nGeoPackage",
+      "comment_box": [
+        5.0,
+        -56.0,
+        163.0,
+        44.0
+      ]
+    },
+    {
+      "id": "valuefilter_1",
+      "type": "ValueFilter",
+      "name": "Filter by value",
+      "x": 994,
+      "y": 638,
+      "params": {
+        "attribute": "lanskod",
+        "values": [
+          "14"
+        ]
+      },
+      "comment": "Keep Västra Götaland",
+      "comment_box": [
+        -4.0,
+        -44.0,
+        131.0,
+        26.0
+      ]
+    },
+    {
+      "id": "clipper_1",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1247,
+      "y": 637,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      },
+      "comment": "Remove features outside of Västra Götaland"
+    },
+    {
+      "id": "dissolver_1",
+      "type": "Dissolver",
+      "name": "Dissolve",
+      "x": 1502,
+      "y": 642,
+      "params": {
+        "group_by": "objekttyp"
+      },
+      "comment": "One area for each kind of land",
+      "comment_box": [
+        0.0,
+        -44.0,
+        163.0,
+        26.0
+      ]
+    },
+    {
+      "id": "valuemapper_1",
+      "type": "ValueMapper",
+      "name": "Map values",
+      "x": 1777,
+      "y": 642,
+      "params": {
+        "attribute": "objekttyp",
+        "map": [
+          [
+            "Bebyggelse",
+            "Built-up"
+          ],
+          [
+            "Vattendragsyta",
+            "Water"
+          ],
+          [
+            "Ej karterat område",
+            "Unmapped"
+          ],
+          [
+            "Öppen mark",
+            "Open land"
+          ],
+          [
+            "Skog",
+            "Forest"
+          ],
+          [
+            "Hav",
+            "Water"
+          ],
+          [
+            "Sjö",
+            "Water"
+          ]
+        ]
+      },
+      "comment": "Fewer kinds of land for the diorama",
+      "comment_box": [
+        0.0,
+        -60.0,
+        120.0,
+        42.0
+      ]
+    },
+    {
+      "id": "generalizer_1",
+      "type": "Generalizer",
+      "name": "Generalize",
+      "x": 2047,
+      "y": 641,
+      "params": {
+        "tolerance": "500",
+        "topology": "true"
+      },
+      "comment": "Simpler outlines, to 500 m",
+      "comment_box": [
+        55.0,
+        -45.0,
+        73.0,
+        26.0
+      ]
+    },
+    {
+      "id": "dioramamaker_1",
+      "type": "DioramaMaker",
+      "name": "Make diorama",
+      "x": 2330,
+      "y": 624,
+      "params": {
+        "class": "objekttyp",
+        "house_values": "Built-up",
+        "lake_depth": "50",
+        "lake_values": "Water",
+        "pine_values": "Forest",
+        "sheep_values": "Open land",
+        "theme": "pastel",
+        "tree_values": "Forest",
+        "water_values": "Water"
+      },
+      "comment": "Diorama of Västra Götaland",
+      "comment_box": [
+        -8.0,
+        -44.0,
+        163.0,
+        26.0
+      ]
+    },
+    {
+      "id": "scenerenderer_1",
+      "type": "SceneRenderer",
+      "name": "Render 3D scene",
+      "x": 2605,
+      "y": 618,
+      "params": {
+        "background": "sky",
+        "clouds": "00",
+        "distance": "420000",
+        "elevation": "55",
+        "lightning": "storm",
+        "view_azimuth": "185",
+        "wet": "0"
+      },
+      "comment": "From above, with lightning",
+      "comment_box": [
+        35.0,
+        -41.0,
+        87.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2880,
+      "y": 617,
+      "params": {
+        "path": "out/diorama_vastra_gotaland.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        75.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_2",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2882,
+      "y": 804,
+      "params": {
+        "path": "out/diorama_vastra_gotaland.webp"
+      },
+      "comment": "WebP",
+      "comment_box": [
+        68.0,
+        -43.0,
+        47.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "clipper_1",
+        "Inside"
+      ],
+      "to": [
+        "dissolver_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dioramamaker_1",
+        "Diorama"
+      ],
+      "to": [
+        "scenerenderer_1",
+        "Models"
+      ]
+    },
+    {
+      "from": [
+        "dissolver_1",
+        "Dissolved"
+      ],
+      "to": [
+        "valuemapper_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "generalizer_1",
+        "Generalized"
+      ],
+      "to": [
+        "dioramamaker_1",
+        "Areas"
+      ]
+    },
+    {
+      "from": [
+        "reader_1",
+        "Output"
+      ],
+      "to": [
+        "clipper_1",
+        "Clippee"
+      ],
+      "points": [
+        [
+          1103.0,
+          515.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "reader_2",
+        "Output"
+      ],
+      "to": [
+        "valuefilter_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "scenerenderer_1",
+        "Image"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "scenerenderer_1",
+        "Image"
+      ],
+      "to": [
+        "writer_2",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "valuefilter_1",
+        "14"
+      ],
+      "to": [
+        "clipper_1",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "valuemapper_1",
+        "Output"
+      ],
+      "to": [
+        "generalizer_1",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Input",
+      "x": 665,
+      "y": 317,
+      "w": 277,
+      "h": 476,
+      "locked": true
+    },
+    {
+      "name": "Prepare data for diorama and 3D render",
+      "x": 970,
+      "y": 531,
+      "w": 1304,
+      "h": 255,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Render",
+      "x": 2302,
+      "y": 529,
+      "w": 530,
+      "h": 340,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 2860,
+      "y": 527,
+      "w": 249,
+      "h": 391,
+      "color": "pink",
+      "locked": true
+    }
+  ],
+  "notes": [
+    {
+      "text": "Task\nCreate a diorama 3D render of Västra Götaland, Sweden",
+      "x": 1552,
+      "y": 283,
+      "w": 368.0,
+      "h": 16.0
+    }
+  ],
+  "cache": true,
+  "description": "A diorama of Västra Götaland in 3D, as a toy in a thunderstorm: the land cover of Lantmäteriet's Topografi 250 cut to the county, its kinds of land made into a few (built-up, water, open land, forest), simplified and made into terraces with trees, houses and sheep, then rendered from above in pastel colours. Reads two GeoPackages of Lantmäteriet's open data, downloaded from Geotorget (a free account), into the folder lantmateriet beside the model: Topografi 250 (mark_sverige.gpkg) and Kommun, län och rike (kommun-lan-rike_aktuell.gpkg)."
+}

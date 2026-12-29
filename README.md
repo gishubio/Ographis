@@ -82,6 +82,18 @@ Click a picture to see it in full.
     <td><img src="docs/images/lofoten_3d.webp" alt="The mountains of Moskenesøya in Lofoten in 3D in a low evening sun, rising straight from the sea"><br><sub>Lofoten in 3D, from the heights of Kartverket and the depths of EMODnet · <code>lofoten.ographis</code></sub></td>
   </tr>
   <tr>
+    <td><img src="docs/images/heat_of_the_west_coast.webp" alt="How warm the ground was from Gothenburg to Ringhals on a summer day, from deep blue over the sea to pale yellow over the harbour and the warehouses of Hisingen, with notes and the names of the towns"><br><sub>The heat of the West Coast in the thermal infrared of Landsat · <code>heat_of_the_west_coast.ographis</code></sub></td>
+    <td><img src="docs/images/the_north_by_night.webp" alt="The Nordic and Baltic countries at night from space, the cities and the coast of Norrland as points of light, the mountains dark, with notes and the names of the larger cities"><br><sub>The North by night, from NASA's Black Marble · <code>the_north_by_night.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/ice_around_antarctica.webp" alt="48 small maps of the sea ice around Antarctica, one for each February from 1979 to 2026, in shades of blue by how much of the sea is ice, with the usual edge of 1981–2010 dashed"><br><sub>The sea ice around Antarctica every February since 1979, from NSIDC · <code>ice_around_antarctica.ographis</code></sub></td>
+    <td><img src="docs/images/gothenburg_map.webp" alt="A detailed map of the old town of Gothenburg within its moat, with buildings in 2.5D, landmarks, the ships of the maritime museum, an inset, a grid and an index of the streets"><br><sub>Gothenburg within its moat, with an index of its streets · <code>gothenburg.ographis</code></sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/diorama_vastra_gotaland.webp" alt="Västra Götaland as a toy diorama on a green ground, with terraces, forests of small trees, towns, lakes and the sea, lit by lightning"><br><sub>Västra Götaland as a diorama, from Lantmäteriet's Topografi 250 · <code>diorama_vastra_gotaland.ographis</code></sub></td>
+    <td><img src="docs/images/stockholm_population_3d.webp" alt="The squares of 1 km of Greater Stockholm raised in grey as high as the number of people living in them, highest in the inner city, in the light of a thunderstorm"><br><sub>The people of Greater Stockholm in 3D, from SCB's open grid · <code>stockholm_population_3d.ographis</code></sub></td>
+  </tr>
+  <tr>
     <td colspan="2"><img src="docs/images/life_expectancy.webp" alt="A world map of life expectancy at birth by country, in seven classes, from the World Bank"><br><sub>Life expectancy at birth, read from the API of the World Bank · <code>life_expectancy.ographis</code></sub></td>
   </tr>
 </table>
