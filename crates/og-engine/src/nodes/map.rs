@@ -5,6 +5,8 @@ use super::*;
 
 // ---------- Draw map (MapRenderer) ----------
 
+const MULTIPLES_ORDER: &[(&str, &str)] = &[("name", "By name"), ("data", "As they come")];
+
 pub(super) const MAP_BACKGROUNDS: &[(&str, &str)] = &[
     ("#ffffff", "White"),
     ("none", "See-through"),
@@ -17,7 +19,7 @@ pub(super) const MAP_BACKGROUNDS: &[(&str, &str)] = &[
 
 /// The background maps to choose from: those built in, and the user's own by their names
 /// written in the field.
-pub(super) const BASEMAPS: &[(&str, &str)] = &[("osm", "OpenStreetMap"), ("own", "One of my own, or an address")];
+pub(super) const BASEMAPS: &[(&str, &str)] = &[("osm", "OpenStreetMap"), ("openfreemap", "OpenFreeMap"), ("own", "One of my own, or an address")];
 
 pub(super) const LEGEND_PLACES: &[(&str, &str)] = &[
     ("none", "None"),
@@ -477,6 +479,13 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
     },
     ParamSpec { key: "multiples_columns", label: "Maps across", kind: ParamKind::Text, default: "", hint: "Empty: as many as make a square" },
     ParamSpec {
+        key: "multiples_order",
+        label: "In the order",
+        kind: ParamKind::Choice(MULTIPLES_ORDER),
+        default: "name",
+        hint: "Of the values: by name, numbers by their size, or as they first come in the layer, such as a Tuesday before a Sunday",
+    },
+    ParamSpec {
         key: "atlas_by",
         label: "A page for each feature, named by",
         kind: ParamKind::Text,
@@ -638,6 +647,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "casing_width",
     "chart",
     "chart_of",
+    "chart_colours",
     "chart_size",
     "chart_size_by",
     "classes",
@@ -646,9 +656,12 @@ pub const LAYER_KEYS: &[&str] = &[
     "color_values",
     "color_by2",
     "bivariate",
+    "breaks",
     "dash",
     "dots_by",
     "dots_per",
+    "empty_colour",
+    "empty_label",
     "fill",
     "from",
     "gap",
@@ -737,6 +750,7 @@ pub const LAYER_KEYS: &[&str] = &[
     "stroke",
     "tanaka",
     "taper",
+    "unit",
     "compass",
     "compass_lines",
     "tunnel_where",
@@ -856,6 +870,10 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 ramp: text("ramp"),
                 classes: num("classes", 5.0).clamp(1.0, 12.0) as usize,
                 method: text("method"),
+                breaks: r.get("breaks").map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string())).unwrap_or_default(),
+                unit: text("unit"),
+                empty_label: text("empty_label"),
+                empty_colour: text("empty_colour"),
                 order: text("order"),
                 order_by: text("order_by"),
                 cluster: num("cluster", 0.0).max(0.0) as f32,
@@ -950,6 +968,11 @@ pub fn map_layers(params: &Params) -> Vec<MapLayer> {
                 of: match r.get("chart_of") {
                     Some(serde_json::Value::Array(a)) => a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect(),
                     Some(serde_json::Value::String(t)) => t.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect(),
+                    _ => Vec::new(),
+                },
+                colours: match r.get("chart_colours") {
+                    Some(serde_json::Value::Array(a)) => a.iter().map(|v| v.as_str().unwrap_or_default().trim().to_string()).collect(),
+                    Some(serde_json::Value::String(t)) => t.split(',').map(|x| x.trim().to_string()).collect(),
                     _ => Vec::new(),
                 },
                 size: num("chart_size", 40.0).clamp(4.0, 500.0) as f32,
@@ -1123,6 +1146,10 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                     ("color_by", &t.color_by),
                     ("ramp", &t.ramp),
                     ("method", &t.method),
+                    ("breaks", &t.breaks),
+                    ("unit", &t.unit),
+                    ("empty_label", &t.empty_label),
+                    ("empty_colour", &t.empty_colour),
                     ("order", &t.order),
                     ("order_by", &t.order_by),
                     ("color_by2", &t.color_by2),
@@ -1249,6 +1276,9 @@ pub fn map_layers_json(rows: &[MapLayer]) -> serde_json::Value {
                 if !r.chart.kind.is_empty() {
                     o["chart"] = serde_json::json!(r.chart.kind);
                     o["chart_of"] = serde_json::json!(r.chart.of);
+                    if r.chart.colours.iter().any(|c| !c.is_empty()) {
+                        o["chart_colours"] = serde_json::json!(r.chart.colours);
+                    }
                     o["chart_size"] = serde_json::json!(r.chart.size);
                     if !r.chart.size_by.is_empty() {
                         o["chart_size_by"] = serde_json::json!(r.chart.size_by);
@@ -1926,7 +1956,14 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let (backdrop, attribution) = match chosen.as_str() {
         "map" | "picture" => {
             let layers: Vec<(&Table, crate::mapdraw::LayerStyle)> = tables.iter().map(|(t, s)| (t.as_ref(), s.clone())).collect();
-            let frame = crate::mapdraw::frame_in(&layers, width, margin, fixed)?;
+            // Maps side by side are each about as wide as the picture over the maps across, and
+            // the background is fetched for that, so that its names keep their size.
+            let across = if p.get("multiples_by").is_some_and(|a| !a.trim().is_empty()) {
+                number_param(p, "multiples_columns", "Maps across")?.unwrap_or(2.0).clamp(1.0, 12.0)
+            } else {
+                1.0
+            };
+            let frame = crate::mapdraw::frame_in(&layers, ((width as f64 / across).round() as u32).max(40), margin, fixed)?;
             let fade = (number_param(p, "background_fade", "Paler by %")?.unwrap_or(0.0).clamp(0.0, 100.0) / 100.0) as f32;
             if chosen == "map" {
                 let which = p.get("basemap").unwrap_or_else(|| "osm".into());
@@ -2083,6 +2120,8 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         map_font: p.get("map_font").filter(|f| !f.trim().is_empty()).map(|f| ctx.resolve(&f).to_string_lossy().into_owned()).unwrap_or_default(),
         notes: notes_of(&p.exact("notes"))?,
         notes_size: (number_param(p, "notes_size", "Notes size in %")?.unwrap_or(100.0).clamp(30.0, 400.0) / 100.0) as f32,
+        dark: background.is_some_and(|[r, g, b, a]| a >= 128 && (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32) < 110.0)
+            || backdrop.as_ref().is_some_and(is_dark_picture),
         scale_style: p.get("scale_style").unwrap_or_default(),
         scale_parts: number_param(p, "scale_parts", "Fields of the scale bar")?.map_or(4, |n| n.clamp(1.0, 10.0) as usize),
         scale_unit: p.get("scale_unit").unwrap_or_default(),
@@ -2345,7 +2384,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             .find_map(|(li, (t, _))| t.field_index(attr).map(|k| (li, k)))
             .ok_or_else(|| GbError(format!("None of the layers has an attribute {}. Choose one that the layers have.", attr)))
     };
-    if (multiples.is_some() || atlas.is_some()) && matches!(chosen.as_str(), "map" | "picture") {
+    if atlas.is_some() && matches!(chosen.as_str(), "map" | "picture") {
         ctx.notes.warn("The background map is drawn on a single map only, so these maps are drawn without it.");
     }
     // A globe is in metres from its middle, not in a coordinate system of its own.
@@ -2354,20 +2393,28 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let (li, k) = layer_with(attr)?;
         let t = req.layers[li].0;
         let mut values: Vec<String> = t.features.iter().map(|f| f.attrs[k].to_text()).filter(|v| !v.trim().is_empty()).collect();
-        values.sort_by(|a, b| {
-            let (x, y) = (parse_number(a), parse_number(b));
-            match (x, y) {
-                (Some(x), Some(y)) => x.total_cmp(&y),
-                _ => crate::nodes::alphabetical(a).cmp(&crate::nodes::alphabetical(b)),
-            }
-        });
-        values.dedup();
+        if p.get("multiples_order").as_deref() == Some("data") {
+            // As they first come.
+            let mut seen = std::collections::HashSet::new();
+            values.retain(|v| seen.insert(v.clone()));
+        } else {
+            values.sort_by(|a, b| {
+                let (x, y) = (parse_number(a), parse_number(b));
+                match (x, y) {
+                    (Some(x), Some(y)) => x.total_cmp(&y),
+                    _ => crate::nodes::alphabetical(a).cmp(&crate::nodes::alphabetical(b)),
+                }
+            });
+            values.dedup();
+        }
         if values.is_empty() {
             return err(format!("{} has no values to draw a map for.", attr));
         }
-        if values.len() > 36 {
-            ctx.notes.warn(format!("{} has {} values: the first 36 are drawn.", attr, values.len()));
-            values.truncate(36);
+        // As many as a poster has room for: a year of each of half a century, eight by eight.
+        const MOST_MAPS: usize = 64;
+        if values.len() > MOST_MAPS {
+            ctx.notes.warn(format!("{} has {} values: the first {} are drawn.", attr, values.len(), MOST_MAPS));
+            values.truncate(MOST_MAPS);
         }
         let values: Vec<(String, Vec<bool>)> = values
             .into_iter()
@@ -2379,7 +2426,10 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         let columns = number_param(p, "multiples_columns", "Maps across")?.map_or(0, |c| c.clamp(1.0, 12.0) as usize);
         ctx.notes.info(format!("{} maps, one for each {}", values.len(), attr));
         georeferenced = false;
-        crate::mapdraw::draw_multiples(&req, &crate::mapdraw::Multiples { layer: li, values, columns }, &|| gate.going())?
+        // Every other layer with the attribute is split by it too.
+        let also: Vec<(usize, usize)> =
+            req.layers.iter().enumerate().filter(|(i, _)| *i != li).filter_map(|(i, (t, _))| t.field_index(attr).map(|k| (i, k))).collect();
+        crate::mapdraw::draw_multiples(&req, &crate::mapdraw::Multiples { layer: li, values, columns, also }, &|| gate.going())?
     } else if let Some(attr) = &frames_by {
         draw_frames(&req, attr, ctx)?
     } else if let Some(attr) = &atlas {
@@ -2495,6 +2545,18 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
 /// left out for want of room, and, when it is to be checked before print, what may not
 /// come out well on paper. Sizes are as they are given, which is their size on paper for
 /// print, and at 96 to the inch for a map in pixels.
+/// Whether a picture under the map is dark on the whole, such as the lights of the earth at
+/// night: then the notes, the scale bar and the rest are drawn light on dark too.
+fn is_dark_picture(img: &crate::model::RasterImage) -> bool {
+    let step = (img.rgba.len() / 4 / 20_000).max(1);
+    let (mut sum, mut n) = (0.0f64, 0u64);
+    for px in img.rgba.as_chunks::<4>().0.iter().step_by(step).filter(|p| p[3] > 0) {
+        sum += 0.299 * px[0] as f64 + 0.587 * px[1] as f64 + 0.114 * px[2] as f64;
+        n += 1;
+    }
+    n > 0 && sum / (n as f64) < 70.0
+}
+
 fn report_checks(p: &P, req: &crate::mapdraw::Request, rows: &[(&Part, &MapLayer)], ctx: &mut NodeCtx) {
     let simplified = req.furniture.simplified.lock().map(|c| *c).unwrap_or_default();
     if simplified.0 > 0 {
@@ -3267,6 +3329,11 @@ fn inset_area(tables: &[(std::borrow::Cow<Table>, crate::mapdraw::LayerStyle)], 
 }
 
 /// The colours of the slices and bars of charts on a map, in turn.
+/// The colour a chart on the map gives its slice or bar number `i` when none is set.
+pub fn map_chart_colour(i: usize) -> [u8; 4] {
+    chart_colours().nth(i).unwrap_or([0x55, 0x55, 0x55, 255])
+}
+
 fn chart_colours() -> impl Iterator<Item = [u8; 4]> {
     crate::chart::COLOURS.iter().filter(|c| c.0 != "grey").map(|c| [c.2[0], c.2[1], c.2[2], 255]).cycle()
 }
@@ -3301,7 +3368,15 @@ fn prepare_charts(t: &Table, spec: &crate::mapdraw::ChartSpec) -> Result<Option<
     let most = by.iter().copied().fold(0.0, f64::max);
     let sizes = by.iter().map(|b| if most > 0.0 { spec.size * (b / most).sqrt() as f32 } else { spec.size }).collect();
     let top = values.iter().flatten().copied().fold(0.0, f64::max);
-    Ok(Some(crate::mapdraw::MapCharts { kind: spec.kind.clone(), values, sizes, colours: chart_colours().take(spec.of.len().max(1)).collect(), top }))
+    // The colours given, and one chosen for each without.
+    let mut colours: Vec<[u8; 4]> = chart_colours().take(spec.of.len().max(1)).collect();
+    for (i, own) in spec.colours.iter().enumerate().take(colours.len()) {
+        if !own.is_empty() {
+            colours[i] =
+                crate::mapdraw::parse_color(own).map_err(|e| GbError(format!("The colour of {} in the charts: {}", spec.of[i], e)))?.unwrap_or([0, 0, 0, 0]);
+        }
+    }
+    Ok(Some(crate::mapdraw::MapCharts { kind: spec.kind.clone(), values, sizes, colours, top, names: spec.of.clone() }))
 }
 
 /// The icon of each feature of a layer, from the name given or from an attribute.
@@ -3547,5 +3622,21 @@ mod template_tests {
         assert_eq!(mgrs_square(18, 323_487.0, 4_306_483.0), "UJ");
         assert_eq!(mgrs_square(33, 418_200.0, 6_474_300.0), "VE");
         assert_eq!((utm_band(38.9), utm_band(58.4), utm_band(-33.9)), ('S', 'V', 'H'));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model::RasterImage;
+
+    /// The lights of the earth at night are a dark picture; a map of the day is not.
+    #[test]
+    fn a_picture_of_the_night_counts_as_dark() {
+        let pic = |c: [u8; 4]| RasterImage { width: 10, height: 10, rgba: c.repeat(100), geotransform: [0.0, 1.0, 0.0, 10.0, 0.0, -1.0], vector: None };
+        let mut night = pic([8, 10, 30, 255]);
+        night.rgba[..8].copy_from_slice(&[255, 220, 150, 255, 255, 220, 150, 255]);
+        assert!(super::is_dark_picture(&night));
+        assert!(!super::is_dark_picture(&pic([230, 225, 210, 255])));
+        assert!(!super::is_dark_picture(&pic([0, 0, 0, 0])), "nothing to see is not dark");
     }
 }

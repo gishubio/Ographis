@@ -238,7 +238,7 @@ fn a_profile_is_coloured_by_the_areas_it_crosses() {
 }
 
 /// Every model under a folder, and the folders in it.
-fn models_in(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+pub(super) fn models_in(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
         if path.is_dir() {

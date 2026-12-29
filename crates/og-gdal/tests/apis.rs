@@ -569,11 +569,24 @@ fn statistics_geometry_as_text_time_series_and_stac() {
             let feats = if second { item("S2B_2", 12.0) } else { format!("{}, {}", item("S2A_1", 11.0), item("S2A_2", 12.0)) };
             (200, vec![], format!(r#"{{"type": "FeatureCollection", "features": [{feats}], "links": [{{"rel": "self", "href": "x"}}{next}]}}"#))
         }
+        // As Planetary Computer: files in Azure, read with a token of each collection.
+        "/pc/api/stac/v1/search" => (
+            200,
+            vec![],
+            r#"{"type": "FeatureCollection", "features": [{"type": "Feature", "id": "LC09_1", "collection": "landsat-c2-l2",
+                "geometry": {"type": "Polygon", "coordinates": [[[11,57],[12,57],[12,58],[11,58],[11,57]]]},
+                "properties": {"datetime": "2026-07-01T10:20:00Z"},
+                "assets": {"lwir11": {"href": "https://landsateuwest.blob.core.windows.net/landsat-c2/LC09_1_ST_B10.TIF"},
+                           "rendered_preview": {"href": "https://planetarycomputer.example/preview.png"}}}], "links": []}"#
+                .into(),
+        ),
+        "/pc/api/sas/v1/token/landsat-c2-l2" => (200, vec![], r#"{"msft:expiry": "2026-07-01T12:00:00Z", "token": "st=2026&sig=abc%3D"}"#.into()),
         _ => (404, vec![], "{}".into()),
     }));
     let ws = model(
         &format!(
             r#"{{"id": "scb", "type": "HttpCaller", "params": {{"url": "{u}/scb"}}}},
+               {{"id": "pc", "type": "StacSearch", "params": {{"url": "{u}/pc/api/stac/v1", "collections": "landsat-c2-l2", "bbox": "11.8, 57.6, 12.1, 57.8"}}}},
                {{"id": "stat", "type": "JsonStatReader", "params": {{"attribute": "_response"}}}},
                {{"id": "wide", "type": "JsonStatReader", "params": {{"attribute": "_response", "columns_from": "Tid", "labels": "false"}}}},
                {{"id": "file", "type": "Reader", "params": {{"path": "{u}/scb"}}}},
@@ -628,6 +641,13 @@ fn statistics_geometry_as_text_time_series_and_stac() {
     let lines = r.output("lines", "Output").unwrap();
     assert_eq!(lines.len(), 1);
     assert_eq!(col(lines, "points"), [Value::Int(3)]);
+    // The files of Planetary Computer signed with the token of their collection, and the
+    // rest left as they are.
+    let pc = r.output("pc", "Items").unwrap();
+    assert_eq!(col(pc, "asset_lwir11")[0], Value::Text("https://landsateuwest.blob.core.windows.net/landsat-c2/LC09_1_ST_B10.TIF?st=2026&sig=abc%3D".into()));
+    assert_eq!(col(pc, "asset_rendered_preview")[0], Value::Text("https://planetarycomputer.example/preview.png".into()));
+    // Element 84's are not.
+    assert!(!log.lock().unwrap().iter().any(|q| q.route().starts_with("/stac/sas")));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1715,6 +1735,188 @@ fn a_coverage_of_a_wcs_is_read_within_a_rectangle() {
         assert!(size("WIDTH=") <= 101 && size("HEIGHT=") <= 101, "{}", a);
     }
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A WCS of version 2.0.1 in latitude and longitude, latitude first, as EMODnet Bathymetry
+/// answers: a part that is empty or outside the coverage is refused with a 404, as there. The
+/// coverage is 200 × 100 cells of 0.01°, from 12° to 14° east and 67.5° to 68.5° north, and
+/// each cell holds its longitude times 100.
+fn wcs2_server() -> (String, Arc<Mutex<Vec<String>>>) {
+    const CAP: &str = r#"<?xml version="1.0" encoding="UTF-8"?><wcs:Capabilities xmlns:wcs="http://www.opengis.net/wcs/2.0" xmlns:ows="http://www.opengis.net/ows/2.0" xmlns:xlink="http://www.w3.org/1999/xlink" version="2.0.1">
+<ows:ServiceIdentification><ows:Title>Depths</ows:Title><ows:ServiceType>urn:ogc:service:wcs</ows:ServiceType><ows:ServiceTypeVersion>2.0.1</ows:ServiceTypeVersion></ows:ServiceIdentification>
+<ows:OperationsMetadata><ows:Operation name="GetCapabilities"><ows:DCP><ows:HTTP><ows:Get xlink:href="BASE?"/></ows:HTTP></ows:DCP></ows:Operation>
+<ows:Operation name="DescribeCoverage"><ows:DCP><ows:HTTP><ows:Get xlink:href="BASE?"/></ows:HTTP></ows:DCP></ows:Operation>
+<ows:Operation name="GetCoverage"><ows:DCP><ows:HTTP><ows:Get xlink:href="BASE?"/></ows:HTTP></ows:DCP></ows:Operation></ows:OperationsMetadata>
+<wcs:ServiceMetadata><wcs:formatSupported>image/tiff</wcs:formatSupported></wcs:ServiceMetadata>
+<wcs:Contents><wcs:CoverageSummary><ows:Title>Mean depth</ows:Title><wcs:CoverageId>depth__mean</wcs:CoverageId><wcs:CoverageSubtype>RectifiedGridCoverage</wcs:CoverageSubtype>
+<ows:WGS84BoundingBox><ows:LowerCorner>12.0 67.5</ows:LowerCorner><ows:UpperCorner>14.0 68.5</ows:UpperCorner></ows:WGS84BoundingBox></wcs:CoverageSummary></wcs:Contents></wcs:Capabilities>"#;
+    const DESC: &str = r#"<?xml version="1.0" encoding="UTF-8"?><wcs:CoverageDescriptions xmlns:wcs="http://www.opengis.net/wcs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:gmlcov="http://www.opengis.net/gmlcov/1.0" xmlns:swe="http://www.opengis.net/swe/2.0">
+<wcs:CoverageDescription gml:id="depth__mean"><gml:boundedBy><gml:Envelope srsName="http://www.opengis.net/def/crs/EPSG/0/4326" axisLabels="Lat Long" uomLabels="Deg Deg" srsDimension="2">
+<gml:lowerCorner>67.5 12.0</gml:lowerCorner><gml:upperCorner>68.5 14.0</gml:upperCorner></gml:Envelope></gml:boundedBy><wcs:CoverageId>depth__mean</wcs:CoverageId>
+<gml:coverageFunction><gml:GridFunction><gml:sequenceRule axisOrder="+2 +1">Linear</gml:sequenceRule><gml:startPoint>0 0</gml:startPoint></gml:GridFunction></gml:coverageFunction>
+<gml:domainSet><gml:RectifiedGrid gml:id="grid00__depth__mean" dimension="2"><gml:limits><gml:GridEnvelope><gml:low>0 0</gml:low><gml:high>199 99</gml:high></gml:GridEnvelope></gml:limits>
+<gml:axisLabels>i j</gml:axisLabels><gml:origin><gml:Point gml:id="p00" srsName="http://www.opengis.net/def/crs/EPSG/0/4326"><gml:pos>68.495 12.005</gml:pos></gml:Point></gml:origin>
+<gml:offsetVector srsName="http://www.opengis.net/def/crs/EPSG/0/4326">0.0 0.01</gml:offsetVector><gml:offsetVector srsName="http://www.opengis.net/def/crs/EPSG/0/4326">-0.01 0.0</gml:offsetVector></gml:RectifiedGrid></gml:domainSet>
+<gmlcov:rangeType><swe:DataRecord><swe:field name="Depth"><swe:Quantity><swe:uom code="m"/></swe:Quantity></swe:field></swe:DataRecord></gmlcov:rangeType>
+<wcs:ServiceParameters><wcs:CoverageSubtype>RectifiedGridCoverage</wcs:CoverageSubtype><wcs:nativeFormat>image/tiff</wcs:nativeFormat></wcs:ServiceParameters></wcs:CoverageDescription></wcs:CoverageDescriptions>"#;
+    const EMPTY: &str = r#"<?xml version="1.0" encoding="UTF-8"?><ows:ExceptionReport xmlns:ows="http://www.opengis.net/ows/2.0" version="2.0.0"><ows:Exception exceptionCode="InvalidSubsetting"><ows:ExceptionText>Empty intersection after subsetting</ows:ExceptionText></ows:Exception></ows:ExceptionReport>"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}/wcs", listener.local_addr().unwrap());
+    let log = Arc::new(Mutex::new(Vec::new()));
+    let kept = log.clone();
+    let here = base.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let (kept, here) = (kept.clone(), here.clone());
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stream.try_clone().unwrap());
+                let mut first = String::new();
+                if reader.read_line(&mut first).unwrap_or(0) == 0 {
+                    return;
+                }
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let path = first.split_whitespace().nth(1).unwrap_or("/").replace("%28", "(").replace("%29", ")").replace("%2C", ",");
+                kept.lock().unwrap().push(path.clone());
+                let pairs: Vec<(String, String)> = path
+                    .split_once('?')
+                    .map(|(_, q)| q.split('&').filter_map(|kv| kv.split_once('=')).map(|(k, v)| (k.to_lowercase(), v.to_string())).collect())
+                    .unwrap_or_default();
+                let get = |k: &str| pairs.iter().find(|(key, _)| key == k).map(|(_, v)| v.to_lowercase());
+                let subset = |axis: &str| {
+                    pairs.iter().filter(|(k, _)| k == "subset").find_map(|(_, v)| {
+                        let inner = v.strip_prefix(axis)?.strip_prefix('(')?.strip_suffix(')')?;
+                        let (a, b) = inner.split_once(',')?;
+                        Some((a.parse::<f64>().ok()?, b.parse::<f64>().ok()?))
+                    })
+                };
+                let (status, kind, body): (&str, &str, Vec<u8>) = match get("request").as_deref() {
+                    Some("getcapabilities") => ("200 OK", "text/xml", CAP.replace("BASE", &here).into_bytes()),
+                    Some("describecoverage") => ("200 OK", "text/xml", DESC.as_bytes().to_vec()),
+                    Some("getcoverage") => match (subset("Long"), subset("Lat")) {
+                        (Some((x0, x1)), Some((y0, y1))) if x1 > x0 && y1 > y0 && x0 >= 11.999 && x1 <= 14.001 && y0 >= 67.499 && y1 <= 68.501 => {
+                            let scaled = pairs.iter().find(|(k, _)| k == "scalesize").map(|(_, v)| v.clone());
+                            let size = |axis: &str, native: f64| {
+                                scaled
+                                    .as_deref()
+                                    .and_then(|v| v.split(',').find_map(|p| p.strip_prefix(axis)?.strip_prefix('(')?.strip_suffix(')')?.parse::<usize>().ok()))
+                                    .unwrap_or((native / 0.01).round().max(1.0) as usize)
+                            };
+                            let (w, h) = (size("i", x1 - x0), size("j", y1 - y0));
+                            let (dx, dy) = ((x1 - x0) / w as f64, (y1 - y0) / h as f64);
+                            let values: Vec<f32> = (0..w * h).map(|i| ((x0 + ((i % w) as f64 + 0.5) * dx) * 100.0) as f32).collect();
+                            let file = std::env::temp_dir().join(format!("og-wcs2-{}-{}.tif", std::process::id(), kept.lock().unwrap().len()));
+                            {
+                                let driver = gdal::DriverManager::get_driver_by_name("GTiff").unwrap();
+                                let mut ds = driver.create_with_band_type::<f32, _>(&file, w, h, 1).unwrap();
+                                ds.set_geo_transform(&[x0, dx, 0.0, y1, 0.0, -dy]).unwrap();
+                                let mut srs = gdal::spatial_ref::SpatialRef::from_epsg(4326).unwrap();
+                                srs.set_axis_mapping_strategy(gdal::spatial_ref::AxisMappingStrategy::TraditionalGisOrder);
+                                ds.set_spatial_ref(&srs).unwrap();
+                                let mut buf = gdal::raster::Buffer::new((w, h), values);
+                                ds.rasterband(1).unwrap().write((0, 0), (w, h), &mut buf).unwrap();
+                            }
+                            let bytes = std::fs::read(&file).unwrap();
+                            let _ = std::fs::remove_file(&file);
+                            ("200 OK", "image/tiff", bytes)
+                        }
+                        _ => ("404 Not Found", "application/xml", EMPTY.as_bytes().to_vec()),
+                    },
+                    _ => ("400 Bad Request", "text/plain", b"?".to_vec()),
+                };
+                let mut s = stream;
+                let _ = write!(s, "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, kind, body.len());
+                let _ = s.write_all(&body);
+            });
+        }
+    });
+    (base, log)
+}
+
+#[test]
+fn a_coverage_of_a_wcs_2_with_latitude_first_is_read() {
+    let dir = tmp("wcs2");
+    let b = GdalBackend::new();
+    let (url, log) = wcs2_server();
+    let ws = model(
+        &format!(
+            r#"{{"id": "depth", "type": "Reader", "params": {{"path": "{u}?service=WCS&version=2.0.1&coverage=depth__mean", "web_as": "wcs", "raster_as": "grid",
+                  "within": "rectangle", "min_x": "12.5", "min_y": "67.8", "max_x": "13.0", "max_y": "68.0", "crs": "EPSG:4326"}}}}"#,
+            u = url
+        ),
+        "",
+    );
+    let r = run(&ws, Some(&b), &dir);
+    let grid = r.output("depth", "Output").unwrap_or_else(|| panic!("{:?}", r.nodes["depth"].error)).grid.clone().expect("a grid");
+    assert_eq!(grid.crs, Some(4326));
+    // 50 × 20 cells of 0.01°, west to east from 12.5°, each with its longitude; a row more
+    // where 0.2° is not quite 20 cells of 0.01 in binary.
+    assert!(grid.width == 50 && (20..=21).contains(&grid.height), "{} {} {:?}", grid.width, grid.height, grid.geotransform);
+    assert!((grid.geotransform[0] - 12.5).abs() < 1e-6 && (grid.geotransform[3] - 68.0).abs() < 1e-6, "{:?}", grid.geotransform);
+    assert!((grid.values[0] - 1250.5).abs() < 0.1 && (grid.values[49] - 1299.5).abs() < 0.1, "{} {}", grid.values[0], grid.values[49]);
+    // GDAL first asked in the wrong order and was refused; then in the right one, and what it
+    // said of the first is not a warning of the run.
+    assert!(r.nodes["depth"].warnings.is_empty(), "{:?}", r.nodes["depth"].warnings);
+    let asked: Vec<String> = log.lock().unwrap().iter().filter(|p| p.to_lowercase().contains("request=getcoverage")).cloned().collect();
+    assert!(asked.len() >= 2, "{:?}", asked);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_background_map_of_vector_tiles_is_drawn_from_its_tilejson() {
+    // A service as OpenFreeMap: a TileJSON that says where the tiles are and how deep they go,
+    // and one tile at level 10, which all the nearer pictures are drawn from.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let log = Arc::new(Mutex::new(Vec::<String>::new()));
+    let (kept, here) = (log.clone(), base.clone());
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            if reader.read_line(&mut first).unwrap_or(0) == 0 {
+                continue;
+            }
+            loop {
+                let mut line = String::new();
+                if reader.read_line(&mut line).unwrap_or(0) == 0 || line == "\r\n" {
+                    break;
+                }
+            }
+            let path = first.split_whitespace().nth(1).unwrap_or("/").to_string();
+            kept.lock().unwrap().push(path.clone());
+            let (status, body) = match path.as_str() {
+                "/planet" => ("200 OK", format!(r#"{{"tilejson":"3.0.0","tiles":["{}/t/{{z}}/{{x}}/{{y}}.pbf"],"maxzoom":10}}"#, here).into_bytes()),
+                "/t/10/548/245.pbf" => ("200 OK", og_engine::vectorbase::made_up_tile()),
+                _ => ("404 Not Found", Vec::new()),
+            };
+            let mut s = stream;
+            let _ = write!(s, "HTTP/1.1 {}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", status, body.len());
+            let _ = s.write_all(&body);
+        }
+    });
+    let b = GdalBackend::new();
+    let map = og_engine::settings::BackgroundMap { name: "Vector".into(), kind: "vector".into(), url: format!("{}/planet", base), ..Default::default() };
+    // A square of 20 km inside the tile, in Web Mercator, at about 78 m a pixel.
+    const HALF: f64 = 20_037_508.342_789_244;
+    let size = 2.0 * HALF / 1024.0;
+    let (x0, y1) = (-HALF + 548.0 * size, HALF - 245.0 * size);
+    let f = og_engine::mapdraw::Frame { b: [x0 + 5000.0, y1 - 25000.0, x0 + 25000.0, y1 - 5000.0], px: 20000.0 / 256.0, width: 256, height: 256 };
+    let (img, n, missing) = og_engine::basemap::tiles(&map, &f, 3857, &b, 0.0, &|| true).unwrap();
+    assert!(n >= 1 && missing == 0, "{} {} {:?}", n, missing, log.lock().unwrap());
+    let at = |x: usize, y: usize| &img.rgba[(y * img.width + x) * 4..(y * img.width + x) * 4 + 3];
+    // The tile is 39 km wide: the square from 5 to 25 km lies across the shore at 19.6 km.
+    let (water, land) = (at(20, 40), at(240, 40));
+    assert!(water[2] > water[0] + 25, "water is blue: {:?}", water);
+    assert!(land[0] > 230 && land[1] > 230, "land is light: {:?}", land);
+    // The TileJSON was read once, and the tile of level 10 was fetched for all.
+    let asked = log.lock().unwrap().clone();
+    assert_eq!(asked.iter().filter(|p| p.as_str() == "/planet").count(), 1, "{:?}", asked);
+    assert!(asked.iter().all(|p| p == "/planet" || p == "/t/10/548/245.pbf"), "{:?}", asked);
 }
 
 /// A server of files that answers HEAD and parts asked for with Range, as GDAL reads files on

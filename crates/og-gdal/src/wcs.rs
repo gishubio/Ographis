@@ -53,6 +53,20 @@ fn of(service: &str, coverage: &str) -> PathBuf {
     PathBuf::from(format!("WCS:{}{}coverage={}", service, sep, coverage))
 }
 
+/// The ways GDAL can take the axes of a service of version 2.0, in the order they are tried.
+/// Many servers give latitude before longitude, as the coordinate system has them, and some
+/// GDAL then reads in the wrong order, so that the part it asks for is empty: the next way is
+/// tried, and the one that opened is kept for the service while the program runs.
+const AXES: [&[&str]; 4] = [&[], &["NoGridAxisSwap=YES"], &["SubsetAxisSwap=YES"], &["NoGridAxisSwap=YES", "SubsetAxisSwap=YES"]];
+
+/// The way of AXES that opened each service of version 2.0.
+static AXES_THAT_WORKED: std::sync::Mutex<std::collections::BTreeMap<String, usize>> = std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Is the service of version 2.0 or later?
+fn version_2(service: &str) -> bool {
+    service.split(['?', '&']).any(|kv| kv.to_lowercase().strip_prefix("version=").is_some_and(|v| v.starts_with('2')))
+}
+
 /// Opens the service or a coverage of it. What GDAL learns of the service is kept in a
 /// folder of Ographis, and asked for again each time it is opened, as the service changes.
 pub(crate) fn open(path: &Path) -> Result<Dataset> {
@@ -60,14 +74,42 @@ pub(crate) fn open(path: &Path) -> Result<Dataset> {
     let cache = std::env::temp_dir().join("ographis-wcs");
     let _ = std::fs::create_dir_all(&cache);
     let cache = format!("CACHE={}", cache.to_string_lossy());
-    let options = [cache.as_str(), "REFRESH_CACHE=YES"];
-    // A service that does not answer in time, or fails for a moment, is asked again, twice.
+    let svc = service(path);
+    let ways = if version_2(&svc) { AXES.len() } else { 1 };
+    let first = AXES_THAT_WORKED.lock().map(|m| m.get(&svc).copied().unwrap_or(0)).unwrap_or(0);
+    let mut first_error = None;
+    let said = crate::message_count();
+    for way in (first..ways).chain(0..first) {
+        let mut options = vec![cache.as_str(), "REFRESH_CACHE=YES"];
+        options.extend_from_slice(AXES[way]);
+        match open_with(path, &options) {
+            Ok(ds) => {
+                if let Ok(mut m) = AXES_THAT_WORKED.lock() {
+                    m.insert(svc.clone(), way);
+                }
+                // What GDAL said of the ways that did not work is not news.
+                crate::forget_messages_after(said);
+                return Ok(ds);
+            }
+            // A service that is down is not asked again in another way.
+            Err((why, true)) => return Err(GbError(format!("Cannot read {} as a coverage service: {}", svc, why))),
+            Err((why, false)) => {
+                first_error.get_or_insert(why);
+            }
+        }
+    }
+    Err(GbError(format!("Cannot read {} as a coverage service: {}", svc, first_error.unwrap_or_default())))
+}
+
+/// Opens with the options; a service that does not answer in time, or fails for a moment, is
+/// asked again, twice. The error tells whether the service failed, as opposed to the request.
+fn open_with(path: &Path, options: &[&str]) -> std::result::Result<Dataset, (String, bool)> {
     let mut attempt = 0;
     loop {
         attempt += 1;
         let opened = Dataset::open_ex(
             path,
-            DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, open_options: Some(&options), ..Default::default() },
+            DatasetOptions { open_flags: GdalOpenFlags::GDAL_OF_RASTER | GdalOpenFlags::GDAL_OF_READONLY, open_options: Some(options), ..Default::default() },
         );
         match opened {
             Ok(ds) => return Ok(ds),
@@ -81,7 +123,7 @@ pub(crate) fn open(path: &Path) -> Result<Dataset> {
                     std::thread::sleep(std::time::Duration::from_secs(5 * attempt));
                     continue;
                 }
-                return Err(GbError(format!("Cannot read {} as a coverage service: {}", service(path), why)));
+                return Err((why, passing));
             }
         }
     }
@@ -139,6 +181,14 @@ pub(crate) fn layers(path: &Path) -> Result<Vec<LayerInfo>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn version_2_is_seen_in_the_address() {
+        assert!(version_2("https://ows.example.eu/wcs?service=WCS&version=2.0.1"));
+        assert!(version_2("https://h/wcs?VERSION=2.0.0"));
+        assert!(!version_2("https://h/wcs?version=1.0.0"));
+        assert!(!version_2("https://h/wcs?service=WCS"));
+    }
 
     #[test]
     fn a_coverage_is_named_in_the_address() {

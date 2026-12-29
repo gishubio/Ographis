@@ -28,7 +28,7 @@ tiny-skia = { version = "0.12", default-features = false, features = ["std", "si
 # Spreads the shading and rendering of terrain over the cores.
 rayon = "1.12"
 # The cells of H3, the grid of hexagons over the whole earth, in Rust.
-h3o = "0.11"
+h3o = "0.12"
 # Descriptions of web APIs (OpenAPI) are often written in YAML.
 serde_yaml_ng = "0.10"
 e57 = "0.11"
@@ -56,13 +56,13 @@ las = { version = "0.11", features = ["laz"] }
 regex = { version = "1", default-features = false, features = ["std", "unicode"] }
 # Revit projects (.rvt), read without Revit by rvt-rs (Apache-2.0) and written as IFC4 for
 # the reader of IFC. Pinned: it changes quickly, and each version is checked here first.
-rvt = "=0.29.0"
+rvt = "=0.31.0"
 # MP4 video of the frames of an animation: AV1, which is free of royalties, by rav1e of
 # Xiph (BSD), in Rust alone: without its assembly, which needs NASM to build.
 rav1e = { version = "0.8", default-features = false, features = ["threading"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
 # CityGML, read as it streams.
-quick-xml = "0.42"
+quick-xml = "0.43"
 roxmltree = "0.21"
 # Passwords and keys of connections in the credential store of Windows (Credential Manager).
 keyring = { version = "3.6", default-features = false, features = ["windows-native"] }

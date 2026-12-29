@@ -1,0 +1,443 @@
+{
+  "format": "ographis/1",
+  "description": "Counts the made-up timetables of the town of Lindvik, written as GTFS, with Departures from GTFS: how often the trips go on each stretch between two stations in the morning peak of a Tuesday, the departures of the stations gathered in hexagons, and the departures from the central station hour by hour. Point it at GTFS Sverige 2 of Trafiklab, a .zip, to do the same for all of Sweden.",
+  "variables": [
+    {
+      "name": "day",
+      "value": "2026-11-10"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "morning",
+      "type": "GtfsDepartures",
+      "x": 0,
+      "y": 60,
+      "params": {
+        "path": "gtfs/lindvik",
+        "date": "$(day)",
+        "from": "07:00",
+        "to": "09:00"
+      },
+      "comment": "The morning peak of a Tuesday, at the stations"
+    },
+    {
+      "id": "whole_day",
+      "type": "GtfsDepartures",
+      "x": 0,
+      "y": 612,
+      "params": {
+        "path": "gtfs/lindvik",
+        "date": "$(day)",
+        "from": "05:00",
+        "to": "24:00"
+      },
+      "comment": "The whole day, for the departures hour by hour"
+    },
+    {
+      "id": "stretches_3006",
+      "type": "Reprojector",
+      "x": 275,
+      "y": 0,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "stops_3006",
+      "type": "Reprojector",
+      "x": 275,
+      "y": 160,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "routes_3006",
+      "type": "Reprojector",
+      "x": 275,
+      "y": 334,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "hexagons",
+      "type": "GridAggregator",
+      "x": 550,
+      "y": 234,
+      "params": {
+        "shape": "hexagon",
+        "size": "1000",
+        "figures": "departures: sum",
+        "count": "stations"
+      },
+      "comment": "The departures of the stations within each hexagon of 1 km"
+    },
+    {
+      "id": "map_often",
+      "type": "MapRenderer",
+      "x": 825,
+      "y": 0,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "#f4f1ea",
+        "margin": "8",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "width": "2000",
+        "source": "Made-up timetables of the town of Lindvik, as GTFS",
+        "title": "Where it runs often",
+        "subtitle": "Minutes between the departures the busier way on each stretch, on a Tuesday 07:00–09:00",
+        "layers": [
+          {
+            "from": "stretches_3006:Reprojected",
+            "name": "Minutes between",
+            "stroke": "#5b2a86",
+            "width": 4,
+            "width_by": "one_way",
+            "color_by": "minutes_between",
+            "method": "breaks",
+            "breaks": "5, 10, 15, 30",
+            "unit": "min",
+            "ramp": "#f2b880,#2d1e5e",
+            "reverse": true
+          },
+          {
+            "from": "stops_3006:Reprojected",
+            "name": "Stations",
+            "fill": "#ffffff",
+            "stroke": "#2b2233",
+            "width": 1.4,
+            "size": 6,
+            "size_by": "departures",
+            "size_min": 5,
+            "size_max": 18,
+            "label": "name",
+            "label_size": 11,
+            "label_halo": "#f4f1ea"
+          }
+        ]
+      },
+      "comment": "Stretches by how often the trips go, with breaks of our own"
+    },
+    {
+      "id": "map_hexagons",
+      "type": "MapRenderer",
+      "x": 825,
+      "y": 234,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "#f4f1ea",
+        "margin": "8",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "width": "2000",
+        "source": "Made-up timetables of the town of Lindvik, as GTFS",
+        "title": "Departures in the morning",
+        "subtitle": "The departures of all stations within each hexagon of 1 km, on a Tuesday 07:00–09:00",
+        "layers": [
+          {
+            "from": "hexagons:Cells",
+            "name": "Departures",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffff",
+            "width": 1,
+            "opacity": 90,
+            "color_by": "departures_sum",
+            "method": "breaks",
+            "breaks": "10, 25, 50, 100",
+            "ramp": "viridis"
+          },
+          {
+            "from": "routes_3006:Reprojected",
+            "name": "Routes",
+            "stroke": "#2b2233",
+            "width": 0.8,
+            "opacity": 60
+          },
+          {
+            "from": "stops_3006:Reprojected",
+            "name": "Stations",
+            "fill": "#ffffff",
+            "stroke": "#2b2233",
+            "width": 1.4,
+            "size": 6,
+            "size_by": "departures",
+            "size_min": 5,
+            "size_max": 18,
+            "label": "name",
+            "label_size": 11,
+            "label_halo": "#f4f1ea"
+          }
+        ]
+      },
+      "comment": "Hexagons coloured by classes of our own"
+    },
+    {
+      "id": "central",
+      "type": "Tester",
+      "x": 275,
+      "y": 612,
+      "params": {
+        "test": "name = 'Lindvik C'"
+      },
+      "comment": "The central station"
+    },
+    {
+      "id": "chart",
+      "type": "ChartDrawer",
+      "x": 550,
+      "y": 612,
+      "params": {
+        "kind": "bars",
+        "sort": "none",
+        "orientation": "columns",
+        "category": "hour",
+        "value": "departures",
+        "title": "Departures from Lindvik C, hour by hour",
+        "subtitle": "All lines, a Tuesday",
+        "note": "Made-up timetables",
+        "x_title": "Hour of the day",
+        "width": "1400",
+        "background": "#f4f1ea"
+      },
+      "comment": "Departures hour by hour"
+    },
+    {
+      "id": "busiest",
+      "type": "Sorter",
+      "x": 550,
+      "y": 414,
+      "params": {
+        "sort_keys": [
+          [
+            "departures",
+            "descending"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "map_often_png",
+      "type": "Writer",
+      "x": 1085,
+      "y": 0,
+      "params": {
+        "path": "out/gtfs_where_it_runs_often.png"
+      }
+    },
+    {
+      "id": "map_hexagons_png",
+      "type": "Writer",
+      "x": 1085,
+      "y": 170,
+      "params": {
+        "path": "out/gtfs_departures_in_hexagons.png"
+      }
+    },
+    {
+      "id": "chart_png",
+      "type": "Writer",
+      "x": 1085,
+      "y": 354,
+      "params": {
+        "path": "out/gtfs_departures_by_hour.png"
+      }
+    },
+    {
+      "id": "stations_csv",
+      "type": "Writer",
+      "x": 1085,
+      "y": 524,
+      "params": {
+        "path": "out/gtfs_stations.csv"
+      }
+    },
+    {
+      "id": "stretches_gpkg",
+      "type": "Writer",
+      "x": 1085,
+      "y": 732,
+      "params": {
+        "path": "out/gtfs_lindvik.gpkg",
+        "layer": "stretches"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "morning",
+        "Stretches"
+      ],
+      "to": [
+        "stretches_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "morning",
+        "Stops"
+      ],
+      "to": [
+        "stops_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "morning",
+        "Routes"
+      ],
+      "to": [
+        "routes_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "stops_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "hexagons",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "stretches_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_often",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "stops_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_often",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "hexagons",
+        "Cells"
+      ],
+      "to": [
+        "map_hexagons",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "routes_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_hexagons",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "stops_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_hexagons",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "whole_day",
+        "Hours"
+      ],
+      "to": [
+        "central",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "central",
+        "Passed"
+      ],
+      "to": [
+        "chart",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "morning",
+        "Stops"
+      ],
+      "to": [
+        "busiest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_often",
+        "Map"
+      ],
+      "to": [
+        "map_often_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_hexagons",
+        "Map"
+      ],
+      "to": [
+        "map_hexagons_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Chart"
+      ],
+      "to": [
+        "chart_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "busiest",
+        "Sorted"
+      ],
+      "to": [
+        "stations_csv",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "stretches_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "stretches_gpkg",
+        "Input"
+      ]
+    }
+  ],
+  "groups": []
+}

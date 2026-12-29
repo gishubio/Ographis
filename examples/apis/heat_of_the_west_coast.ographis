@@ -1,0 +1,469 @@
+{
+  "format": "ographis/1",
+  "name": "heat_of_the_west_coast",
+  "description": "A poster of how warm the ground was from Gothenburg to Ringhals on a clear summer day: the surface temperature of Landsat 8 and 9, from their thermal infrared, from Microsoft Planetary Computer, whose files STAC search signs for reading. The city's heat, the harbour and warehouses of Hisingen, the slightly warmer sea off Ringhals and the cool forests. The day, its words and the rectangle are variables. Needs the internet.",
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": -10.0,
+      "y": 135.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3006",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "From Gothenburg to Ringhals, in SWEREF 99 TM"
+    },
+    {
+      "id": "places",
+      "type": "OsmDownloader",
+      "name": "OpenStreetMap download",
+      "x": 252.0,
+      "y": -217.0,
+      "params": {
+        "crs": "EPSG:3006",
+        "filter": "[\"place\"~\"^(city|town)$\"]",
+        "max_km2": "4000",
+        "server": "$(overpass)",
+        "what": "custom"
+      },
+      "comment": "Towns and the city of OpenStreetMap, for their names"
+    },
+    {
+      "id": "stac",
+      "type": "StacSearch",
+      "name": "STAC search",
+      "x": 272.0,
+      "y": 75.0,
+      "params": {
+        "collections": "landsat-c2-l2",
+        "datetime": "$(day)",
+        "max_items": "10",
+        "query": "eo:cloud_cover < 10",
+        "url": "https://planetarycomputer.microsoft.com/api/stac/v1"
+      },
+      "comment": "Landsat 8 and 9 at Microsoft Planetary Computer, on one clear summer day",
+      "comment_box": [
+        -23.0,
+        -74.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "thermal",
+      "type": "SceneReader",
+      "name": "Read satellite bands",
+      "x": 509.0,
+      "y": 127.0,
+      "params": {
+        "bands": "lwir11",
+        "cell": "30",
+        "crs": "EPSG:3006",
+        "most": "4",
+        "offset": "-124.15",
+        "scale": "0.00341802"
+      },
+      "comment": "The surface temperature of Collection 2: its numbers made into °C (× 0.00341802 + 149 − 273.15)"
+    },
+    {
+      "id": "one",
+      "type": "TemporalComposite",
+      "name": "Composite over time",
+      "x": 740.0,
+      "y": 123.0,
+      "params": {
+        "method": "median"
+      },
+      "comment": "The two scenes of the pass as one picture"
+    },
+    {
+      "id": "heat",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 964.0,
+      "y": 294.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        },
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1217.0,
+      "y": 157.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#0b0a14",
+        "crs": "EPSG:3006",
+        "layers": [
+          {
+            "from": "places:Output",
+            "name": "Places",
+            "size": 0.1,
+            "fill": "none",
+            "stroke": "none",
+            "label": "name",
+            "label_size": 15,
+            "label_bold": true,
+            "label_colour": "#f3eee6",
+            "label_halo": "#0b0a14c0",
+            "label_halo_width": 2.4,
+            "legend": false
+          },
+          {
+            "from": "heat:Inside",
+            "name": "Surface temperature, °C",
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_colors": [
+              [
+                "10",
+                "#0a1030",
+                ""
+              ],
+              [
+                "14",
+                "#1d2366",
+                ""
+              ],
+              [
+                "18",
+                "#4b1f7a",
+                ""
+              ],
+              [
+                "22",
+                "#8c2a7f",
+                ""
+              ],
+              [
+                "26",
+                "#c8406a",
+                ""
+              ],
+              [
+                "30",
+                "#ee6a45",
+                ""
+              ],
+              [
+                "34",
+                "#fba23c",
+                ""
+              ],
+              [
+                "38",
+                "#fcd96a",
+                ""
+              ],
+              [
+                "44",
+                "#fffbe6",
+                ""
+              ]
+            ]
+          }
+        ],
+        "legend": "bottom-center",
+        "legend_fill": "#0b0a14e0",
+        "legend_line": "#fba23c",
+        "legend_size": "120",
+        "legend_title": "Key",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "simple",
+        "notes": "$(note_city) The city holds the heat: stone, asphalt and roofs\n$(note_industry) The harbour and the warehouses of Hisingen: the hottest ground of all\n$(note_ringhals) Ringhals: the sea a degree or two warmer off the power plant\n$(note_forest) Forest and lakes stay cool",
+        "notes_size": "110",
+        "print_dpi": "250",
+        "print_mm": "297",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Surface temperature: Landsat 8 and 9 Collection 2 Level 2, courtesy of the U.S. Geological Survey, from Microsoft Planetary Computer · Places © OpenStreetMap contributors",
+        "subtitle": "How warm the ground was on $(day_words), seen in thermal infrared by Landsat",
+        "subtitle_colour": "#cfc6b8",
+        "subtitle_size": "17",
+        "title": "The Heat of the West Coast",
+        "title_border": "double",
+        "title_colour": "#f3eee6",
+        "title_fill": "#0b0a14d8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#fba23c",
+        "title_place": "bottom-left",
+        "title_size": "54"
+      },
+      "comment": "A poster on A4 portrait"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1477.0,
+      "y": 77.0,
+      "params": {
+        "path": "out/heat_of_the_west_coast.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        66.0,
+        -45.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1477.0,
+      "y": 257.0,
+      "params": {
+        "path": "out/heat_of_the_west_coast.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a4",
+        "pdf_title": "The Heat of the West Coast"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        68.0,
+        -42.0,
+        37.0,
+        26.0
+      ]
+    },
+    {
+      "id": "tif",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1477.0,
+      "y": 437.0,
+      "params": {
+        "path": "out/heat_of_the_west_coast.tif"
+      },
+      "comment": "The temperatures, as a GeoTIFF",
+      "comment_box": [
+        24.0,
+        -56.0,
+        139.0,
+        42.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "heat",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "places",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "stac",
+        "Area"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "thermal",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "heat",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "heat",
+        "Inside"
+      ],
+      "to": [
+        "tif",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "one",
+        "Composite"
+      ],
+      "to": [
+        "heat",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          1075.0,
+          -105.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "stac",
+        "Items"
+      ],
+      "to": [
+        "thermal",
+        "Items"
+      ]
+    },
+    {
+      "from": [
+        "thermal",
+        "Rasters"
+      ],
+      "to": [
+        "one",
+        "Rasters"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Landsat's thermal infrared",
+      "x": -30.0,
+      "y": -46.0,
+      "w": 1152.0,
+      "h": 489.0,
+      "color": "red",
+      "locked": true
+    },
+    {
+      "name": "Places",
+      "x": 232.0,
+      "y": -323.0,
+      "w": 247.0,
+      "h": 250.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 1197.0,
+      "y": -17.0,
+      "w": 507.0,
+      "h": 594.0,
+      "color": "orange",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "296000"
+    },
+    {
+      "name": "ymin",
+      "value": "6338000"
+    },
+    {
+      "name": "xmax",
+      "value": "346000"
+    },
+    {
+      "name": "ymax",
+      "value": "6408700"
+    },
+    {
+      "name": "day",
+      "value": "2025-06-13"
+    },
+    {
+      "name": "day_words",
+      "value": "13 June 2025 at 12:19"
+    },
+    {
+      "name": "overpass",
+      "value": "https://overpass-api.de/api/interpreter"
+    },
+    {
+      "name": "note_city",
+      "value": "321230 6403270"
+    },
+    {
+      "name": "note_industry",
+      "value": "311330 6402280"
+    },
+    {
+      "name": "note_ringhals",
+      "value": "323600 6351000"
+    },
+    {
+      "name": "note_forest",
+      "value": "336000 6380000"
+    }
+  ]
+}

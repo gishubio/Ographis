@@ -986,7 +986,12 @@ pub fn node_keys(ws: &Workspace, base_dir: &Path) -> HashMap<String, u64> {
         n.disabled.hash(&mut h);
         let params = expand_params(&n.params, &ws.variables).unwrap_or_else(|_| n.params.clone());
         serde_json::to_string(&params).unwrap_or_default().hash(&mut h);
-        if n.kind == "Reader" {
+        // A tool that reads a file, such as Input or Departures from GTFS, runs again when the
+        // file has changed.
+        let reads_file = n.kind == "Reader"
+            || crate::nodes::node_type(&n.kind)
+                .is_some_and(|t| t.params.iter().any(|p| p.key == "path" && matches!(p.kind, crate::nodes::ParamKind::FileOpen)));
+        if reads_file {
             if let Some(path) = params.get("path").and_then(|p| p.as_str()).filter(|p| !p.contains("://")) {
                 let file = base_dir.join(path);
                 if let Ok(t) = std::fs::metadata(&file).and_then(|m| m.modified()) {
@@ -1397,17 +1402,24 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
                     Some(r) if r.status != Status::Error && r.status != Status::Skipped => {
                         let table = r.outputs.get(&e.from.1).cloned().unwrap_or_default();
                         if nodes::keeps_apart(&n.kind, port) {
-                            let source = ws.nodes.iter().find(|x| x.id == e.from.0);
+                            // Through junctions, the stream is still that of the tool it comes from.
+                            let (from_node, from_port) = nodes::junction::origin(
+                                &e.from.0,
+                                &e.from.1,
+                                &|j| ws.edges.iter().filter(|w| w.to.0 == j).map(|w| (w.from.0.clone(), w.from.1.clone())).collect(),
+                                &|j| ws.nodes.iter().any(|x| x.id == j && nodes::junction::is_junction(&x.kind)),
+                            );
+                            let source = ws.nodes.iter().find(|x| x.id == from_node);
                             let many = source.and_then(|x| node_type(&x.kind)).is_some_and(|t| t.outputs_for(&source.expect("found").params).len() > 1);
-                            let name = source.map_or(e.from.0.clone(), |x| x.label().to_string());
-                            let label = if many { format!("{} · {}", name, e.from.1) } else { name };
+                            let name = source.map_or(from_node.clone(), |x| x.label().to_string());
+                            let label = if many { format!("{} · {}", name, from_port) } else { name };
                             let heading = match source {
                                 Some(x) if x.name.is_empty() && !x.comment.trim().is_empty() && !x.comment.contains('\n') && x.comment.trim().len() <= 80 => {
                                     x.comment.trim().to_string()
                                 }
                                 _ => label.clone(),
                             };
-                            ctx.parts.push(nodes::Part { port, from: format!("{}:{}", e.from.0, e.from.1), label, heading, table });
+                            ctx.parts.push(nodes::Part { port, from: format!("{}:{}", from_node, from_port), label, heading, table });
                             continue;
                         }
                         tables.push(table);
@@ -1649,7 +1661,12 @@ pub fn run_opts(ws: &Workspace, backend: Option<&dyn Backend>, base_dir: &Path, 
                             ctx.notes.warn("Nothing came in, so nothing was written.".to_string());
                         }
                     } else if !ports.is_empty() && went == 0 && !other {
-                        if came > 0 {
+                        // With nothing on its first port, the stream it works on, a tool such
+                        // as Join by location has nothing to send on, however much the others
+                        // hold: the features of Join are what the stream is matched against.
+                        let main_empty =
+                            ty.inputs.len() > 1 && ty.inputs.first().and_then(|p| kept_inputs.get(*p)).is_none_or(|t| t.count() == 0 && !held_more(t));
+                        if came > 0 && !main_empty {
                             ctx.notes.warn(format!(
                                 "{} came in, but nothing went out. Look at the settings, or at the attributes and coordinate system of what came in.",
                                 if came == 1 { "1 feature".to_string() } else { format!("{} features", fmt_count(came as u64)) }

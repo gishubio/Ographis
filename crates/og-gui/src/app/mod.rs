@@ -404,7 +404,7 @@ impl Default for App {
 /// text in the nodes gets hard to read.
 const READABLE_SCALE: f32 = 0.65;
 /// The smallest scale the canvas allows. "Zoom to fit" may go this far to show everything.
-const SMALLEST_SCALE: f32 = 0.3;
+const SMALLEST_SCALE: f32 = graph::SMALLEST_SCALE;
 /// The settings of the user, which runs started from the window use as they are edited.
 fn load_settings() -> og_engine::settings::Settings {
     let s = og_engine::settings::Settings::load().unwrap_or_default();

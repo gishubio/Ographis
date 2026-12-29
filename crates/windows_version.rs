@@ -1,6 +1,6 @@
 //! The version information of the Windows programs, which Windows shows under Properties →
 //! Details and which code signing reads: the product is Ographis in each program, with the
-//! same version, the version of the workspace. Shared by the build scripts of og-gui and
+//! same version, the version of the workspace, and the icon of Ographis. Shared by the build scripts of og-gui and
 //! og-cli. Only a build for Windows gets it.
 
 /// Puts the version information into the program being built, `file` with `description`.
@@ -21,6 +21,10 @@ pub fn embed(file: &str, description: &str) {
         .set("InternalName", file)
         .set("LegalCopyright", "Copyright (c) 2026 Magnus Nilsson. MIT OR Apache-2.0")
         .set("Comments", "https://github.com/gishubio/Ographis");
+    // The icon of both programs, made by tools/make_icons.py from its drawing.
+    let icon = std::path::Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap_or_default()).join("../og-gui/assets/brand/ographis.ico");
+    println!("cargo:rerun-if-changed={}", icon.display());
+    res.set_icon(&icon.to_string_lossy());
     if let Err(e) = res.compile() {
         if std::env::var_os("CI").is_some() {
             panic!("The version information of {} could not be made: {}", file, e);

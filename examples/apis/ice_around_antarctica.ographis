@@ -1,0 +1,1085 @@
+{
+  "format": "ographis/1",
+  "name": "ice_around_antarctica",
+  "description": "The sea ice around Antarctica, month by month since 1979, from NSIDC's Sea Ice Index: a row for each month made by a query of DuckDB, its map read as a grid of its own with Grids apart, bands of how much of the sea is ice drawn by Contour lines for each month, and the usual edge of the month of 1981–2010. A film with a frame for each month, and a poster of every February, when the ice is least. The months and the month of the poster are variables. Needs the internet.",
+  "nodes": [
+    {
+      "id": "months",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 40.0,
+      "params": {
+        "duckdb_sql": "SELECT strftime(m, '%Y-%m') AS month, month(m) AS moy, 'https://noaadata.apps.nsidc.org/NOAA/G02135/south/monthly/geotiff/' || strftime(m, '%m_%b') || '/S_' || strftime(m, '%Y%m') || '_concentration_v4.0.tif' AS url FROM range(DATE '$(first)', DATE '$(last)', INTERVAL 1 MONTH) t(m)"
+      },
+      "comment": "A row for each month, with the address of its map of sea ice at NSIDC"
+    },
+    {
+      "id": "edge_files",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 548.0,
+      "params": {
+        "duckdb_sql": "SELECT m AS moy, 'https://noaadata.apps.nsidc.org/NOAA/G02135/south/monthly/shapefiles/shp_median/median_extent_S_' || lpad(m::VARCHAR, 2, '0') || '_1981-2010_polyline_v4.0.zip' AS url FROM range(1, 13) t(m)"
+      },
+      "comment": "The usual edge of the ice in each month of the year, the median of 1981–2010"
+    },
+    {
+      "id": "land_all",
+      "type": "Reader",
+      "name": "Input",
+      "x": 9.0,
+      "y": 958.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson"
+      },
+      "comment": "Natural Earth: the land"
+    },
+    {
+      "id": "shelves_all",
+      "type": "Reader",
+      "name": "Input",
+      "x": 12.0,
+      "y": 1345.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_antarctic_ice_shelves_polys.geojson"
+      },
+      "comment": "Natural Earth: the ice shelves, ice that floats but is glacier, not sea ice"
+    },
+    {
+      "id": "south",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 30.0,
+      "y": 1157.0,
+      "params": {
+        "coordinates": "-180 -90, 180 -90, 180 -60, -180 -60, -180 -90",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "South"
+      },
+      "comment": "The far south, in degrees",
+      "comment_box": [
+        -15.0,
+        -44.0,
+        147.0,
+        26.0
+      ]
+    },
+    {
+      "id": "ice",
+      "type": "Reader",
+      "name": "Input",
+      "x": 242.0,
+      "y": 44.0,
+      "params": {
+        "grids_by": "month",
+        "path_attribute": "url",
+        "raster_as": "grid"
+      },
+      "comment": "The Sea Ice Index: how much of each cell of 25 km is ice, in tenths of a percent, a grid for each month. December 1987 and January 1988 are missing: the satellite failed",
+      "comment_box": [
+        -28.0,
+        -122.0,
+        170.0,
+        106.0
+      ]
+    },
+    {
+      "id": "edges",
+      "type": "Reader",
+      "name": "Input",
+      "x": 262.0,
+      "y": 548.0,
+      "params": {
+        "path_attribute": "url"
+      }
+    },
+    {
+      "id": "land_south",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 285.0,
+      "y": 1027.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      }
+    },
+    {
+      "id": "shelves_south",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 285.0,
+      "y": 1271.0,
+      "params": {}
+    },
+    {
+      "id": "sea_only",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 474.0,
+      "y": 47.0,
+      "params": {
+        "expression": "if(A > 1000, null, A)"
+      },
+      "comment": "Land, coast and missing cells left empty, so that no false ice is drawn along the coast",
+      "comment_box": [
+        -8.0,
+        -100.0,
+        163.0,
+        74.0
+      ]
+    },
+    {
+      "id": "land",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 479.0,
+      "y": 1031.0,
+      "params": {
+        "crs": "EPSG:3412"
+      }
+    },
+    {
+      "id": "shelves",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 479.0,
+      "y": 1275.0,
+      "params": {
+        "crs": "EPSG:3412"
+      }
+    },
+    {
+      "id": "each_month",
+      "type": "FeatureMerger",
+      "name": "Join by attribute",
+      "x": 537.0,
+      "y": 548.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Supplier",
+            "Requestor"
+          ]
+        },
+        "join": "inner",
+        "matches": "all",
+        "requestor_key": "moy",
+        "supplier_key": "moy"
+      },
+      "comment": "The usual edge of its month in every month"
+    },
+    {
+      "id": "bands",
+      "type": "ContourGenerator",
+      "name": "Contour lines",
+      "x": 734.0,
+      "y": 45.0,
+      "params": {
+        "base": "150",
+        "interval": "150",
+        "kind": "areas",
+        "name": "conc",
+        "smooth": "strong"
+      },
+      "comment": "Bands of 15 %, from 15 % up, for each month"
+    },
+    {
+      "id": "edge_time",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 812.0,
+      "y": 548.0,
+      "params": {
+        "expression": "month",
+        "name": "time"
+      }
+    },
+    {
+      "id": "sea_ice",
+      "type": "Tester",
+      "name": "Test",
+      "x": 961.0,
+      "y": 45.0,
+      "params": {
+        "test": "conc_min >= 150"
+      },
+      "comment": "The ice: at least 15 % of the sea",
+      "comment_box": [
+        0.0,
+        -60.0,
+        103.0,
+        42.0
+      ]
+    },
+    {
+      "id": "year_edge",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1087.0,
+      "y": 548.0,
+      "params": {
+        "expression": "substr(time, 1, 4)",
+        "name": "year"
+      }
+    },
+    {
+      "id": "pct",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1139.0,
+      "y": 42.0,
+      "params": {
+        "expression": "conc_min / 10",
+        "name": "percent"
+      },
+      "comment": "Create percent",
+      "comment_box": [
+        25.0,
+        -44.0,
+        94.0,
+        26.0
+      ]
+    },
+    {
+      "id": "when",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1359.0,
+      "y": 44.0,
+      "params": {
+        "expression": "format_time(time || '-01', '%B %Y')",
+        "name": "frame_time"
+      },
+      "comment": "The month under the title",
+      "comment_box": [
+        12.0,
+        -44.0,
+        152.0,
+        26.0
+      ]
+    },
+    {
+      "id": "year_ice",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1587.0,
+      "y": 223.0,
+      "params": {
+        "expression": "substr(time, 1, 4)",
+        "name": "year"
+      }
+    },
+    {
+      "id": "feb_ice",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1912.0,
+      "y": 588.0,
+      "params": {
+        "test": "substr(time, 6, 2) = '$(poster_month)'"
+      },
+      "comment": "One month of each year for the poster: February, when the ice is least"
+    },
+    {
+      "id": "feb_edge",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1912.0,
+      "y": 779.0,
+      "params": {
+        "test": "substr(time, 6, 2) = '$(poster_month)'"
+      }
+    },
+    {
+      "id": "poster_frame",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 1912.0,
+      "y": 1029.0,
+      "params": {
+        "coordinates": "-$(poster_reach) -$(poster_reach), $(poster_reach) -$(poster_reach), $(poster_reach) $(poster_reach), -$(poster_reach) $(poster_reach), -$(poster_reach) -$(poster_reach)",
+        "crs": "3412",
+        "kind": "polygon",
+        "name": "poster_frame"
+      },
+      "comment": "And each small map of the poster"
+    },
+    {
+      "id": "film_frame",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 1951.0,
+      "y": 9.0,
+      "params": {
+        "coordinates": "-$(film_reach) -$(film_reach), $(film_reach) -$(film_reach), $(film_reach) $(film_reach), -$(film_reach) $(film_reach), -$(film_reach) -$(film_reach)",
+        "crs": "3412",
+        "kind": "polygon",
+        "name": "film_frame"
+      },
+      "comment": "A square around the pole: what the film shows, with the pole in the middle",
+      "comment_box": [
+        -13.0,
+        -72.0,
+        157.0,
+        58.0
+      ]
+    },
+    {
+      "id": "film",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2138.0,
+      "y": 187.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#06111f",
+        "crs": "EPSG:3412",
+        "frames_by": "time",
+        "layers": [
+          {
+            "name": "Its usual edge in the month, 1981–2010",
+            "stroke": "#f2b35a",
+            "width": 1.3,
+            "dash": "dash",
+            "legend": true,
+            "from": "edge_time:Output"
+          },
+          {
+            "name": "Sea ice, share of the sea covered",
+            "color_by": "percent",
+            "ramp": "#28507a, #5f8fb8, #9fc3df, #d4e7f3, #ffffff",
+            "method": "breaks",
+            "breaks": "30, 45, 60, 75, 90",
+            "unit": "%",
+            "stroke": "none",
+            "width": 0,
+            "legend": true,
+            "from": "when:Output"
+          },
+          {
+            "from": "shelves:Reprojected",
+            "name": "Ice shelves",
+            "fill": "#56606e",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "land:Reprojected",
+            "name": "Antarctica",
+            "fill": "#3a4350",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "name": "Frame",
+            "fill": "none",
+            "stroke": "none",
+            "legend": false,
+            "from": "film_frame:Output"
+          }
+        ],
+        "legend": "bottom-left",
+        "legend_fill": "#06111fe0",
+        "legend_line": "#f2b35a",
+        "legend_size": "90",
+        "legend_title": "Key",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "size_as": "pixels",
+        "source": "Sea ice: NSIDC Sea Ice Index, version 4 (Fetterer et al.) · Land: Natural Earth",
+        "subtitle_colour": "#b8c6d2",
+        "subtitle_size": "18",
+        "title": "The Ice Around Antarctica",
+        "title_colour": "#eef3f7",
+        "title_fill": "#06111fd8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#f2b35a",
+        "title_place": "top-left",
+        "title_size": "40",
+        "width": "$(film_width)"
+      },
+      "comment": "A frame for each month, the month under the title"
+    },
+    {
+      "id": "poster_edge",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2177.0,
+      "y": 731.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      }
+    },
+    {
+      "id": "poster_ice",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2182.0,
+      "y": 588.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      },
+      "comment": "Everything on the poster cut to its square, so that each small map has the pole in the middle"
+    },
+    {
+      "id": "poster_land",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2188.0,
+      "y": 1091.0,
+      "params": {}
+    },
+    {
+      "id": "poster_shelves",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 2195.0,
+      "y": 1275.0,
+      "params": {}
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2382.0,
+      "y": 184.0,
+      "params": {
+        "fps": "$(fps)",
+        "path": "out/ice_around_antarctica.mp4"
+      },
+      "comment": "MP4",
+      "comment_box": [
+        63.0,
+        -48.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "poster",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2437.0,
+      "y": 668.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#06111f",
+        "crs": "EPSG:3412",
+        "layers": [
+          {
+            "name": "Its usual edge in the month, 1981–2010",
+            "stroke": "#f2b35a",
+            "width": 0.9,
+            "dash": "dash",
+            "legend": true,
+            "from": "poster_edge:Inside"
+          },
+          {
+            "name": "Sea ice, share of the sea covered",
+            "color_by": "percent",
+            "ramp": "#28507a, #5f8fb8, #9fc3df, #d4e7f3, #ffffff",
+            "method": "breaks",
+            "breaks": "30, 45, 60, 75, 90",
+            "unit": "%",
+            "stroke": "none",
+            "width": 0,
+            "legend": true,
+            "from": "poster_ice:Inside"
+          },
+          {
+            "from": "poster_shelves:Inside",
+            "name": "Ice shelves",
+            "fill": "#56606e",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "poster_land:Inside",
+            "name": "Antarctica",
+            "fill": "#3a4350",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "name": "Frame",
+            "fill": "none",
+            "stroke": "none",
+            "legend": false,
+            "from": "poster_frame:Output"
+          }
+        ],
+        "legend": "bottom-left",
+        "legend_fill": "#06111fe0",
+        "legend_line": "#f2b35a",
+        "legend_size": "200",
+        "legend_title": "Key",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "multiples_by": "year",
+        "multiples_columns": "8",
+        "print_dpi": "300",
+        "print_mm": "297",
+        "size_as": "print",
+        "source": "Sea ice: NSIDC Sea Ice Index, version 4 (Fetterer et al.) · Land: Natural Earth",
+        "subtitle": "The sea ice at its least, every February since satellites began to measure it, and the usual edge of 1981–2010",
+        "subtitle_colour": "#b8c6d2",
+        "subtitle_size": "20",
+        "title": "The Ice Around Antarctica",
+        "title_border": "double",
+        "title_colour": "#eef3f7",
+        "title_fill": "#06111fd8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#f2b35a",
+        "title_place": "top-left",
+        "title_size": "56"
+      },
+      "comment": "A poster on A3: a small map for each year"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2712.0,
+      "y": 608.0,
+      "params": {
+        "path": "out/ice_around_antarctica.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        60.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2712.0,
+      "y": 809.0,
+      "params": {
+        "path": "out/ice_around_antarctica.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a3",
+        "pdf_title": "The Ice Around Antarctica"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        64.0,
+        -48.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "bands",
+        "Contours"
+      ],
+      "to": [
+        "sea_ice",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "each_month",
+        "Merged"
+      ],
+      "to": [
+        "edge_time",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "edge_files",
+        "Output"
+      ],
+      "to": [
+        "edges",
+        "Paths"
+      ]
+    },
+    {
+      "from": [
+        "edge_time",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "edge_time",
+        "Output"
+      ],
+      "to": [
+        "year_edge",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "edges",
+        "Output"
+      ],
+      "to": [
+        "each_month",
+        "Requestor"
+      ]
+    },
+    {
+      "from": [
+        "feb_edge",
+        "Passed"
+      ],
+      "to": [
+        "poster_edge",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "feb_ice",
+        "Passed"
+      ],
+      "to": [
+        "poster_ice",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "film",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "film_frame",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "ice",
+        "Output"
+      ],
+      "to": [
+        "sea_only",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Reprojected"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Reprojected"
+      ],
+      "to": [
+        "poster_land",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "land_all",
+        "Output"
+      ],
+      "to": [
+        "land_south",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "land_south",
+        "Inside"
+      ],
+      "to": [
+        "land",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "months",
+        "Output"
+      ],
+      "to": [
+        "each_month",
+        "Supplier"
+      ]
+    },
+    {
+      "from": [
+        "months",
+        "Output"
+      ],
+      "to": [
+        "ice",
+        "Paths"
+      ]
+    },
+    {
+      "from": [
+        "pct",
+        "Output"
+      ],
+      "to": [
+        "when",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster_edge",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster_frame",
+        "Output"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster_frame",
+        "Output"
+      ],
+      "to": [
+        "poster_edge",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "poster_frame",
+        "Output"
+      ],
+      "to": [
+        "poster_ice",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "poster_frame",
+        "Output"
+      ],
+      "to": [
+        "poster_land",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "poster_frame",
+        "Output"
+      ],
+      "to": [
+        "poster_shelves",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "poster_ice",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster_land",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster_shelves",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sea_ice",
+        "Passed"
+      ],
+      "to": [
+        "pct",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sea_only",
+        "Raster"
+      ],
+      "to": [
+        "bands",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "shelves",
+        "Reprojected"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "shelves",
+        "Reprojected"
+      ],
+      "to": [
+        "poster_shelves",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "shelves_all",
+        "Output"
+      ],
+      "to": [
+        "shelves_south",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "shelves_south",
+        "Inside"
+      ],
+      "to": [
+        "shelves",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "south",
+        "Output"
+      ],
+      "to": [
+        "land_south",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "south",
+        "Output"
+      ],
+      "to": [
+        "shelves_south",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "when",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "when",
+        "Output"
+      ],
+      "to": [
+        "year_ice",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "year_edge",
+        "Output"
+      ],
+      "to": [
+        "feb_edge",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "year_ice",
+        "Output"
+      ],
+      "to": [
+        "feb_ice",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The sea ice of each month",
+      "x": -20.0,
+      "y": -126.0,
+      "w": 1815.0,
+      "h": 481.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Its usual edge",
+      "x": -20.0,
+      "y": 427.0,
+      "w": 1334.0,
+      "h": 323.0,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Land and ice shelves",
+      "x": -20.0,
+      "y": 873.0,
+      "w": 677.0,
+      "h": 631.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Film",
+      "x": 1892.0,
+      "y": -108.0,
+      "w": 701.0,
+      "h": 433.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 1892.0,
+      "y": 467.0,
+      "w": 1047.0,
+      "h": 947.0,
+      "color": "green",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "first",
+      "value": "1979-01-01"
+    },
+    {
+      "name": "last",
+      "value": "2026-12-01"
+    },
+    {
+      "name": "poster_month",
+      "value": "02"
+    },
+    {
+      "name": "fps",
+      "value": "12"
+    },
+    {
+      "name": "film_reach",
+      "value": "4200000"
+    },
+    {
+      "name": "poster_reach",
+      "value": "3400000"
+    },
+    {
+      "name": "film_width",
+      "value": "1080"
+    }
+  ]
+}

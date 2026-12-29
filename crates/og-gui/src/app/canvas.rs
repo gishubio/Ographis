@@ -35,6 +35,7 @@ impl App {
         let followers = self.boxes_with_selection();
         let cache_state = self.cache_state(now);
         let background_clicked;
+        let fold_changed;
         {
             let view = match (&self.view.node, self.viewed()) {
                 (Some(n), Some((ports, chosen))) => Some((n.clone(), ports[chosen].0.clone())),
@@ -64,7 +65,11 @@ impl App {
                 paused: self.paused,
                 cache_state: &cache_state,
             };
+            // The nodes folded in before the canvas is drawn: the arrow in a node's header folds
+            // it in or out inside the canvas, and that is a change like any other, to undo.
+            let folded_before = graph::folded(&self.snarl);
             let canvas = SnarlWidget::new().id(graph::canvas_id()).style(graph::snarl_style(*pal)).show(&mut self.snarl, &mut viewer, ui);
+            fold_changed = graph::folded(&self.snarl) != folded_before;
             background_clicked = canvas.clicked();
             // A double click on empty canvas opens the quick-add box there. Counted here, with
             // the half second Windows gives a double click.
@@ -124,6 +129,9 @@ impl App {
                 }
                 _ => self.node_click = None,
             }
+        }
+        if fold_changed {
+            self.changed(false);
         }
         self.node_rects = std::mem::take(&mut events.rects);
         self.comment_rects = std::mem::take(&mut events.comment_rects);

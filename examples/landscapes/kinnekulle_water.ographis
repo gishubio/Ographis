@@ -1,0 +1,769 @@
+{
+  "format": "ographis/1",
+  "description": "A poster of where the rain runs around Kinnekulle, the table mountain by Lake Vänern: the streams and catchments worked out by Catchments and streams from the Copernicus heights alone, the streams wider by their Strahler order and the larger ones glowing, the lakes from ESA WorldCover, light on dark over a faint relief. The thresholds of a stream and of a catchment are variables in square kilometres.",
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "390000"
+    },
+    {
+      "name": "ymin",
+      "value": "6484000"
+    },
+    {
+      "name": "xmax",
+      "value": "421000"
+    },
+    {
+      "name": "ymax",
+      "value": "6506000"
+    },
+    {
+      "name": "heights",
+      "value": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_E013_00_DEM/Copernicus_DSM_COG_10_N58_00_E013_00_DEM.tif"
+    },
+    {
+      "name": "land_cover",
+      "value": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N57E012_Map.tif"
+    },
+    {
+      "name": "stream_km2",
+      "value": "0.4"
+    },
+    {
+      "name": "catchment_km2",
+      "value": "3"
+    },
+    {
+      "name": "label_km2",
+      "value": "15"
+    },
+    {
+      "name": "note_lake",
+      "value": "396000 6499000"
+    },
+    {
+      "name": "note_mountain",
+      "value": "407530 6496700"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3006",
+        "name": "Map"
+      },
+      "comment": "The rectangle of the map, in SWEREF 99 TM"
+    },
+    {
+      "id": "dem",
+      "type": "Reader",
+      "x": 0,
+      "y": 247,
+      "params": {
+        "within": "rectangle",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "within_crs": "EPSG:3006",
+        "path": "$(heights)",
+        "raster_as": "grid",
+        "keep_download": "true"
+      },
+      "comment": "Copernicus GLO-30: heights every 30 m, read only within the rectangle"
+    },
+    {
+      "id": "dem_20",
+      "type": "Reprojector",
+      "x": 265,
+      "y": 160,
+      "params": {
+        "crs": "EPSG:3006",
+        "cell": "20"
+      },
+      "comment": "Cells of 20 m for the water to run over"
+    },
+    {
+      "id": "dem_10",
+      "type": "Reprojector",
+      "x": 265,
+      "y": 454,
+      "params": {
+        "crs": "EPSG:3006",
+        "cell": "10"
+      },
+      "comment": "Cells of 10 m for the relief"
+    },
+    {
+      "id": "heights",
+      "type": "Clipper",
+      "x": 540,
+      "y": 160,
+      "params": {
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "relief",
+      "type": "Clipper",
+      "x": 540,
+      "y": 454,
+      "params": {
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "water",
+      "type": "Watershed",
+      "x": 799,
+      "y": 160,
+      "params": {
+        "stream": "$(stream_km2)",
+        "smallest": "$(catchment_km2)"
+      },
+      "comment": "The water followed over the heights: the streams with their order, and the land that drains to each outlet"
+    },
+    {
+      "id": "cover",
+      "type": "Reader",
+      "x": 0,
+      "y": 907,
+      "params": {
+        "within": "rectangle",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "within_crs": "EPSG:3006",
+        "path": "$(land_cover)",
+        "raster_as": "grid",
+        "keep_download": "true"
+      },
+      "comment": "ESA WorldCover 2021, 10 m: class 80 is open water"
+    },
+    {
+      "id": "cover_3006",
+      "type": "Reprojector",
+      "x": 265,
+      "y": 907,
+      "params": {
+        "crs": "EPSG:3006",
+        "cell": "10"
+      }
+    },
+    {
+      "id": "to_areas",
+      "type": "RasterPolygonizer",
+      "x": 540,
+      "y": 907,
+      "params": {},
+      "comment": "Each patch of one class as an area"
+    },
+    {
+      "id": "open_water",
+      "type": "Tester",
+      "x": 799,
+      "y": 907,
+      "params": {
+        "test": "value = 80"
+      }
+    },
+    {
+      "id": "lakes",
+      "type": "Generalizer",
+      "x": 1074,
+      "y": 907,
+      "params": {
+        "tolerance": "8",
+        "topology": "true",
+        "min_area": "2000",
+        "shape": "round"
+      },
+      "comment": "Calmer shores, and no ponds smaller than 2 000 m²"
+    },
+    {
+      "id": "lakes_here",
+      "type": "Clipper",
+      "x": 1349,
+      "y": 907,
+      "params": {},
+      "comment": "Only what lies within the rectangle: the land cover was read in its own grid, a little turned"
+    },
+    {
+      "id": "dry",
+      "type": "Clipper",
+      "x": 799,
+      "y": 414,
+      "params": {},
+      "comment": "The land of each catchment, without the lakes it reaches into"
+    },
+    {
+      "id": "on_land",
+      "type": "Clipper",
+      "x": 1074,
+      "y": 120,
+      "params": {},
+      "comment": "The streams where they run on land: through a lake the heights are flat"
+    },
+    {
+      "id": "big",
+      "type": "Tester",
+      "x": 1074,
+      "y": 414,
+      "params": {
+        "test": "order >= 3"
+      },
+      "comment": "The larger streams, drawn with a glow"
+    },
+    {
+      "id": "named",
+      "type": "Tester",
+      "x": 1074,
+      "y": 648,
+      "params": {
+        "test": "area_km2 >= $(label_km2)"
+      },
+      "comment": "The larger catchments get their size written"
+    },
+    {
+      "id": "size",
+      "type": "AttributeCreator",
+      "x": 1349,
+      "y": 648,
+      "params": {
+        "name": "size",
+        "expression": "round(area_km2, 0) || ' km²'"
+      }
+    },
+    {
+      "id": "middle",
+      "type": "CenterPointReplacer",
+      "x": 1624,
+      "y": 648,
+      "params": {
+        "mode": "inside"
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 1924,
+      "y": 200,
+      "params": {
+        "size_as": "print",
+        "print_mm": "420",
+        "print_dpi": "200",
+        "margin": "0",
+        "crs": "EPSG:3006",
+        "background": "colour",
+        "background_colour": "#0b1824",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title": "Where the Rain Runs",
+        "subtitle": "The streams and catchments of Kinnekulle and the plains around it, worked out from the heights alone",
+        "title_place": "top-left",
+        "title_size": "64",
+        "subtitle_size": "20",
+        "title_colour": "#e9f1f5",
+        "subtitle_colour": "#b9cbd6",
+        "title_fill": "#0b1824d8",
+        "title_line": "#e3c27a",
+        "title_border": "double",
+        "legend": "bottom-left",
+        "legend_size": "130",
+        "legend_title": "Key",
+        "legend_fill": "#0b1824e0",
+        "legend_line": "#e3c27a",
+        "scale_bar": "bottom-right",
+        "scale_style": "line",
+        "scale_number": "both",
+        "scale_unit": "km",
+        "north_arrow": "bottom-right",
+        "north_style": "simple",
+        "notes": "$(note_lake) Lake Vänern, 44 metres above the sea: where all of it ends up\n$(note_mountain) Kinnekulle sheds its water every way, down the steps of the mountain",
+        "notes_size": "115",
+        "source": "Heights: Copernicus GLO-30 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA · Lakes: ESA WorldCover 2021 (CC BY 4.0) · Streams and catchments worked out by Ographis",
+        "layers": [
+          {
+            "from": "middle:Point",
+            "name": "Catchment sizes",
+            "fill": "none",
+            "stroke": "none",
+            "size": 0.1,
+            "label": "size",
+            "label_size": 12,
+            "label_italic": true,
+            "label_colour": "#f0d79a",
+            "label_halo": "#0b1824d0",
+            "label_halo_width": 2.2,
+            "legend": false
+          },
+          {
+            "from": "big:Passed",
+            "name": "Larger streams",
+            "stroke": "#bdefff",
+            "width": 1.3,
+            "width_by": "order",
+            "glow": "glow",
+            "glow_colour": "#3fb6ffb0",
+            "legend": false
+          },
+          {
+            "from": "on_land:Outside",
+            "name": "Streams, by the land they gather water from (km²)",
+            "width": 0.9,
+            "width_by": "order",
+            "color_by": "flow_km2",
+            "ramp": "#1f5f8b, #3d9bd0, #7fd3f7, #e4f9ff",
+            "classes": 5,
+            "method": "breaks",
+            "breaks": "1, 5, 25, 100",
+            "unit": "km²"
+          },
+          {
+            "from": "lakes_here:Inside",
+            "name": "Lakes and Lake Vänern",
+            "fill": "#071521",
+            "stroke": "#4aa3d6",
+            "width": 0.8,
+            "glow": "glow",
+            "glow_colour": "#2a8fd060"
+          },
+          {
+            "from": "dry:Outside",
+            "name": "Watersheds between the catchments",
+            "fill": "none",
+            "stroke": "#f0d79aa0",
+            "width": 0.8,
+            "dash": "dot"
+          },
+          {
+            "from": "relief:Inside",
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0,
+            "opacity": 90,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "area:Output",
+            "name": "Land",
+            "fill": "#233a4e",
+            "stroke": "none",
+            "legend": false
+          }
+        ]
+      },
+      "comment": "A poster on A3 landscape, light on dark"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 2204,
+      "y": 100,
+      "params": {
+        "path": "out/kinnekulle_water.png"
+      }
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 2204,
+      "y": 287,
+      "params": {
+        "path": "out/kinnekulle_water.pdf",
+        "pdf_size": "a3",
+        "pdf_orientation": "landscape",
+        "pdf_title": "Where the Rain Runs"
+      }
+    },
+    {
+      "id": "gpkg_streams",
+      "type": "Writer",
+      "x": 2204,
+      "y": 688,
+      "params": {
+        "path": "out/kinnekulle_water.gpkg",
+        "layer": "streams"
+      }
+    },
+    {
+      "id": "gpkg_catchments",
+      "type": "Writer",
+      "x": 2204,
+      "y": 967,
+      "params": {
+        "path": "out/kinnekulle_water.gpkg",
+        "layer": "catchments"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "dem_20",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "dem_10",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "heights",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "dem_20",
+        "Reprojected"
+      ],
+      "to": [
+        "heights",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "relief",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "dem_10",
+        "Reprojected"
+      ],
+      "to": [
+        "relief",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Inside"
+      ],
+      "to": [
+        "water",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "cover_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "to_areas",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "to_areas",
+        "Areas"
+      ],
+      "to": [
+        "open_water",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "open_water",
+        "Passed"
+      ],
+      "to": [
+        "lakes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "lakes_here",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Generalized"
+      ],
+      "to": [
+        "lakes_here",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Generalized"
+      ],
+      "to": [
+        "dry",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "water",
+        "Catchments"
+      ],
+      "to": [
+        "dry",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Generalized"
+      ],
+      "to": [
+        "on_land",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "water",
+        "Streams"
+      ],
+      "to": [
+        "on_land",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "on_land",
+        "Outside"
+      ],
+      "to": [
+        "big",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dry",
+        "Outside"
+      ],
+      "to": [
+        "named",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "named",
+        "Passed"
+      ],
+      "to": [
+        "size",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "size",
+        "Output"
+      ],
+      "to": [
+        "middle",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "middle",
+        "Point"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "big",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "on_land",
+        "Outside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes_here",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "dry",
+        "Outside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "relief",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "on_land",
+        "Outside"
+      ],
+      "to": [
+        "gpkg_streams",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "water",
+        "Catchments"
+      ],
+      "to": [
+        "gpkg_catchments",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Heights and the water on them",
+      "x": -20,
+      "y": -66,
+      "w": 1046,
+      "h": 663,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "Lakes from the land cover",
+      "x": -20,
+      "y": 771,
+      "w": 1589,
+      "h": 280,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Streams and catchments to draw",
+      "x": 779,
+      "y": -1,
+      "w": 1072,
+      "h": 793,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 1904,
+      "y": 40,
+      "w": 527,
+      "h": 1067,
+      "color": "orange",
+      "locked": true
+    }
+  ]
+}

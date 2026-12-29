@@ -47,6 +47,7 @@ enum Cmd {
     Pause,
     NextError,
     PreviousError,
+    Tidy,
     Description,
     Variables,
     History,
@@ -87,6 +88,7 @@ const COMMANDS: &[(Cmd, &str, &str, &str)] = &[
     (Cmd::Minimap, "Show or hide the map of the model", "View", ""),
     (Cmd::ShowAttributes, "Show the attributes on all nodes", "View", ""),
     (Cmd::HideAttributes, "Hide the attributes on all nodes", "View", ""),
+    (Cmd::Tidy, "Tidy the layout", "Model", ""),
     (Cmd::Description, "Description of the model…", "Model", ""),
     (Cmd::Variables, "Variables…", "Model", ""),
     (Cmd::History, "Run history…", "Model", ""),
@@ -250,6 +252,7 @@ impl App {
             }
             Cmd::NextError => self.go_to_error(true),
             Cmd::PreviousError => self.go_to_error(false),
+            Cmd::Tidy => self.tidy_layout(),
             Cmd::Description => self.description_open = true,
             Cmd::Variables => self.variables_open = true,
             Cmd::History if self.path.is_some() => self.history_open = true,

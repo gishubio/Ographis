@@ -8,7 +8,7 @@ The example models in `examples/`, the data they use, and the web services they 
 Statistics Sweden. The rest is made up in its shape: the positions and populations of the
 towns are approximate, the subregions are schematic, the routes are straight lines
 between towns, the bus stops in `examples/stops` are invented, and so are the heights in
-`examples/heights.tif`. The small town in `examples/analysis` is made up from start to end:
+`examples/heights.tif`. The timetables of the town of Lindvik in `examples/gtfs` are made up too, as is the town. The small town in `examples/analysis` is made up from start to end:
 streets, people in squares, districts, health centres, a walk with a GPS and wind.
 
 | Model | Shows |
@@ -30,6 +30,7 @@ streets, people in squares, districts, health centres, a walk with a GPS and win
 | `sea_temperature.ographis` | The sea surface temperature of the latest day in the Mediterranean and the North Atlantic, from MUR of NASA JPL through NOAA's ERDDAP as NetCDF, from blue to red with isotherms; another sea by the latitudes and longitudes at the end of the address. Needs the internet |
 | `life_expectancy.ographis` | Life expectancy at birth in each country, the latest year from the World Bank's API joined to Natural Earth's countries by ISO code, in seven classes of natural breaks on a map of the world in Equal Earth, edged by the meridians of 180° with a grid of degrees. Needs the internet |
 | `aircraft_now.ographis` | The aircraft within 250 nautical miles of Gothenburg now, from adsb.lol (ODbL 1.0), each the aircraft icon turned the way it flies, coloured by its height and named by its flight, on the land of Natural Earth in SWEREF 99 TM. Needs the internet |
+| `gtfs_departures.ographis` | The made-up timetables of the town of Lindvik in `examples/gtfs/lindvik`, written as GTFS, counted with *Departures from GTFS* for a Tuesday: the stretches between stations by how many minutes there are between the trips in the morning peak, in classes of our own (up to 5, 5 – 10 … over 30 min) and as wide as the trips, the departures of the stations gathered in hexagons of 1 km with *Gather in grid cells*, the departures from the central station hour by hour, and the stations as a table |
 | `lynx_sweden.ographis` | Where lynx have been seen in Sweden, all the observations in GBIF fetched page by page, counted in hexagons of 30 km over Sweden. Needs the internet |
 | `church.ographis` | The church of the made-up village as a photo of an autumn evening: raised by Make buildings from the attributes of OpenStreetMap with tall arched windows, in a churchyard of oaks, birches and pines (`church_trees.geojson`), under a sky with a low golden sun, upright walls as from an architect's camera, surfaces that show what they are made of, and two bounces of light. About ten minutes at quality 64 |
 | `fires_now.ographis` | The fires of the last 24 hours from NASA FIRMS, and a dark map of where in the world they burn the most: squares of 200 km in Equal Earth with their fire power added up, the strongest square and 600 km around it, each fire as large as its power. Needs the internet, but no key |
@@ -97,6 +98,10 @@ streets, people in squares, districts, health centres, a walk with a GPS and win
 | `minecraft_world.ographis` | The made-up village as a world for Minecraft Java Edition, a block for every metre: the terrain model, forest with trees, the roads as wide as their kind and the houses with walls, windows and roofs as high as their floors, and the world seen from above as a picture. Copy `out/minecraft/Made-up village` to `%APPDATA%\.minecraft\saves` to play it. |
 | `village_over_time.ographis` | The made-up village grows from 1890 to 2020 with Show over time: each house comes in the year it was built, made up from its id, and every eleventh is pulled down forty years on. On a map of the village and its roads a frame a year, where each fades in over four years, as a GIF and an MP4 with the year as the title; and in 3D every five years, where each rises from the ground, as a draft of the film. |
 | `stockholm_is_built.ographis` | The buildings of central Stockholm light up in the year they were built, from 1850 to today, as the year of building (`start_date`) in OpenStreetMap gives it, on a dark city with its water: an MP4 with the year on each frame, one frame a year. The first year in `start_date` is used, so `1925`, `~1890`, `1960s`, `1890..1900` and `2005-06-01` all give one. Fetched from Overpass, so it needs the internet; not every building has a year |
+| `landscapes/kinnekulle_soils.ographis` | The soils of Kinnekulle, the table mountain by Lake Vänern, on A3: the soil map of SGU read from its OGC API Features in every run, in groups in SGU's own colours, with patterns for peat, scree, strata and blown sand, over the relief of Copernicus GLO-30; a section through the mountain with its rocks, and notes. Needs the internet |
+| `landscapes/kinnekulle_water.ographis` | Where the rain runs around Kinnekulle, light on dark on A3: the streams and catchments worked out by *Catchments and streams* from the Copernicus heights alone, the streams by the land they gather water from and the larger ones glowing, the lakes from ESA WorldCover, the size of each larger catchment. Needs the internet |
+| `landscapes/kinnekulle_cover.ographis` | What covers the land around Kinnekulle on A3: ESA WorldCover 2021 at 10 m in colours of its own over the relief, and a ring out on the lake with the share of the land of each class, worked out from its patches with *Pivot*. Needs the internet |
+| `landscapes/eye_of_the_sahara.ographis` | The Richat Structure in Mauritania on A3: Sentinel-2 of a few clear winter days from Element 84, put together by their median and made a picture in natural colours with *Picture from bands*, laid on the Copernicus heights with *Shade terrain* so that the rings of quartzite stand up; and the same from the air on a block. Needs the internet |
 | `apis/` | Models for common web APIs, all needing the internet: population from SCB (PxWeb, JSON-stat) and Eurostat, inhabitants per municipality from Kolada page by page, events on the roads from Trafikverket with the key in an API connection, a temperature forecast from Open-Meteo as a chart, lakes from an OGC API Features service, a layer of an ArcGIS FeatureServer, Sentinel-2 images over Göteborg from a STAC catalogue, NDVI of a summer around Skövde from Sentinel-2 with the clouds masked, as one picture and one for each month (`sentinel_ndvi.ographis`, which could not be run where it was made: the catalogue could not be reached), addresses made into points with Nominatim at one request a second, unemployment in the NUTS 2 regions of Europe on a map from Eurostat and GISCO, the temperature at every SMHI station the latest hour, tomorrow's highest temperature in six towns from Open-Meteo as a chart, a key figure for the municipalities of Västra Götaland from Kolada as a chart, a city block as 3D Tiles from the samples of Cesium on GitHub, travel times between the towns from an OpenTripPlanner of your own (`otp_travel_times.ographis`, with its address in the variable otp), routes, departures and a count of departures between two stops from the REST API of OpenTripPlanner 2.4 (`otp_routes_and_departures.ographis`), a hundred start points around Göteborg (`gothenburg_starts.csv`, made up) routed by walking and public transport to Drottningtorget on a Wednesday at 07:30 with the GraphQL API of OpenTripPlanner, on a map with the legs coloured by mode (`otp_to_drottningtorget.ographis`), HERE: addresses geocoded, car routes with the delay of the traffic, isolines of 10, 20 and 30 minutes and pharmacies near a point (`here_examples.ographis`), TomTom: car routes in traffic with alternatives, the time to each town and reachable ranges (`tomtom_routing.ographis`), the last two with a key in an API connection, and `bolagsverket_companies.ographis`, name, form, address and industry of companies from the free API for high-value datasets of Bolagsverket (needs a client id and secret in an API connection), `transportstyrelsen_driving_licences.ographis`, holders of driving licences from the register of Transportstyrelsen as published by Trafikanalys, by sex over the years and by county, as charts, `trafikanalys_trains_and_roads.ographis`, trains on time and deaths on the roads from Trafikanalys, as charts, `svk_power_flows.ographis`, the flows of electricity over the borders every 15 minutes of a day from Svenska kraftnät, as charts and CSV (these four were checked against made-up answers, as the services could not be reached where they were made), and `chain.ographis`, a chain that runs three of them in turn with Run model. `vasttrafik_vehicles.ographis`: the buses, trams and boats of Västtrafik in central Göteborg every ten seconds for ten minutes, saved and played on a background map as MP4 (needs an API connection named Västtrafik with the key and secret of Västtrafik's API portal; the address of the positions should be checked against the portal, as it was written without a key at hand). `aisstream_ships.ographis`: the ships off Göteborg from aisstream.io for fifteen minutes, played the same way (needs an API connection named aisstream with its free key). `nvdb_roads_postgis.ographis`: speed limits, functional road classes, forbidden directions (forward and backward), street names, road managers and the type of network of NVDB around Borås from Trafikverket's open API, a thousand at a time with skip and limit in the XML, cut into pieces where any of them changes along the links with Overlay along lines, with the names of NVDB kept, as in its product for transport planning (such as Gatunamn_Namn), into one PostGIS table that is updated by the piece at each run, pieces no longer in NVDB deleted and the road barriers into a table of their own (needs the API connection Trafikverket and a database connection named PostGIS). `matterhorn_ar.ographis`: the Matterhorn fetched with *Fetch a place*, heights from the Copernicus DEM and a cloud-free Sentinel-2 picture of late summer, as a block of terrain 40 cm across in *AR on the table*, for GitHub Pages; the place and the size are variables. `github_statistics.ographis` draws Ographis on GitHub: issues opened and closed per week and open against closed, stars and forks over time, downloads per release, and clones, views and referrers the last 14 days, which need a token in an API connection named GitHub; each run adds the counts to history files, which `github_history.ographis` draws over time. It was tried against a made-up copy of the GitHub API, since GitHub could not be reached where it was made. The services may have changed since they were written |
 
 ## Web APIs
@@ -125,6 +130,62 @@ streets, people in squares, districts, health centres, a walk with a GPS and win
   routes a table of start points to one stop with planConnection of OpenTripPlanner 2.5 and
   later, explodes the legs of each trip, and draws them with *Filter by value* giving each
   mode a layer of its own colour on Draw map.
+  `examples/apis/skovde_restaurants.ographis` counts the restaurants of OpenStreetMap that
+  can be reached from Skövde resecentrum on a Tuesday at 07:00 and a Sunday at 22:00, with
+  planConnection of OpenTripPlanner 2.10: *Create grid* lays points every 2.5 km over the
+  area, *Create duplicate* makes one of each for each occasion, and *HTTP request* asks for
+  the quickest trip to each, eight at a time, with the answers kept. The time from leaving
+  the start, waiting included, comes from `epoch`; *Interpolate points to raster* and
+  *Contour lines* make zones of 15 minutes of it, and the restaurants within them are asked
+  for in the same way. *Create duplicate* and *Aggregate* count those within 15, 30 … 90
+  minutes. Maps of the zones over OpenFreeMap, side by side and one for each occasion for
+  print on A3, and a chart of the counts.
+  `examples/apis/weather_coming.ographis` asks Open-Meteo for the forecast of a place every
+  50 km over Scandinavia, hour by hour for three days: *Create grid* lays the places,
+  *HTTP request* asks for each and *Explode JSON list* makes a feature of each hour. *Interpolate
+  points to raster* with *A raster for each* makes a field of the temperature, the pressure
+  and the rain for each hour, and *Contour lines* bands, isobars and showers of each. A film
+  with a frame for each hour, the time under the title, and a poster of every sixth hour side
+  by side. It asks about 950 questions: Open-Meteo's free service allows 10 000 a day.
+  `examples/apis/london_edit_by_edit.ographis` fetches the buildings of central London from
+  Overpass with *When edited*: a film in which each lights up at the time it was last edited,
+  and a poster of them all by the year.
+  `examples/apis/heat_of_the_west_coast.ographis` shows how warm the ground of the West Coast
+  was on a cloudless day in June, from the thermal band of Landsat: *STAC search* finds the
+  scenes on Microsoft Planetary Computer, which signs their addresses, *Scene reader* reads
+  `lwir11` scaled to °C, and *Composite over time* takes the median. The roofs of the harbour
+  and the warehouses are the hottest, the forests and lakes the coolest. Landsat sees the
+  heat in cells of about 100 m: towns, harbours and large roofs, not single buildings.
+  `examples/apis/ice_around_antarctica.ographis` makes a row for each month since 1979 with a
+  query of DuckDB and reads the map of the sea ice of each from NSIDC's Sea Ice Index with
+  *Grids apart*, so that each month is a raster of its own. *Raster calculator* leaves out
+  the land and *Contour lines* makes bands of how much of the sea is ice; the usual edge of
+  each month in 1981–2010 is read from NSIDC too. A film with a frame for each month and a
+  poster of every February, when the ice is least, 48 maps side by side.
+  `examples/apis/the_day_the_brunt_broke.ographis` shows the Brunt Ice Shelf before and after
+  iceberg A-81 broke off on 22 January 2023, in the radar of Sentinel-1 from Planetary
+  Computer, which sees through clouds and the dark: the weeks before in red, those after in
+  cyan laid over with *Screen*, so that what is gone is red, what is new cyan and what stayed
+  white. It reads some 20 scenes and takes about ten minutes.
+  `examples/apis/the_north_by_night.ographis` draws the lights of the Nordic countries at night
+  from NASA's Black Marble, as a background map of tiles from NASA GIBS, with the larger
+  cities of Natural Earth. The notes and the scale bar are drawn light on the dark map.
+  `examples/apis/cinemas_reach.ographis` measures how long it takes to get to a cinema by
+  public transport from where people live in Västra Götaland, on a Friday at 18:00 and a
+  Sunday at 14:00. The inhabitants come from the squares of 1 km of SCB, read with *Input*
+  from its WFS within a rectangle; *Join by location* gives each square its DeSO and so its
+  county and municipality, and *Gather in grid cells* puts them together into cells of 2 km,
+  each starting where its inhabitants live on average. *Find nearest* picks the two nearest
+  cinemas of OpenStreetMap as the crow flies, *HTTP request* asks planConnection of
+  OpenTripPlanner 2.10 for the quickest trip to each, and *Remove duplicates* keeps the one
+  reached first. The maps colour the cells with breaks of their own, 15, 30, 45, 60 and 90
+  minutes, and No trip for the rest. *Calculate statistics* gives the share of the inhabitants of each
+  municipality within 30, 60 and 90 minutes, and the mean time weighted by inhabitants; maps
+  of the cells side by side and for print on A3, a table and a chart.
+  `examples/apis/cinemas_transit_vs_car.ographis` asks the same trips by car too, with
+  `modes: {directOnly: true, direct: [CAR]}`, and maps how many times longer the trip takes
+  by public transport: up to 1.5, 1.5–2, 2–3 or over 3. With both models in one folder the
+  trips by public transport are asked only once, as the answers are kept in `http-cache`.
 - **Service areas on OpenStreetMap**: `examples/apis/osm_service_areas.ographis` fetches
   the streets, paths and schools of the middle of Skövde with *OpenStreetMap download*,
   leaves out motorways, builds a network of them, and draws how far one walks to the

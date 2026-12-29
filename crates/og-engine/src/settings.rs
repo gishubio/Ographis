@@ -135,7 +135,8 @@ pub struct Connection {
 pub struct BackgroundMap {
     pub name: String,
     /// "xyz": tiles from an address with {z}, {x} and {y}; "wms": pictures from a WMS;
-    /// "wmts": tiles from a WMTS.
+    /// "wmts": tiles from a WMTS; "vector": vector tiles in the OpenMapTiles schema, drawn by
+    /// Ographis, from the address of their TileJSON or with {z}, {x} and {y}.
     #[serde(default = "xyz")]
     pub kind: String,
     /// The address: a template for tiles, or the address of the service.
@@ -182,6 +183,15 @@ impl BackgroundMap {
         const HALF: f64 = 20_037_508.342_789_244;
         let format = if self.format.trim().is_empty() { "image/png" } else { self.format.trim() };
         let mut url = match self.kind.as_str() {
+            // Vector tiles: the tile of the service that holds this one, from the address its
+            // TileJSON gave (see vectorbase).
+            "vector" => match crate::vectorbase::template(self.url.trim()) {
+                Some((t, max)) => {
+                    let (z, x, y) = crate::vectorbase::data_tile(z, x, y, max);
+                    t.replace("{z}", &z.to_string()).replace("{x}", &x.to_string()).replace("{y}", &y.to_string())
+                }
+                None => self.url.trim().to_string(),
+            },
             "wms" => {
                 let size = 2.0 * HALF / (1u64 << z) as f64;
                 let (x0, y1) = (-HALF + x as f64 * size, HALF - y as f64 * size);

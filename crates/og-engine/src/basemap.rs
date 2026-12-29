@@ -8,18 +8,33 @@ use crate::model::{GbError, RasterImage, Result};
 use crate::settings::BackgroundMap;
 use std::path::{Path, PathBuf};
 
-/// The background maps that are there without settings: (value, name, address, who made it).
-/// CARTO's were here until 0.97.1: they ask a key of their own now, and are added as one's
-/// own background map with it, as https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png
-/// with the key in the address.
-pub const BUILT_IN: &[(&str, &str, &str, &str)] = &[("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors")];
+/// The background maps that are there without settings: (value, name, address, who made it,
+/// kind). CARTO's were here until 0.97.1: they ask a key of their own now, and are added as
+/// one's own background map with it, as https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png
+/// with the key in the address. OpenFreeMap gives vector tiles, which Ographis draws itself.
+pub const BUILT_IN: &[(&str, &str, &str, &str, &str)] = &[
+    ("osm", "OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png", "© OpenStreetMap contributors", "xyz"),
+    ("openfreemap", "OpenFreeMap", "https://tiles.openfreemap.org/planet", "OpenFreeMap © OpenMapTiles, data from OpenStreetMap", "vector"),
+];
+
+/// A background map that is built in, by its value or its name.
+pub fn built_in(name: &str) -> Option<BackgroundMap> {
+    let n = name.trim();
+    BUILT_IN.iter().find(|b| b.0.eq_ignore_ascii_case(n) || b.1.eq_ignore_ascii_case(n)).map(|b| BackgroundMap {
+        name: b.1.into(),
+        kind: b.4.into(),
+        url: b.2.into(),
+        attribution: b.3.into(),
+        ..Default::default()
+    })
+}
 
 /// A background map by its name: one of those built in, one of the user's own in the
 /// settings by its name, or an address with {z}, {x} and {y}.
 pub fn find(name: &str) -> Result<BackgroundMap> {
     let n = name.trim();
-    if let Some(b) = BUILT_IN.iter().find(|b| b.0.eq_ignore_ascii_case(n) || b.1.eq_ignore_ascii_case(n)) {
-        return Ok(BackgroundMap { name: b.1.into(), kind: "xyz".into(), url: b.2.into(), attribution: b.3.into(), ..Default::default() });
+    if let Some(b) = built_in(n) {
+        return Ok(b);
     }
     if n.contains("{z}") && n.contains("{x}") && n.contains("{y}") {
         return Ok(BackgroundMap { name: n.into(), kind: "xyz".into(), url: n.into(), ..Default::default() });
@@ -33,6 +48,28 @@ pub fn find(name: &str) -> Result<BackgroundMap> {
             if own.is_empty() { String::new() } else { format!(", or one of yours under Settings → Background maps: {}", own.join(", ")) }
         ))
     })
+}
+
+/// Reads the TileJSON of a background map of vector tiles the first time it is used, for
+/// the address of its tiles.
+pub fn prepare_vector(map: &BackgroundMap, fetch: &dyn Fn(&str) -> std::result::Result<Vec<u8>, String>) -> Result<(String, u8)> {
+    if let Some(t) = crate::vectorbase::template(map.url.trim()) {
+        return Ok(t);
+    }
+    let bytes = fetch(map.url.trim()).map_err(|e| GbError(format!("The description of {} cannot be read: {}", map.name, e)))?;
+    let (t, max) = crate::vectorbase::from_tilejson(&String::from_utf8_lossy(&bytes))
+        .ok_or_else(|| GbError(format!("{} does not describe its tiles as TileJSON does.", map.name)))?;
+    crate::vectorbase::remember(map.url.trim(), t.clone(), max);
+    Ok((t, max))
+}
+
+/// The picture of a tile from what the server gave: drawn from a vector tile, or read.
+pub fn tile_picture(map: &BackgroundMap, bytes: &[u8], z: u8, x: u32, y: u32) -> std::result::Result<image::RgbaImage, String> {
+    if map.kind == "vector" {
+        let max = crate::vectorbase::template(map.url.trim()).map_or(14, |t| t.1);
+        return crate::vectorbase::draw(bytes, z, x, y, max).ok_or_else(|| "a tile is not a vector tile".to_string());
+    }
+    image::load_from_memory(bytes).map(|i| i.to_rgba8()).map_err(|e| format!("a tile is not a picture: {}", e))
 }
 
 const HALF: f64 = 20_037_508.342_789_244;
@@ -156,7 +193,9 @@ pub fn tiles(map: &BackgroundMap, f: &Frame, crs: u32, backend: &dyn Backend, fa
     }
     let (w, h) = (f.width as f64, f.height as f64);
     let res = ((b[2] - b[0]) / w).min((b[3] - b[1]) / h).max(1e-6);
-    let mut z = ((2.0 * HALF / 256.0) / res).log2().round().clamp(0.0, 19.0) as u32;
+    // Tiles are 256 pixels, but those drawn from vector tiles 512: one level up.
+    let side = if map.kind == "vector" { crate::vectorbase::SIZE as f64 } else { 256.0 };
+    let mut z = ((2.0 * HALF / side) / res).log2().round().clamp(0.0, 19.0) as u32;
     let range = |z: u32| {
         let n = (1u64 << z) as f64;
         let size = 2.0 * HALF / n;
@@ -173,6 +212,9 @@ pub fn tiles(map: &BackgroundMap, f: &Frame, crs: u32, backend: &dyn Backend, fa
         z -= 1;
     }
     let (c0, c1, r0, r1) = range(z);
+    if map.kind == "vector" {
+        prepare_vector(map, &|u| backend.fetch_bytes(u, &[]).map_err(|e| e.0))?;
+    }
     let cache = cache_dir(map);
     let mut tiles: Vec<(i64, i64, image::RgbaImage)> = Vec::new();
     let mut failed = 0usize;
@@ -208,11 +250,11 @@ pub fn tiles(map: &BackgroundMap, f: &Frame, crs: u32, backend: &dyn Backend, fa
                     }
                 }
             };
-            match image::load_from_memory(&bytes) {
-                Ok(img) => tiles.push((c, r, img.to_rgba8())),
+            match tile_picture(map, &bytes, z as u8, c as u32, r as u32) {
+                Ok(img) => tiles.push((c, r, img)),
                 Err(e) => {
                     failed += 1;
-                    last_error = format!("a tile is not a picture: {}", e);
+                    last_error = e;
                 }
             }
         }

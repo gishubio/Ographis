@@ -163,6 +163,10 @@ fn about_shows_the_name_and_the_version() {
     assert_eq!(App::version(), short);
     assert!(short.split('.').count() == 2 || !full.ends_with(".0"), "{}", short);
     assert!(h.query_by_label("Ographis").is_some());
+    assert!(
+        h.query_by_label("Hills in contour bands, a river, a village and a lighthouse by the sea, with a map").is_some(),
+        "the picture of Ographis is at the top"
+    );
     shot(&mut h, "100-about");
     h.get_by_label("Close").click();
     h.run_steps(3);

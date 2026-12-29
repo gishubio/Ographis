@@ -1,0 +1,322 @@
+{
+  "format": "ographis/1",
+  "name": "the_north_by_night",
+  "description": "A poster of the Nordic countries at night: NASA's Black Marble of the lights seen by VIIRS, as a background map of tiles from NASA GIBS, with the larger cities of Natural Earth. The rectangle, the address of the lights and how large a city must be to be named are variables. Needs the internet.",
+  "nodes": [
+    {
+      "id": "places_all",
+      "type": "Reader",
+      "name": "Input",
+      "x": 0.0,
+      "y": 240.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_populated_places_simple.geojson"
+      },
+      "comment": "Natural Earth: the cities of the world"
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 12.0,
+      "y": 5.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3035",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "The Nordic countries, in the equal-area grid of Europe (LAEA)",
+      "comment_box": [
+        -15.0,
+        -73.0,
+        166.0,
+        58.0
+      ]
+    },
+    {
+      "id": "big",
+      "type": "Tester",
+      "name": "Test",
+      "x": 242.0,
+      "y": 244.0,
+      "params": {
+        "test": "adm0name IN ('Sweden', 'Norway', 'Finland', 'Denmark', 'Estonia', 'Latvia') AND pop_max >= $(people)"
+      },
+      "comment": "The larger cities of the Nordic and Baltic countries"
+    },
+    {
+      "id": "places",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 480.0,
+      "y": 244.0,
+      "params": {
+        "crs": "EPSG:3035"
+      }
+    },
+    {
+      "id": "here",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 683.0,
+      "y": 243.0,
+      "params": {}
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 900.0,
+      "y": 49.0,
+      "params": {
+        "background": "map",
+        "basemap": "own",
+        "basemap_own": "$(lights)",
+        "crs": "EPSG:3035",
+        "layers": [
+          {
+            "from": "here:Inside",
+            "name": "Cities",
+            "size": 3,
+            "fill": "none",
+            "stroke": "#f6ecd4b0",
+            "width": 0.7,
+            "label": "name",
+            "label_size": 12,
+            "label_colour": "#f6ecd4",
+            "label_halo": "#000000b0",
+            "label_halo_width": 1.8,
+            "label_priority": "pop_max",
+            "legend": false
+          },
+          {
+            "from": "area:Output",
+            "name": "Frame",
+            "fill": "none",
+            "stroke": "none",
+            "legend": false
+          }
+        ],
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "notes": "$(note_e4) The coast of Norrland: a string of towns along the E4 and the railway\n$(note_kiruna) Kiruna and Malmberget: the mines light up the mountains\n$(note_oresund) Malmö and Copenhagen: the Öresund, the brightest corner of the North\n$(note_empty) The mountains and the forests: hardly a light for hundreds of kilometres",
+        "notes_size": "105",
+        "print_dpi": "250",
+        "print_mm": "297",
+        "scale_bar": "bottom-left",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Lights: NASA Earth Observatory Black Marble (VIIRS, Suomi NPP), served by NASA GIBS · Cities: Natural Earth",
+        "subtitle": "The lights of the Nordic countries from space: NASA's Black Marble, made of a year of cloudless nights",
+        "subtitle_colour": "#cbbf9f",
+        "subtitle_size": "16",
+        "title": "The North by Night",
+        "title_border": "double",
+        "title_colour": "#f6ecd4",
+        "title_fill": "#000000c8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#c9a45a",
+        "title_place": "bottom-right",
+        "title_size": "52"
+      },
+      "comment": "A poster on A4 portrait, on a background of lights",
+      "comment_box": [
+        -15.0,
+        -60.0,
+        154.0,
+        42.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1143.0,
+      "y": 14.0,
+      "params": {
+        "path": "out/the_north_by_night.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        51.0,
+        -43.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1143.0,
+      "y": 175.0,
+      "params": {
+        "path": "out/the_north_by_night.pdf",
+        "pdf_orientation": "portrait",
+        "pdf_size": "a4",
+        "pdf_title": "The North by Night"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        58.0,
+        -45.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "here",
+        "Clipper"
+      ],
+      "points": [
+        [
+          567.0,
+          124.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "big",
+        "Passed"
+      ],
+      "to": [
+        "places",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "here",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Reprojected"
+      ],
+      "to": [
+        "here",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "places_all",
+        "Output"
+      ],
+      "to": [
+        "big",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Cities",
+      "x": -20.0,
+      "y": 134.0,
+      "w": 847.0,
+      "h": 291.0,
+      "color": "yellow",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 863.0,
+      "y": -91.0,
+      "w": 467.0,
+      "h": 380.0,
+      "color": "orange",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "3950000"
+    },
+    {
+      "name": "ymin",
+      "value": "3480000"
+    },
+    {
+      "name": "xmax",
+      "value": "5450000"
+    },
+    {
+      "name": "ymax",
+      "value": "5330000"
+    },
+    {
+      "name": "lights",
+      "value": "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png"
+    },
+    {
+      "name": "people",
+      "value": "100000"
+    },
+    {
+      "name": "note_e4",
+      "value": "4827000 4562000"
+    },
+    {
+      "name": "note_kiruna",
+      "value": "4766000 4968000"
+    },
+    {
+      "name": "note_oresund",
+      "value": "4518000 3598000"
+    },
+    {
+      "name": "note_empty",
+      "value": "4560000 4700000"
+    }
+  ]
+}

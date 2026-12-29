@@ -1,0 +1,636 @@
+{
+  "format": "ographis/1",
+  "name": "eye_of_the_sahara",
+  "description": "A poster of the Eye of the Sahara, the Richat Structure in Mauritania: Sentinel-2 pictures of a few clear winter days from Element 84, put together by their median and made into natural colours with Picture from bands, laid on the Copernicus heights and shaded so that the rings of quartzite stand up; and the same seen from the air on a block. The days, how many pictures and how much the heights are raised are variables. Needs the internet.",
+  "nodes": [
+    {
+      "id": "dem_north",
+      "type": "Reader",
+      "name": "Input",
+      "x": -377.0,
+      "y": 177.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(heights_north)",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "within_crs": "EPSG:32629"
+      },
+      "comment": "Copernicus GLO-30, the tile north of 21°",
+      "comment_box": [
+        0.0,
+        -60.0,
+        165.0,
+        42.0
+      ]
+    },
+    {
+      "id": "dem_south",
+      "type": "Reader",
+      "name": "Input",
+      "x": -377.0,
+      "y": 390.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(heights_south)",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "within_crs": "EPSG:32629"
+      },
+      "comment": "And the tile south of it: the Eye lies across the two"
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": -368.0,
+      "y": 580.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "32629",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "The rectangle of the poster, in UTM zone 29N",
+      "comment_box": [
+        -14.0,
+        -60.0,
+        166.0,
+        42.0
+      ]
+    },
+    {
+      "id": "stac",
+      "type": "StacSearch",
+      "name": "STAC search",
+      "x": -110.0,
+      "y": 779.0,
+      "params": {
+        "collections": "sentinel-2-l2a",
+        "datetime": "$(season)",
+        "max_items": "40",
+        "query": "eo:cloud_cover < 2",
+        "url": "https://earth-search.aws.element84.com/v1"
+      },
+      "comment": "Sentinel-2 at Element 84: clear days in the dry winter"
+    },
+    {
+      "id": "dem_both",
+      "type": "RasterMosaicker",
+      "name": "Merge rasters",
+      "x": -86.0,
+      "y": 280.0,
+      "params": {}
+    },
+    {
+      "id": "dem_utm",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 113.0,
+      "y": 279.0,
+      "params": {
+        "cell": "30",
+        "crs": "EPSG:32629"
+      }
+    },
+    {
+      "id": "bands",
+      "type": "SceneReader",
+      "name": "Read satellite bands",
+      "x": 165.0,
+      "y": 779.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Extent",
+            "Items"
+          ]
+        },
+        "bands": "red, green, blue",
+        "cell": "20",
+        "crs": "EPSG:32629",
+        "most": "$(pictures)"
+      },
+      "comment": "Red, green and blue on cells of 20 m over the rectangle, from a few of the clearest days"
+    },
+    {
+      "id": "heights",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 324.0,
+      "y": 337.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        },
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "clear",
+      "type": "TemporalComposite",
+      "name": "Composite over time",
+      "x": 440.0,
+      "y": 779.0,
+      "params": {
+        "method": "median"
+      },
+      "comment": "The median of the days: one picture, the odd cloud and the seams between the tiles gone"
+    },
+    {
+      "id": "colours",
+      "type": "BandPicture",
+      "name": "Picture from bands",
+      "x": 715.0,
+      "y": 779.0,
+      "params": {
+        "gamma": "1.15",
+        "high": "99.7",
+        "low": "0.5",
+        "saturation": "118",
+        "stretch": "percent"
+      },
+      "comment": "Natural colours, a little stronger than the eye would see them"
+    },
+    {
+      "id": "drape",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 990.0,
+      "y": 779.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f3eadb",
+        "layers": [
+          {
+            "from": "colours:Picture",
+            "name": "Sentinel-2"
+          }
+        ],
+        "margin": "0",
+        "size_as": "pixels",
+        "width": "3000"
+      },
+      "comment": "The picture alone, as a map to lay over the heights",
+      "comment_box": [
+        -31.0,
+        -59.0,
+        165.0,
+        42.0
+      ]
+    },
+    {
+      "id": "shade",
+      "type": "TerrainShader",
+      "name": "Shade terrain",
+      "x": 1226.0,
+      "y": 409.0,
+      "params": {
+        "exaggeration": "$(exaggeration)",
+        "light": "one",
+        "map_opacity": "100",
+        "shadow_darkness": "55",
+        "shadows": "soft",
+        "sky_light": "true",
+        "sun_altitude": "28",
+        "sun_azimuth": "315",
+        "width": "3000"
+      },
+      "comment": "The picture laid on the heights, lit from the north-west, so that the rings stand up"
+    },
+    {
+      "id": "poster",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1506.0,
+      "y": 256.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f3eadb",
+        "crs": "EPSG:32629",
+        "grid": "degrees",
+        "layers": [
+          {
+            "from": "shade:Image",
+            "name": "The Eye",
+            "legend": false
+          }
+        ],
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "simple",
+        "notes": "$(note_rings) Ridges of hard quartzite ring the worn-down dome\n$(note_middle) The middle of the dome, where it was opened up the most\n$(note_sand) Sand of the desert drifting in over the rock",
+        "notes_size": "115",
+        "print_dpi": "200",
+        "print_mm": "420",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Picture: Copernicus Sentinel-2 2025, from Element 84 · Heights: Copernicus GLO-30 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA",
+        "subtitle": "The Richat Structure in Mauritania: a dome of rock worn down into rings 40 kilometres across",
+        "subtitle_colour": "#6a5238",
+        "subtitle_size": "20",
+        "title": "The Eye of the Sahara",
+        "title_border": "double",
+        "title_colour": "#3a2a1c",
+        "title_fill": "#f3eadbe6",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#8a6a44",
+        "title_place": "top-left",
+        "title_size": "64"
+      },
+      "comment": "A poster on A3 landscape",
+      "comment_box": [
+        -18.0,
+        -42.0,
+        152.0,
+        26.0
+      ]
+    },
+    {
+      "id": "air",
+      "type": "TerrainRenderer",
+      "name": "Quick terrain view",
+      "x": 1506.0,
+      "y": 609.0,
+      "params": {
+        "background": "sky",
+        "block": "true",
+        "exaggeration": "$(exaggeration)",
+        "fog": "25",
+        "fov": "28",
+        "height": "1800",
+        "quality": "2",
+        "shadows": "soft",
+        "sun_altitude": "22",
+        "sun_azimuth": "300",
+        "tilt": "28",
+        "view_azimuth": "200",
+        "width": "3000",
+        "zoom": "125"
+      },
+      "comment": "The Eye from the air, from the south-south-west, on a block"
+    },
+    {
+      "id": "air_png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1773.0,
+      "y": 614.0,
+      "params": {
+        "path": "out/eye_of_the_sahara_from_the_air.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        69.0,
+        -45.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1785.0,
+      "y": 264.0,
+      "params": {
+        "path": "out/eye_of_the_sahara.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        53.0,
+        -39.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1785.0,
+      "y": 410.0,
+      "params": {
+        "path": "out/eye_of_the_sahara.pdf",
+        "pdf_orientation": "landscape",
+        "pdf_size": "a3",
+        "pdf_title": "The Eye of the Sahara"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        52.0,
+        -39.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "air",
+        "Image"
+      ],
+      "to": [
+        "air_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "bands",
+        "Extent"
+      ],
+      "points": [
+        [
+          106.0,
+          656.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "heights",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "stac",
+        "Area"
+      ]
+    },
+    {
+      "from": [
+        "bands",
+        "Rasters"
+      ],
+      "to": [
+        "clear",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "clear",
+        "Composite"
+      ],
+      "to": [
+        "colours",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "colours",
+        "Picture"
+      ],
+      "to": [
+        "drape",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "dem_both",
+        "Raster"
+      ],
+      "to": [
+        "dem_utm",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem_north",
+        "Output"
+      ],
+      "to": [
+        "dem_both",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "dem_south",
+        "Output"
+      ],
+      "to": [
+        "dem_both",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "dem_utm",
+        "Reprojected"
+      ],
+      "to": [
+        "heights",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "drape",
+        "Map"
+      ],
+      "to": [
+        "air",
+        "Map"
+      ]
+    },
+    {
+      "from": [
+        "drape",
+        "Map"
+      ],
+      "to": [
+        "shade",
+        "Map"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Inside"
+      ],
+      "to": [
+        "air",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "heights",
+        "Inside"
+      ],
+      "to": [
+        "shade",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "shade",
+        "Image"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "stac",
+        "Items"
+      ],
+      "to": [
+        "bands",
+        "Items"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Heights",
+      "x": -128.0,
+      "y": 223.0,
+      "w": 608.0,
+      "h": 252.0,
+      "color": "red",
+      "locked": true
+    },
+    {
+      "name": "Sentinel-2 in natural colours",
+      "x": -130.0,
+      "y": 658.0,
+      "w": 1282.0,
+      "h": 265.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Shaded and drawn",
+      "x": 1197.0,
+      "y": 163.0,
+      "w": 498.0,
+      "h": 574.0,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -402.0,
+      "y": 73.0,
+      "w": 206.0,
+      "h": 601.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 1744.0,
+      "y": 192.0,
+      "w": 230.0,
+      "h": 539.0,
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "220700"
+    },
+    {
+      "name": "ymin",
+      "value": "2316650"
+    },
+    {
+      "name": "xmax",
+      "value": "280700"
+    },
+    {
+      "name": "ymax",
+      "value": "2359050"
+    },
+    {
+      "name": "heights_north",
+      "value": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N21_00_W012_00_DEM/Copernicus_DSM_COG_10_N21_00_W012_00_DEM.tif"
+    },
+    {
+      "name": "heights_south",
+      "value": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N20_00_W012_00_DEM/Copernicus_DSM_COG_10_N20_00_W012_00_DEM.tif"
+    },
+    {
+      "name": "season",
+      "value": "2025-01-01/2025-02-28"
+    },
+    {
+      "name": "pictures",
+      "value": "6"
+    },
+    {
+      "name": "exaggeration",
+      "value": "4"
+    },
+    {
+      "name": "note_rings",
+      "value": "260640 2338050"
+    },
+    {
+      "name": "note_middle",
+      "value": "250700 2337900"
+    },
+    {
+      "name": "note_sand",
+      "value": "240200 2323425"
+    }
+  ]
+}

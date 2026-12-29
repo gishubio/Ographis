@@ -346,7 +346,8 @@ impl App {
                 let want = crate::settings::default_background(&self.settings);
                 if self.map.applied_default.as_deref() != Some(want.as_str()) {
                     self.map.osm = want != "none";
-                    self.map.background = (want != "none" && want != "osm").then(|| want.clone());
+                    self.map.background =
+                        (want != "none" && want != "osm").then(|| og_engine::basemap::built_in(&want).map(|b| b.name).unwrap_or_else(|| want.clone()));
                     self.map.applied_default = Some(want);
                 }
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

@@ -49,7 +49,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 - **Map tiles** are not shipped: the background map is fetched from OpenStreetMap,
   © OpenStreetMap contributors, under the Open Database Licence, and the map says so.
 
-## Crates (568)
+## Crates (569)
 
 | Crate | Version | Licence | Source |
 |---|---|---|---|
@@ -136,7 +136,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | cbc | 0.2.1 | MIT OR Apache-2.0 | https://github.com/RustCrypto/block-modes |
 | cc | 1.13.0 | MIT OR Apache-2.0 | https://github.com/rust-lang/cc-rs |
 | cfb | 0.14.0 | MIT | https://github.com/mdsteele/rust-cfb |
-| cfb | 0.16.0 | MIT | https://github.com/mdsteele/rust-cfb |
+| cfb | 0.17.0 | MIT | https://github.com/mdsteele/rust-cfb |
 | cfg-if | 1.0.5 | MIT OR Apache-2.0 | https://github.com/rust-lang/cfg-if |
 | cfg_aliases | 0.2.2 | MIT | https://github.com/katharostech/cfg_aliases |
 | chacha20 | 0.10.2 | MIT OR Apache-2.0 | https://github.com/RustCrypto/stream-ciphers |
@@ -261,7 +261,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | glutin_wgl_sys | 0.6.1 | Apache-2.0 | https://github.com/rust-windowing/glutin |
 | gpu-allocator | 0.28.0 | MIT OR Apache-2.0 | https://github.com/Traverse-Research/gpu-allocator |
 | guillotiere | 0.7.0 | MIT/Apache-2.0 | https://github.com/nical/guillotiere |
-| h3o | 0.11.2 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o |
+| h3o | 0.12.0 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o |
 | h3o-bit | 0.1.2 | BSD-3-Clause | https://github.com/HydroniumLabs/h3o-bit |
 | half | 2.7.1 | MIT OR Apache-2.0 | https://github.com/VoidStarKat/half-rs |
 | harfrust | 0.12.0 | MIT | https://github.com/harfbuzz/harfrust |
@@ -278,9 +278,9 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | http | 1.6.0 | MIT OR Apache-2.0 | https://github.com/hyperium/http |
 | httparse | 1.10.1 | MIT OR Apache-2.0 | https://github.com/seanmonstar/httparse |
 | hybrid-array | 0.4.15 | MIT OR Apache-2.0 | https://github.com/RustCrypto/hybrid-array |
-| i_float | 5.0.0 | MIT | https://github.com/iShape-Rust/iFloat |
+| i_float | 5.1.0 | MIT | https://github.com/iShape-Rust/iFloat |
 | i_key_sort | 0.12.0 | MIT | https://github.com/iShape-Rust/iKeySort |
-| i_overlay | 9.3.0 | MIT OR Apache-2.0 | https://github.com/iShape-Rust/iOverlay |
+| i_overlay | 9.5.0 | MIT OR Apache-2.0 | https://github.com/iShape-Rust/iOverlay |
 | i_shape | 5.0.0 | MIT | https://github.com/iShape-Rust/i_shape |
 | i_tree | 0.20.0 | MIT | https://github.com/iShape-Rust/iTree |
 | icu_collections | 2.4.0 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
@@ -419,6 +419,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | quick-xml | 0.38.4 | MIT | https://github.com/tafia/quick-xml |
 | quick-xml | 0.41.0 | MIT | https://github.com/tafia/quick-xml |
 | quick-xml | 0.42.0 | MIT | https://github.com/tafia/quick-xml |
+| quick-xml | 0.43.0 | MIT | https://github.com/tafia/quick-xml |
 | quote | 1.0.47 | MIT OR Apache-2.0 | https://github.com/dtolnay/quote |
 | quote-use | 0.8.4 | MIT | https://github.com/ModProg/quote-use |
 | quote-use-macros | 0.8.4 | MIT | https://github.com/ModProg/quote-use |
@@ -461,7 +462,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | rustls-platform-verifier | 0.7.1 | MIT OR Apache-2.0 | https://github.com/rustls/rustls-platform-verifier |
 | rustls-webpki | 0.103.17 | ISC | https://github.com/rustls/webpki |
 | rustversion | 1.0.23 | MIT OR Apache-2.0 | https://github.com/dtolnay/rustversion |
-| rvt | 0.29.0 | Apache-2.0 | https://github.com/DrunkOnJava/rvt-rs |
+| rvt | 0.31.0 | Apache-2.0 | https://github.com/DrunkOnJava/rvt-rs |
 | ryu | 1.0.23 | Apache-2.0 OR BSL-1.0 | https://github.com/dtolnay/ryu |
 | salsa20 | 0.11.0 | MIT OR Apache-2.0 | https://github.com/RustCrypto/stream-ciphers |
 | scopeguard | 1.2.0 | MIT OR Apache-2.0 | https://github.com/bluss/scopeguard |
@@ -612,7 +613,7 @@ This file is made by `tools/third_party.py`; do not edit it by hand.
 | zerovec-derive | 0.11.7 | Unicode-3.0 | https://github.com/unicode-org/icu4x |
 | zip | 6.0.0 | MIT | https://github.com/zip-rs/zip2.git |
 | zip | 8.6.0 | MIT | https://github.com/zip-rs/zip2 |
-| zip | 9.10.0 | MIT | https://github.com/zip-rs/zip2 |
+| zip | 9.10.1 | MIT | https://github.com/zip-rs/zip2 |
 | zlib-rs | 0.6.9 | Zlib | https://github.com/trifectatechfoundation/zlib-rs |
 | zmij | 1.0.23 | MIT | https://github.com/dtolnay/zmij |
 | zopfli | 0.8.4 | Apache-2.0 | https://github.com/zopfli-rs/zopfli |
@@ -15094,7 +15095,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### cfb 0.16.0
+### cfb 0.17.0
 
 `LICENSE`
 
@@ -34133,7 +34134,7 @@ IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### h3o 0.11.2
+### h3o 0.12.0
 
 `LICENSE`
 
@@ -37303,7 +37304,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### i_float 5.0.0
+### i_float 5.1.0
 
 `LICENSE`
 
@@ -37335,7 +37336,7 @@ SOFTWARE.
 
 Licensed under MIT. The crate comes without a licence file; the standard texts are at the end.
 
-### i_overlay 9.3.0
+### i_overlay 9.5.0
 
 Licensed under MIT OR Apache-2.0. The crate comes without a licence file; the standard texts are at the end.
 
@@ -60403,6 +60404,36 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
+### quick-xml 0.43.0
+
+`LICENSE-MIT.md`
+
+```
+The MIT License (MIT)
+
+Copyright (c) 2016 Johann Tuffe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
 ### quote 1.0.47
 
 `LICENSE-APACHE`
@@ -68246,7 +68277,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### rvt 0.29.0
+### rvt 0.31.0
 
 `LICENSE`
 
@@ -94155,7 +94186,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### zip 9.10.0
+### zip 9.10.1
 
 `LICENSE`
 

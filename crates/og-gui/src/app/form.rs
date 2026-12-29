@@ -141,13 +141,27 @@ impl App {
             // What is connected to each input port: where from, and the name to show.
             let mut connected: HashMap<String, Vec<(String, String)>> = HashMap::new();
             let ins = self.snarl[node_id].inputs();
+            // The wires into a node, as the node and port they come from, by the id of the node.
+            let snarl = &self.snarl;
+            let wires_into = |id: &str| -> Vec<(String, String)> {
+                snarl
+                    .wires()
+                    .filter(|(_, i)| snarl.get_node(i.node).is_some_and(|n| n.id == id))
+                    .filter_map(|(o, _)| snarl.get_node(o.node).and_then(|f| f.outputs().get(o.output).map(|p| (f.id.clone(), p.clone()))))
+                    .collect()
+            };
+            let is_junction = |id: &str| snarl.nodes().any(|n| n.id == id && n.is_junction());
             for (out, inp) in self.snarl.wires() {
                 let (Some(port), true) = (ins.get(inp.input), inp.node == node_id) else { continue };
                 let Some(from) = self.snarl.get_node(out.node) else { continue };
+                let Some(name) = from.outputs().get(out.output).cloned() else { continue };
+                // Through junctions, the stream is still that of the tool it comes from, with its
+                // settings, such as the look of a layer, and its name.
+                let (origin, origin_port) = og_engine::nodes::junction::origin(&from.id, &name, &wires_into, &is_junction);
+                let Some(from) = self.snarl.nodes().find(|n| n.id == origin) else { continue };
                 let ports = from.outputs();
-                let Some(name) = ports.get(out.output) else { continue };
-                let label = if ports.len() > 1 { format!("{} · {}", from.name, name) } else { from.name.clone() };
-                connected.entry(port.clone()).or_default().push((format!("{}:{}", from.id, name), label));
+                let label = if ports.len() > 1 { format!("{} · {}", from.name, origin_port) } else { from.name.clone() };
+                connected.entry(port.clone()).or_default().push((format!("{}:{}", from.id, origin_port), label));
             }
             for list in connected.values_mut() {
                 list.sort();

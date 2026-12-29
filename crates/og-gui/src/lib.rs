@@ -2,6 +2,7 @@
 //! that the tests can run the interface without a window.
 
 pub mod app;
+pub mod brand;
 pub mod dbdialog;
 pub mod graph;
 pub mod help_pictures;

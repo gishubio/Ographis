@@ -48,6 +48,10 @@ impl GNode {
     pub fn is_note(&self) -> bool {
         self.kind == NOTE
     }
+    /// A junction, drawn small and without words: a point that wires are gathered at.
+    pub fn is_junction(&self) -> bool {
+        og_engine::nodes::junction::is_junction(&self.kind)
+    }
     pub fn ty(&self) -> Option<&'static NodeType> {
         node_type(&self.kind)
     }
@@ -440,7 +444,7 @@ pub fn snarl_style(p: Palette) -> SnarlStyle {
     s.bg_frame = Some(egui::Frame::new().fill(p.bg));
     s.bg_pattern = Some(BackgroundPattern::grid(egui::vec2(24.0, 24.0), 0.0));
     s.bg_pattern_stroke = Some(Stroke::new(1.0, p.grid));
-    s.min_scale = Some(0.3);
+    s.min_scale = Some(SMALLEST_SCALE);
     s.max_scale = Some(1.5);
     s.centering = Some(false);
     // The selection box that is dragged out on the canvas.
@@ -1132,7 +1136,8 @@ impl Viewer<'_> {
             }
         })();
         let left = ui.available_rect_before_wrap();
-        if left.width() < 30.0 {
+        // A junction changes no attributes, so it has none to show.
+        if left.width() < 30.0 || n.is_junction() {
             return;
         }
         let mut room = ui.new_child(egui::UiBuilder::new().max_rect(left).layout(egui::Layout::left_to_right(egui::Align::Center)));
@@ -1205,8 +1210,28 @@ impl SnarlViewer<GNode> for Viewer<'_> {
         }
     }
 
+    fn collapsible(&mut self, node: NodeId, snarl: &Snarl<GNode>) -> bool {
+        // A junction holds nothing to fold in.
+        !snarl[node].is_junction()
+    }
+
+    fn node_layout(&mut self, default: NodeLayout, node: NodeId, _i: &[InPin], _o: &[OutPin], snarl: &Snarl<GNode>) -> NodeLayout {
+        // A junction has its two ports side by side, so that the wires pass straight through.
+        if snarl[node].is_junction() {
+            NodeLayout::coil()
+        } else {
+            default
+        }
+    }
+
     fn header_frame(&mut self, default: egui::Frame, node: NodeId, _i: &[InPin], _o: &[OutPin], snarl: &Snarl<GNode>) -> egui::Frame {
         let n = &snarl[node];
+        if n.is_junction() {
+            // A strip in the colour of its kind to take hold of it by.
+            let fill = if n.disabled { self.pal.line } else { n.ty().map(|t| self.pal.group(t.group).1).unwrap_or(self.pal.err_soft) };
+            let frame = default.fill(fill).inner_margin(egui::Margin { left: 4, right: 4, top: 3, bottom: 1 });
+            return if self.selected.contains(&node) { frame.stroke(Stroke::new(2.0, self.pal.accent)) } else { frame };
+        }
         if n.is_note() {
             // A note is one sheet of paper. Its own frame carries the colour and the outline.
             return default.inner_margin(egui::Margin { left: 8, right: 8, top: 4, bottom: 0 });
@@ -1231,7 +1256,13 @@ impl SnarlViewer<GNode> for Viewer<'_> {
             ui.allocate_exact_size(egui::vec2(10.0, 4.0), egui::Sense::hover());
             return;
         }
-        let title = ui.label(RichText::new(&n.name).font(theme::strong(14.0)).color(if n.disabled { self.pal.muted } else { self.pal.ink }));
+        // A junction has no name to show: only the strip, which tells its name when pointed at.
+        let title = if n.is_junction() {
+            let (_, r) = ui.allocate_exact_size(egui::vec2(12.0, 4.0), egui::Sense::hover());
+            r.on_hover_text(format!("{} · Junction: what comes in goes out as it is", n.name))
+        } else {
+            ui.label(RichText::new(&n.name).font(theme::strong(14.0)).color(if n.disabled { self.pal.muted } else { self.pal.ink }))
+        };
         // What a screen reader says of the node: its name, its tool, how it went and what it
         // is connected to, since the wires are only drawn.
         {
@@ -1296,6 +1327,10 @@ impl SnarlViewer<GNode> for Viewer<'_> {
     #[allow(refining_impl_trait)]
     fn show_input(&mut self, pin: &InPin, ui: &mut Ui, snarl: &mut Snarl<GNode>) -> PinInfo {
         let n = &snarl[pin.id.node];
+        if n.is_junction() {
+            ui.allocate_exact_size(egui::vec2(4.0, 14.0), egui::Sense::hover());
+            return PinInfo::circle().with_fill(self.pal.surface).with_stroke(Stroke::new(1.5, self.pal.wire));
+        }
         let ports = n.inputs();
         let name = ports.get(pin.id.input).map_or("?", |p| p.as_str());
         let moved = self.moved_port == Some((pin.id.node, false, name));
@@ -1313,6 +1348,23 @@ impl SnarlViewer<GNode> for Viewer<'_> {
         let name = n.outputs().get(pin.id.output).cloned().unwrap_or_else(|| "?".into());
         let name = name.as_str();
         let count = self.count(n, name);
+        if n.is_junction() {
+            // No words: what passed is told when pointed at, and a click shows it.
+            // Wide enough to be clicked beside the pin, which takes a drag to make a wire.
+            let (_, r) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::click());
+            let told = count.map_or("Show the data that passes".to_string(), |c| format!("{} features pass · click to show them", fmt_count(c as u64)));
+            if r.on_hover_text(told).clicked() {
+                self.events.inspect = Some((pin.id.node, name.to_string()));
+            }
+            let flows = count.is_some_and(|c| c > 0) && !self.stale;
+            let viewed = self.view == Some((n.id.as_str(), name));
+            let fill = if viewed { self.pal.accent } else { self.pal.surface };
+            return PinInfo::circle().with_fill(fill).with_stroke(Stroke::new(1.5, self.pal.wire)).with_wire_color(if flows {
+                self.pal.xform
+            } else {
+                self.pal.wire
+            });
+        }
         let viewed = self.view == Some((n.id.as_str(), name));
         ui.spacing_mut().item_spacing.x = 5.0;
         let moved = self.moved_port == Some((pin.id.node, true, name));
@@ -1368,7 +1420,7 @@ impl SnarlViewer<GNode> for Viewer<'_> {
     }
 
     fn has_body(&mut self, node: &GNode) -> bool {
-        node.is_note() || !body_text(node).is_empty()
+        node.is_note() || (!node.is_junction() && !body_text(node).is_empty())
     }
 
     fn show_body(&mut self, node: NodeId, _i: &[InPin], _o: &[OutPin], ui: &mut Ui, snarl: &mut Snarl<GNode>) {
@@ -1424,7 +1476,7 @@ impl SnarlViewer<GNode> for Viewer<'_> {
 
     fn has_footer(&mut self, node: &GNode) -> bool {
         // Folded in, the attributes are offered under the node, by show_caption.
-        !node.is_note() && self.expanded.contains(&node.id) && attributes(node, self.result).is_some()
+        !node.is_note() && !node.is_junction() && self.expanded.contains(&node.id) && attributes(node, self.result).is_some()
     }
 
     /// Under the ports: the comment about the node, and the attributes as they are after
@@ -1799,6 +1851,15 @@ impl SnarlViewer<GNode> for Viewer<'_> {
         }
         *self.transform = *to_global;
     }
+}
+
+/// The smallest scale of the canvas: far enough out to see the whole of a large model, where
+/// the nodes are boxes and wires without words, to find one's way in it.
+pub const SMALLEST_SCALE: f32 = 0.1;
+
+/// The nodes that are folded in, in the order of the canvas.
+pub fn folded(snarl: &Snarl<GNode>) -> Vec<NodeId> {
+    snarl.nodes_ids_data().filter(|(_, n)| !n.open).map(|(id, _)| id).collect()
 }
 
 /// The transform that shows `content` (graph coordinates) in `screen` (screen coordinates).

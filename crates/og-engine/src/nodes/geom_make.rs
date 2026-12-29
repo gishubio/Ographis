@@ -807,6 +807,190 @@ pub(super) fn run_grid(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
     Ok(vec![("Grid".into(), out)])
 }
 
+// ---------- Gather in grid cells (GridAggregator) ----------
+
+pub(super) const GRID_AGGREGATOR_PARAMS: &[ParamSpec] = &[
+    ParamSpec { key: "shape", label: "Shape", kind: ParamKind::Choice(SHAPES), default: "square", hint: "" },
+    ParamSpec {
+        key: "size",
+        label: "Size",
+        kind: ParamKind::Text,
+        default: "1000",
+        hint: "The side of a square, or the width of a hexagon from side to side, in the units of the coordinate system. Squares start at multiples of it, so 1000 fits the squares of 1 km of SCB",
+    },
+    ParamSpec {
+        key: "group_by",
+        label: "Cells for each",
+        kind: ParamKind::Attributes("Input"),
+        default: "",
+        hint: "Cells of their own for each value, such as the municipality: a cell on a border becomes one for each side. Empty: one cell for all points in it",
+    },
+    ParamSpec {
+        key: "count",
+        label: "Count attribute",
+        kind: ParamKind::Text,
+        default: "count",
+        hint: "How many points each cell holds. Empty adds none",
+    },
+    ParamSpec {
+        key: "figures",
+        label: "Figures of attributes",
+        kind: ParamKind::Code(""),
+        default: "",
+        hint: "One attribute a line with what to give of it, such as people: sum or income: median, mean. As in Aggregate: sum, min, max, mean, median, a percentile such as p90, distinct, first or list. Each becomes an attribute, as people_sum",
+    },
+    ParamSpec {
+        key: "weight",
+        label: "Middle weighed by",
+        kind: ParamKind::Attribute("Input"),
+        default: "",
+        hint: "The middle of the points of each cell weighed by this, such as the people: where they live on average, a good place to start a journey from. Empty: each point the same",
+    },
+];
+
+/// The cell of a grid that a place lies in, by column and row from the origin: squares with
+/// their lower left corner at multiples of the size, or hexagons with flat tops, the columns
+/// 1.5 r apart and every second column half a row up, as Create grid makes them.
+fn grid_cell(x: f64, y: f64, size: f64, hex: bool) -> (i64, i64) {
+    if !hex {
+        return ((x / size).floor() as i64, (y / size).floor() as i64);
+    }
+    let r = size / 3f64.sqrt();
+    let dx = 1.5 * r;
+    let middle = |c: i64, row: i64| (c as f64 * dx, row as f64 * size + if c.rem_euclid(2) == 1 { size / 2.0 } else { 0.0 });
+    // The nearest middle is that of the hexagon the place lies in.
+    let c0 = (x / dx).floor() as i64;
+    let mut best = (c0, 0i64, f64::INFINITY);
+    for c in c0 - 1..=c0 + 2 {
+        let shift = if c.rem_euclid(2) == 1 { size / 2.0 } else { 0.0 };
+        let row = ((y - shift) / size).round() as i64;
+        let (mx, my) = middle(c, row);
+        let d = (x - mx).powi(2) + (y - my).powi(2);
+        if d < best.2 {
+            best = (c, row, d);
+        }
+    }
+    (best.0, best.1)
+}
+
+/// The square or hexagon of a cell.
+fn grid_cell_polygon(col: i64, row: i64, size: f64, hex: bool) -> Polygon<f64> {
+    if !hex {
+        let (ax, ay) = (col as f64 * size, row as f64 * size);
+        return geo::Rect::new(Coord { x: ax, y: ay }, Coord { x: ax + size, y: ay + size }).to_polygon();
+    }
+    let r = size / 3f64.sqrt();
+    let cx = col as f64 * 1.5 * r;
+    let cy = row as f64 * size + if col.rem_euclid(2) == 1 { size / 2.0 } else { 0.0 };
+    let ring: Vec<Coord<f64>> = (0..=6)
+        .map(|k| {
+            let a = std::f64::consts::PI / 3.0 * (k % 6) as f64;
+            Coord { x: cx + r * a.cos(), y: cy + r * a.sin() }
+        })
+        .collect();
+    Polygon::new(LineString::new(ring), vec![])
+}
+
+pub(super) fn run_grid_aggregator(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    use geo::Centroid;
+    let table = input(inp, "Input");
+    let size = number_param(p, "size", "The size")?.unwrap_or(1000.0);
+    if size <= 0.0 {
+        return err("The size must be larger than 0.");
+    }
+    let hex = p.get("shape").as_deref() == Some("hexagon");
+    if ctx.geographic(table.crs) == Some(true) {
+        ctx.notes.warn(format!("The size is in degrees, since the stream is in {}. Reproject first to get cells in metres.", crs_label(table.crs)));
+    }
+    let by = p.list("group_by");
+    let idx: Vec<usize> = by.iter().map(|n| table.need_field(n)).collect::<Result<_>>()?;
+    let weight = p.get("weight").map(|w| table.need_field(&w)).transpose()?;
+    let count_name = p.get("count");
+    let mut fields: Vec<Field> = idx.iter().map(|i| table.fields[*i].clone()).collect();
+    fields.push(Field::new("cell", FieldType::Text));
+    if let Some(c) = &count_name {
+        fields.push(Field::new(c.clone(), FieldType::Int));
+    }
+    let figs = super::figures::parse(&p.exact("figures"), table)?;
+    fields.extend(super::figures::fields(&figs, table));
+    fields.push(Field::new("middle_x", FieldType::Real));
+    fields.push(Field::new("middle_y", FieldType::Real));
+    for (k, f) in fields.iter().enumerate() {
+        if fields[..k].iter().any(|g| g.name == f.name) {
+            return err(format!("Two attributes of the result are called \"{}\". Rename the count, a figure or a group.", f.name));
+        }
+    }
+    // The points of each cell, for each group, in the order they first come.
+    type CellKey = (Vec<Option<String>>, (i64, i64));
+    let mut cells: Vec<(CellKey, Vec<usize>)> = Vec::new();
+    let mut slot: HashMap<CellKey, usize> = HashMap::new();
+    let mut without = 0usize;
+    for (i, f) in table.features.iter().enumerate() {
+        let Some(c) = f.geom.as_ref().and_then(|g| g.centroid()) else {
+            without += 1;
+            continue;
+        };
+        let cell = grid_cell(c.x(), c.y(), size, hex);
+        let key = (super::geom_overlay::group_key(f, &idx), cell);
+        let at = *slot.entry(key.clone()).or_insert_with(|| {
+            cells.push((key, Vec::new()));
+            cells.len() - 1
+        });
+        cells[at].1.push(i);
+    }
+    // From south to north and west to east, so that the cells come in the same order each time.
+    cells.sort_by(|a, b| a.0 .1 .1.cmp(&b.0 .1 .1).then(a.0 .1 .0.cmp(&b.0 .1 .0)).then_with(|| a.0 .0.cmp(&b.0 .0)));
+    let mut cells_out = Table { fields, crs: table.crs, ..Default::default() };
+    let mut middles = cells_out.like();
+    let mut unweighed = 0usize;
+    for ((_, (col, row)), members) in &cells {
+        let first = &table.features[members[0]];
+        let mut attrs: Vec<Value> = idx.iter().map(|i| first.attrs[*i].clone()).collect();
+        attrs.push(Value::Text(if hex {
+            format!("{}_{}", col, row)
+        } else {
+            format!("{}_{}", crate::rasterlook::value_text(*col as f64 * size), crate::rasterlook::value_text(*row as f64 * size))
+        }));
+        if count_name.is_some() {
+            attrs.push(Value::Int(members.len() as i64));
+        }
+        attrs.extend(super::figures::values(&figs, &table.features, members, table));
+        // The middle, weighed if asked; with no weight in all the cell, the plain middle.
+        let (mut sx, mut sy, mut sw) = (0.0, 0.0, 0.0);
+        let (mut px, mut py) = (0.0, 0.0);
+        for i in members {
+            let f = &table.features[*i];
+            let Some(c) = f.geom.as_ref().and_then(|g| g.centroid()) else { continue };
+            px += c.x();
+            py += c.y();
+            let w = weight.map_or(1.0, |k| f.attrs[k].as_f64().unwrap_or(0.0).max(0.0));
+            sx += c.x() * w;
+            sy += c.y() * w;
+            sw += w;
+        }
+        let (mx, my) = if sw > 0.0 {
+            (sx / sw, sy / sw)
+        } else {
+            unweighed += 1;
+            (px / members.len() as f64, py / members.len() as f64)
+        };
+        attrs.push(Value::Real(mx));
+        attrs.push(Value::Real(my));
+        middles.features.push(Feature { z: None, attrs: attrs.clone(), geom: Some(Geometry::Point(geo::Point::new(mx, my))) });
+        cells_out.features.push(Feature { z: None, attrs, geom: Some(Geometry::Polygon(grid_cell_polygon(*col, *row, size, hex))) });
+        if ctx.stopped() {
+            return err("Stopped.");
+        }
+    }
+    if without > 0 {
+        ctx.notes.warn(format!("{} features had no geometry, and are in no cell.", fmt_count(without as u64)));
+    }
+    if weight.is_some() && unweighed > 0 {
+        ctx.notes.warn(format!("{} cells had nothing to weigh by, and have the plain middle of their points.", fmt_count(unweighed as u64)));
+    }
+    Ok(vec![("Cells".into(), cells_out), ("Middles".into(), middles)])
+}
+
 pub(super) const TEXT_KINDS: &[(&str, &str)] = &[
     ("auto", "As the text is: WKT, GeoJSON or Esri JSON"),
     ("wkt", "WKT, such as POINT (12.5 57.7)"),
@@ -1731,6 +1915,23 @@ pub(super) const TYPES: &[NodeType] = &[
         ports: None,
         params: GRID_PARAMS,
         run: run_grid,
+        summary: |p| {
+            let shape = if p.get("shape").as_deref() == Some("hexagon") { "hexagons" } else { "squares" };
+            format!("{} of {}", shape, p.get("size").unwrap_or_else(|| "1000".into()))
+        },
+    },
+    NodeType {
+        name: "GridAggregator",
+        title: "Gather in grid cells",
+        hidden: false,
+        group: Group::Transformer,
+        category: "Geometry",
+        desc: "Gathers points into a grid of squares or hexagons: a cell wherever there are points, with how many they are and figures of their attributes, such as the sum of the people of a population grid in cells of 2 km. The squares start at multiples of the size, so cells of 1 000 m fit the squares of SCB. Each cell gets the middle of its points too, weighed by an attribute if asked, such as where its people live on average; Middles gives the cells as those points, a good place to start a journey from. Lines and areas count by their middle.",
+        inputs: &["Input"],
+        outputs: &["Cells", "Middles"],
+        ports: None,
+        params: GRID_AGGREGATOR_PARAMS,
+        run: run_grid_aggregator,
         summary: |p| {
             let shape = if p.get("shape").as_deref() == Some("hexagon") { "hexagons" } else { "squares" };
             format!("{} of {}", shape, p.get("size").unwrap_or_else(|| "1000".into()))

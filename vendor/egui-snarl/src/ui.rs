@@ -2694,7 +2694,8 @@ where
 
         header_frame.show(header_ui, |ui: &mut Ui| {
             ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
-                if style.get_collapsible() {
+                // Ographis: the viewer may leave the button out of a node, through `collapsible`.
+                if style.get_collapsible() && viewer.collapsible(node, snarl) {
                     let (_, r) = ui.allocate_exact_size(
                         vec2(ui.spacing().icon_width, ui.spacing().icon_width),
                         Sense::click(),

@@ -91,6 +91,7 @@ pub mod toolmaking;
 pub mod typedefs;
 pub mod usd_write;
 pub mod vector;
+pub mod vectorbase;
 pub mod video;
 pub mod walk_write;
 pub mod web;

@@ -1,6 +1,6 @@
 {
   "program": "Ographis",
-  "version": "0.97.5",
+  "version": "0.97.6",
   "model": {
     "format": "ographis/1",
     "about": "A model is a JSON file (.ographis) with nodes and the connections between their ports. Each node has a type from node_types, an id that is unique in the model, a comment that says what it does in this model (keep the name of the tool, without a name of its own), x and y on the canvas, and params by the keys of its type. A connection goes from [node id, output port] to [node id, input port]. An input port may take several connections: their streams are put together, except on ports that keep them apart, such as Layers of Draw map. Settings that are not given take their default. $(name) in a setting is the value of the variable name. Check a model with og check.",
@@ -601,6 +601,15 @@
           "hint": "With a stream connected to Paths: the attribute with the path of each file to read, such as _file from HTTP request. The file or folder above is then not used"
         },
         {
+          "key": "grids_by",
+          "label": "Grids apart, named by",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Paths",
+          "default": "",
+          "hint": "With a stream on Paths: the grid of each file kept apart, as pictures over time named by this attribute, such as the month of each, for Contour lines and Draw map to take one by one. Empty: put together into one, as tiles"
+        },
+        {
           "key": "web_as",
           "label": "The address is",
           "kind": "choice",
@@ -707,7 +716,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read"
+          "hint": "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20, and with no file chosen on nothing at all, such as a row for each month from range(DATE '1979-01-01', DATE '2026-12-01', INTERVAL 1 MONTH). A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read"
         },
         {
           "key": "zip_file",
@@ -8583,6 +8592,84 @@
       ]
     },
     {
+      "type": "GridAggregator",
+      "title": "Gather in grid cells",
+      "group": "tool",
+      "category": "Geometry",
+      "description": "Gathers points into a grid of squares or hexagons: a cell wherever there are points, with how many they are and figures of their attributes, such as the sum of the people of a population grid in cells of 2 km. The squares start at multiples of the size, so cells of 1 000 m fit the squares of SCB. Each cell gets the middle of its points too, weighed by an attribute if asked, such as where its people live on average; Middles gives the cells as those points, a good place to start a journey from. Lines and areas count by their middle.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Cells",
+        "Middles"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "shape",
+          "label": "Shape",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "square",
+              "label": "Squares"
+            },
+            {
+              "value": "hexagon",
+              "label": "Hexagons"
+            }
+          ],
+          "default": "square"
+        },
+        {
+          "key": "size",
+          "label": "Size",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1000",
+          "hint": "The side of a square, or the width of a hexagon from side to side, in the units of the coordinate system. Squares start at multiples of it, so 1000 fits the squares of 1 km of SCB"
+        },
+        {
+          "key": "group_by",
+          "label": "Cells for each",
+          "kind": "attributes",
+          "shape": "names of attributes of the stream on the port: a list of strings, or one string separated by commas",
+          "port": "Input",
+          "default": "",
+          "hint": "Cells of their own for each value, such as the municipality: a cell on a border becomes one for each side. Empty: one cell for all points in it"
+        },
+        {
+          "key": "count",
+          "label": "Count attribute",
+          "kind": "text",
+          "shape": "a string",
+          "default": "count",
+          "hint": "How many points each cell holds. Empty adds none"
+        },
+        {
+          "key": "figures",
+          "label": "Figures of attributes",
+          "kind": "code",
+          "shape": "text over several lines, such as SQL, with {attribute} put in from the stream on the port",
+          "port": "",
+          "default": "",
+          "hint": "One attribute a line with what to give of it, such as people: sum or income: median, mean. As in Aggregate: sum, min, max, mean, median, a percentile such as p90, distinct, first or list. Each becomes an attribute, as people_sum"
+        },
+        {
+          "key": "weight",
+          "label": "Middle weighed by",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Input",
+          "default": "",
+          "hint": "The middle of the points of each cell weighed by this, such as the people: where they live on average, a good place to start a journey from. Empty: each point the same"
+        }
+      ]
+    },
+    {
       "type": "GeometryRemover",
       "title": "Remove geometry",
       "group": "tool",
@@ -9412,7 +9499,7 @@
       "title": "STAC search",
       "group": "tool",
       "category": "Web",
-      "description": "Finds satellite images, aerial photos and height models in a STAC catalogue, such as those of Lantmäteriet, Copernicus or Element 84: in an area, at a time, in chosen collections. Each item becomes its outline, with its date, its cloud cover and the address of each of its files, which Input can read.",
+      "description": "Finds satellite images, aerial photos and height models in a STAC catalogue, such as those of Lantmäteriet, Copernicus, Element 84 or Microsoft Planetary Computer: in an area, at a time, in chosen collections. Each item becomes its outline, with its date, its cloud cover and the address of each of its files, which Input can read. The addresses of Planetary Computer are signed with a token of its own, which lets them be read for about an hour.",
       "inputs": [
         "Area"
       ],
@@ -9428,7 +9515,7 @@
           "kind": "text",
           "shape": "a string",
           "default": "",
-          "hint": "The address of the catalogue, such as https://earth-search.aws.element84.com/v1. /search is added"
+          "hint": "The address of the catalogue, such as https://earth-search.aws.element84.com/v1 or https://planetarycomputer.microsoft.com/api/stac/v1. /search is added"
         },
         {
           "key": "collections",
@@ -10754,6 +10841,10 @@
               "label": "OpenStreetMap"
             },
             {
+              "value": "openfreemap",
+              "label": "OpenFreeMap"
+            },
+            {
               "value": "own",
               "label": "One of my own, or an address"
             }
@@ -11756,6 +11847,24 @@
           "shape": "a string",
           "default": "",
           "hint": "Empty: as many as make a square"
+        },
+        {
+          "key": "multiples_order",
+          "label": "In the order",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "name",
+              "label": "By name"
+            },
+            {
+              "value": "data",
+              "label": "As they come"
+            }
+          ],
+          "default": "name",
+          "hint": "Of the values: by name, numbers by their size, or as they first come in the layer, such as a Tuesday before a Sunday"
         },
         {
           "key": "atlas_by",
@@ -16613,6 +16722,15 @@
           "shape": "a string",
           "default": "",
           "hint": "Cells farther than this from every point are left empty. Empty: no limit. The triangles reach only between the points"
+        },
+        {
+          "key": "each",
+          "label": "A raster for each",
+          "kind": "attribute",
+          "shape": "the name of one attribute of the stream on the port",
+          "port": "Points",
+          "default": "",
+          "hint": "Such as the hour of a forecast: a raster for each of its values, all on the same cells, as pictures over time that Contour lines and Draw map take one by one. Empty: one raster of all the points"
         }
       ]
     },
@@ -17086,6 +17204,115 @@
           ],
           "default": "all",
           "hint": "A picture for each, named by its first day"
+        }
+      ]
+    },
+    {
+      "type": "BandPicture",
+      "title": "Picture from bands",
+      "group": "tool",
+      "category": "Raster",
+      "description": "Makes a picture in colour of three bands of a raster, such as of a satellite picture from Read satellite bands or Composite over time: natural colours of red, green and blue, or false colours, such as near infrared in red, where plants glow. The values are stretched from dark to light, the darkest and lightest few left out, with a gamma for the dark parts and a strength of the colours. The picture has coordinates, for Draw map, Shade terrain and files.",
+      "inputs": [
+        "Rasters"
+      ],
+      "outputs": [
+        "Picture"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "red",
+          "label": "Red from",
+          "kind": "text",
+          "shape": "a string",
+          "default": "red",
+          "hint": "The band shown in red, by its name or number: red for natural colours, nir for false colours"
+        },
+        {
+          "key": "green",
+          "label": "Green from",
+          "kind": "text",
+          "shape": "a string",
+          "default": "green",
+          "hint": "Such as green, or red for false colours"
+        },
+        {
+          "key": "blue",
+          "label": "Blue from",
+          "kind": "text",
+          "shape": "a string",
+          "default": "blue",
+          "hint": "Such as blue, or green for false colours"
+        },
+        {
+          "key": "stretch",
+          "label": "Stretch",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "percent",
+              "label": "From the darkest to the lightest share"
+            },
+            {
+              "value": "range",
+              "label": "From the lowest to the highest value given"
+            }
+          ],
+          "default": "percent",
+          "hint": "How the values become light: the darkest and lightest cells left out, or values given, such as reflectance from 0 to 0.3"
+        },
+        {
+          "key": "low",
+          "label": "Low",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1",
+          "hint": "In percent of the cells darkest, which become black; or the value that does"
+        },
+        {
+          "key": "high",
+          "label": "High",
+          "kind": "text",
+          "shape": "a string",
+          "default": "99",
+          "hint": "In percent of the cells, those above become white; or the value that does"
+        },
+        {
+          "key": "together",
+          "label": "Stretch the bands",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "together",
+              "label": "Together, keeping the colours true"
+            },
+            {
+              "value": "apart",
+              "label": "Each apart, for the most contrast"
+            }
+          ],
+          "default": "together",
+          "hint": "Together keeps a grey grey; apart makes each band use all of its range"
+        },
+        {
+          "key": "gamma",
+          "label": "Gamma",
+          "kind": "text",
+          "shape": "a string",
+          "default": "1.2",
+          "hint": "Above 1 lightens the dark parts, as reflectance is mostly low; 1 leaves it"
+        },
+        {
+          "key": "saturation",
+          "label": "Colour strength",
+          "kind": "text",
+          "shape": "a string",
+          "default": "100",
+          "hint": "In percent: 0 is grey, 100 as it is, more is stronger"
         }
       ]
     },
@@ -18985,6 +19212,81 @@
       ]
     },
     {
+      "type": "GtfsDepartures",
+      "title": "Departures from GTFS",
+      "group": "input",
+      "category": "Network",
+      "description": "Counts the timetables of public transport in GTFS for a day and hours of it. Stops gives each station, or each stop, with its departures, how many an hour, the minutes between them, the first and the last, and the routes and modes that call there. Hours gives the departures of each station hour by hour. Stretches gives each stretch between two stations next to each other as a line, with the trips along it both ways and how often in the busier way, for maps of where there is a bus every quarter of an hour. Routes gives each route as a line, along its shape, with its trips. Reads the files as they come, so the timetables of all of Sweden need little memory.",
+      "inputs": [],
+      "outputs": [
+        "Stops",
+        "Hours",
+        "Stretches",
+        "Routes"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": [
+        {
+          "key": "path",
+          "label": "GTFS",
+          "kind": "path",
+          "shape": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model",
+          "default": "",
+          "hint": "The timetables as a .zip, such as GTFS Sverige 2 from Trafiklab, or a folder with stops.txt, trips.txt and stop_times.txt"
+        },
+        {
+          "key": "date",
+          "label": "Day",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Such as 2026-11-10. Trips of the day before that run past midnight count too. Empty: today"
+        },
+        {
+          "key": "from",
+          "label": "From",
+          "kind": "text",
+          "shape": "a string",
+          "default": "07:00",
+          "hint": "The departures from this time of the day"
+        },
+        {
+          "key": "to",
+          "label": "To",
+          "kind": "text",
+          "shape": "a string",
+          "default": "19:00",
+          "hint": "Up to this time, not with it. 24:00 for the whole day"
+        },
+        {
+          "key": "by",
+          "label": "Count at",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "station",
+              "label": "Stations: the platforms of a station together"
+            },
+            {
+              "value": "stop",
+              "label": "Each stop and platform by itself"
+            }
+          ],
+          "default": "station"
+        },
+        {
+          "key": "modes",
+          "label": "Modes",
+          "kind": "text",
+          "shape": "a string",
+          "default": "",
+          "hint": "Only these, such as bus or rail, tram: tram, metro, rail, bus, coach, ferry, aerial, funicular, taxi or other. Empty: all"
+        }
+      ]
+    },
+    {
       "type": "H3Indexer",
       "title": "H3 cells",
       "group": "tool",
@@ -19038,6 +19340,22 @@
           "hint": "A line or an area is placed by a point within it. Count by other attributes with Aggregate, grouped by the cell"
         }
       ]
+    },
+    {
+      "type": "Junction",
+      "title": "Junction",
+      "group": "tool",
+      "category": "Workflow",
+      "description": "Gathers wires: all that comes in on Input goes out on Output as it is, with nothing changed. Lead many wires to a junction and one on from it, or one stream to a junction and from it to many tools, so that a model with many wires has fewer and is easier to follow. Drawn small on the canvas, without its name.",
+      "inputs": [
+        "Input"
+      ],
+      "outputs": [
+        "Output"
+      ],
+      "outputs_follow_settings": false,
+      "offered": true,
+      "params": []
     },
     {
       "type": "CartogramMaker",
@@ -21745,6 +22063,24 @@
           "shape": "a coordinate system, such as \"EPSG:3006\"",
           "default": "EPSG:3006",
           "hint": "Of what comes out. OpenStreetMap is in WGS 84"
+        },
+        {
+          "key": "meta",
+          "label": "When edited",
+          "kind": "choice",
+          "shape": "one of the values in choices, as a string",
+          "choices": [
+            {
+              "value": "",
+              "label": "Not asked for"
+            },
+            {
+              "value": "edited",
+              "label": "When each was last edited, and its version"
+            }
+          ],
+          "default": "",
+          "hint": "Adds edited (the date and time of the last edit, in UTC), edited_year, version (how many times it has been edited) and changeset. Who edited it is not fetched"
         },
         {
           "key": "server",

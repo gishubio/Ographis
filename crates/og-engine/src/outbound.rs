@@ -31,6 +31,7 @@ fn built_in(kind: &str, p: &dyn Fn(&str) -> Option<String>) -> Vec<(&'static str
         "OvertureDownloader" => vec![("stac.overturemaps.org", "the catalogue"), ("overturemaps-us-west-2.s3.amazonaws.com", "the files")],
         "MapRenderer" if p("background").as_deref() == Some("map") => match p("basemap").as_deref() {
             Some("own") => Vec::new(),
+            Some("openfreemap") => vec![("tiles.openfreemap.org", "the background map")],
             _ => vec![("tile.openstreetmap.org", "the background map")],
         },
         _ => Vec::new(),

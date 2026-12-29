@@ -5,8 +5,159 @@ in later ones; where a tool changed what it does, it says so here.
 
 ## 0.97.6
 
+- **Six posters among the examples**, in `examples/landscapes` and `examples/apis`, all
+  read from the web in every run: the soils of Kinnekulle from SGU, where the rain runs
+  around it, what covers its land, the Eye of the Sahara in Sentinel-2 laid on its heights,
+  London edit by edit as a film and a poster, and the weather coming over Scandinavia as a
+  film of every hour and a poster of every sixth.
+- **Four more posters from satellites**, in `examples/apis`: the heat of the ground of the
+  West Coast on a summer day from the thermal band of Landsat, the sea ice around Antarctica
+  every month since 1979 from NSIDC as a film and a poster of every February, the day the
+  Brunt Ice Shelf broke in 2023 as radar of Sentinel-1 before and after in red and cyan, and
+  the North by night from NASA's Black Marble.
+- **STAC search signs the addresses of Microsoft Planetary Computer**: the files of its
+  collections, such as Landsat and Sentinel-1, can only be read with a token, which the tool
+  now fetches for each collection and adds to each address, so that *Scene reader* reads
+  them as it reads those of Earth Search.
+- **Grids apart, named by** in *Read*: rasters read from many paths, such as one for each month, are
+  kept apart, each with its time from an attribute of its row, as rasters over time, rather
+  than laid together as one. *Raster calculator* and *Contour lines* work on each.
+- **A DuckDB query without a file** in *Read*: with a query and no path, the query is run on
+  its own, such as `SELECT * FROM range(...)` to make a row for each month.
+- **Raster calculator works on rasters over time**: an expression on A is worked out for each
+  raster of a series, which keeps its time.
+- **Up to 64 maps side by side**, not 36, such as one for each year since 1979.
+- **A long legend under maps side by side is drawn whole**: it was cut off at the height of
+  one small map.
+- **Light words in a dark legend box**, also for the ramp of a raster.
+- **Light on dark over a dark background map**: when the background map itself is dark, such
+  as the lights of the earth at night, the notes, the scale bar and the other boxes are drawn
+  light on dark, as on a dark background colour.
+- **Picture from bands**, a new tool under Raster: three bands of a satellite picture, such
+  as from *Composite over time*, made a picture in colour: natural colours, or false colours
+  such as near infrared as red. The values are stretched from dark to light with the darkest
+  and lightest few left out, all three together so that grey stays grey, or each apart; a
+  gamma lightens the dark parts and the strength of the colours can be raised. The picture
+  has coordinates: on a map, laid on the terrain by *Shade terrain* and *Quick terrain view*,
+  and as GeoTIFF.
+- **A raster for each** in *Interpolate points to raster*: a raster for each value of an
+  attribute, such as each hour of a forecast, all on the same cells, as pictures over time.
+  *Contour lines* makes the lines or areas of each, with its value in `time`, and *Draw map*
+  with *Frames by* `time` draws a frame of each, for a film of the weather.
+- **Areas between contour lines span one interval each**: GDAL gave the lowest area the base
+  as its lower limit, so that values from 6 to 8 with the base at 0 came out as an area from
+  0 to 8 and were coloured as 0.
+- **When edited** in *OpenStreetMap download*: each feature gets the time of its last edit
+  in `edited`, its year in `edited_year`, its `version` and its `changeset`. Who edited it is
+  not fetched.
+- **Rings with shares on maps**: *Ring with shares* among the charts of a layer of *Draw map*
+  is a pie with a hole, with the name and share of each slice written beside it. Each slice,
+  of a pie, a ring or bars, can have a colour of its own (`chart_colours`).
+- **The grid goes under the boxes on the map**: the lines of a grid and of latitude and
+  longitude are drawn under the title, the notes, the inset, the section and the other boxes,
+  not across them; in a PDF or an SVG they are a layer of their own, Grid.
+- **Light on dark**: on a map with a dark background the notes, the scale bar, the north arrow,
+  the grid, the line of sources and the names over maps side by side are drawn light on
+  dark, and a legend in a dark box has light words.
+- **Classes stay classes when reprojected**: a raster of classes, such as land cover, takes
+  the class of the nearest cell when *Reproject* warps it, as it did with a cell size given.
+  Before, it was read between the cells, which gave values that are no class.
+- **Years are written as years in the legend**: classes of an attribute of years, such as
+  `edited_year` or `byggår`, are 2014 – 2018, not 2 014 – 2 018. The rows of *Show over
+  time* that tell the time of each frame no longer add *No value* to the legend.
+- **OGC API Features asks for its coordinates in degrees** (CRS84), which every service
+  answers in the same order: SGU's soil maps came back empty when asked in SWEREF 99 TM.
+- **The check names an empty choice**: a setting with a value that is not among its choices
+  lists the empty one as *empty*, and does not suggest it.
+
+- **Folding a node in or out is a step to undo**: the arrow in a node's header folds it like
+  any other change, so Ctrl+Z folds it back and Ctrl+Y again, and undoing a change made after
+  it no longer folds the node as well. The model counts as changed, since the fold is saved.
+- **The canvas zooms out further**, to a tenth of the size rather than a third, and *Zoom to
+  fit* goes as far, so that a large model can be seen whole.
+- **Junction**, a new tool under Workflow, that gathers wires and does nothing else: what
+  comes in on its wires goes out as it is, to as many tools as are connected. Many wires can
+  go into one junction and one on from it, or one stream out to many, so that a model with
+  many connections has fewer wires and is easier to follow. It is drawn small and without
+  words, with its two ports side by side so that the wires pass straight through, also in
+  pictures of the model; pointed at, it tells its name, and a click beside its output shows
+  what passes. It can be dropped on a wire like any tool.
+  A stream led through junctions is still the stream of the tool it comes from: a layer of
+  Draw map, or a part of a report, keeps its look, its name and its settings when its wire
+  goes through one. A junction that gathers several wires is a stream of its own.
+- **Departures from GTFS**, a new tool: counts the timetables of public transport for a day
+  and hours of it, straight from the .zip of GTFS, such as GTFS Sverige 2 of Trafiklab. The
+  departures of each station, or each stop, with how many an hour, the minutes between them,
+  the first and the last, and the routes and modes; the departures hour by hour; each stretch
+  between two stations next to each other with its trips both ways and how often in the
+  busier way, for maps of where a bus comes every quarter of an hour; and each route along its
+  shape. calendar.txt and calendar_dates.txt decide what runs on the day, and the trips of the
+  day before that run past midnight count too. The files are read as they come, so the
+  timetables of all of Sweden need little memory. `examples/gtfs_departures.ographis` counts
+  the made-up timetables of the town of Lindvik.
+- **A tool that reads a file runs again when the file has changed**, as Input did: such as
+  Departures from GTFS when a new .zip is put in place of the old.
+- **Gather in grid cells**, a new tool: points in squares or hexagons of a size, a cell wherever
+  there are points, with how many they are and figures of their attributes as in Aggregate,
+  such as the sum of the people of a population grid in cells of 2 km. Squares start at
+  multiples of the size, so they fit the squares of SCB. *Cells for each* gives a cell on a
+  border one for each municipality, and each cell gets the middle of its points, weighed by
+  the people if asked: on *Middles* as points, where its journeys can start.
+- **Breaks of one's own on Draw map**: *Colour by* a number can have classes where you say,
+  such as 15, 30, 45, 60 and 90 minutes, the same on every map whatever the values: Up to 15,
+  15 – 30 … and Over 90, all in the legend. A *Unit* is written after the numbers of the
+  classes, as in 15 – 30 min, and *No value* gives the features without a value a name of
+  their own in the legend, such as No trip, a colour, or leaves them out. A ramp of your own
+  can have more than two colours, such as #2d1e5e, #9a3b8f, #f28a5b, and goes through each in
+  turn. Where a model wrote the classes with CASE, the map can now make them itself.
+- **OpenFreeMap as a background map**, beside OpenStreetMap: under the map, under Draw map
+  and as the map to start with in the settings. OpenFreeMap gives vector tiles, which
+  Ographis draws itself in light colours that leave room for the data: water, woods and
+  parks, buildings, roads by class, railways, borders and the names of places. Nearer than
+  level 14 the pictures are drawn from the tiles of level 14, so they stay sharp. A
+  background map of one's own can be of vector tiles in the OpenMapTiles schema too, by the
+  address of its TileJSON or with {z}, {x} and {y}.
+- **Model → Tidy the layout**: the layout of `og tidy` on the canvas, so that no node,
+  comment, note or group lies over another, in the same order; one step to undo. A model
+  laid out once is laid out the same again, so a tidy model is left as it is.
+- **Maps side by side** (*A map for each value* of Draw map) have the background map or
+  picture under each of them, fetched for the size of one, where they had none before. The
+  line under the title no longer runs into the names over the maps, a legend that would be
+  alone in a row of its own goes in a band under the maps, and *In the order* can keep the
+  values as they come, such as a Tuesday before a Sunday, rather than by name.
+- **A file from the web without a name**, such as the GeoTIFF a service makes when it is
+  asked, gets its ending from what the server says it is (image/tiff, image/png and more), or
+  else from what the file begins with, so that it is read as a raster and not as vector data.
+- **Example**: `apis/skovde_restaurants.ographis`, the restaurants within reach of Skövde
+  resecentrum by public transport on a Tuesday morning and a Sunday evening, with
+  planConnection of OpenTripPlanner 2.10 for a grid of points and for each restaurant of
+  OpenStreetMap, with maps of zones of 15 minutes.
+- **Examples**: `apis/cinemas_reach.ographis`, the travel time by public transport from where
+  people live in Västra Götaland to the nearest cinema, with the share of each municipality
+  within 30, 60 and 90 minutes, and `apis/cinemas_transit_vs_car.ographis`, how many times
+  longer the same trips take than by car. Inhabitants from the open squares of 1 km of SCB,
+  municipalities from DeSO, cinemas from OpenStreetMap and the trips from planConnection of
+  OpenTripPlanner 2.10.
+- **No warning for a tool with nothing to work on**: a tool with several inputs, such as Join
+  by location, that gets nothing on its first, the stream it works on, no longer warns that
+  the features on its other inputs came in and nothing went out. A second join that catches
+  what the first missed is then quiet when the first missed nothing.
+- **`og tidy` names what still lies over something** when it cannot lay out a model without
+  it, so that it can be moved by hand.
+- **WCS 2.0 with latitude first**, as EMODnet Bathymetry gives it: when GDAL asks for an empty
+  part because it took the axes in the wrong order, the service is asked again with them the
+  other way, and the way that worked is kept for the service; what GDAL said of the first
+  try is no longer a warning of the run.
+- **An icon of its own**: an island in contour bands with a pin on its top, in the title bar,
+  the taskbar and on `ographis.exe` and `og.exe`, where there was none before.
+- **A picture in the About window**: hills in contour bands, a river to the sea, a village,
+  a lighthouse and a map, in the same flat style. Both are drawn as SVG in
+  `crates/og-gui/assets/brand`, and `tools/make_icons.py` makes the pictures from them.
 - **Dependencies brought up to date** within their versions: zip 9.10, las 0.11.3 with
-  laz 0.14 for point clouds, and p12-keystore 0.4.3.
+  laz 0.14 for point clouds, and p12-keystore 0.4.3; and to new ones: h3o 0.12 for H3 cells,
+  rvt 0.31 for Revit files, quick-xml 0.43, and i_overlay 9.5 with i_float 5.1.
+- **zbus 5.19.1**, which the program uses on Linux to speak with screen readers: 5.19.0 stopped
+  reading from D-Bus at a message with a header field it did not know (RUSTSEC-2026-0724).
 
 ## 0.97.5
 

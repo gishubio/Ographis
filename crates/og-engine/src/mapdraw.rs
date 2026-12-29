@@ -644,10 +644,13 @@ impl IconSpec {
 /// party in each municipality.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChartSpec {
-    /// "pie", "bars", or empty for none.
+    /// "pie", "ring" (a pie with a hole, with the name and share of each slice beside it),
+    /// "bars", or empty for none.
     pub kind: String,
     /// The attributes whose values make the slices or the bars, in that order.
     pub of: Vec<String>,
+    /// The colour of each of them, in the same order, such as #3d6b45: empty for one chosen.
+    pub colours: Vec<String>,
     /// The width of the largest chart, in pixels.
     pub size: f32,
     /// "total": pies as large as the sum of their values, by their area; an attribute: as
@@ -665,10 +668,13 @@ pub struct MapCharts {
     pub colours: Vec<[u8; 4]>,
     /// For bars: the largest value of all, which a bar as high as the chart shows.
     pub top: f64,
+    /// The name of each value, written with its share beside a ring.
+    pub names: Vec<String>,
 }
 
-/// Draws a chart at (x, y) on the map: a pie with its middle there, or bars with their foot.
-fn draw_map_chart(pm: &mut Canvas, c: &MapCharts, values: &[f64], size: f32, x: f32, y: f32) {
+/// Draws a chart at (x, y) on the map: a pie or a ring with its middle there, or bars with
+/// their foot. A ring has the share of each slice written beside it, in `text`.
+fn draw_map_chart(pm: &mut Canvas, c: &MapCharts, values: &[f64], size: f32, x: f32, y: f32, text: Option<&crate::chart::Text>) {
     let edge = Stroke { width: (size / 40.0).clamp(0.6, 1.5), line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
     let white = paint([255, 255, 255, 255]);
     if c.kind == "bars" {
@@ -699,36 +705,86 @@ fn draw_map_chart(pm: &mut Canvas, c: &MapCharts, values: &[f64], size: f32, x: 
         return;
     }
     let r = size / 2.0;
+    let ring = c.kind == "ring";
+    // A ring is a pie with a hole of a little more than half of it.
+    let hole = if ring { r * 0.56 } else { 0.0 };
     // From twelve o'clock, clockwise.
     let mut a0 = -std::f32::consts::FRAC_PI_2;
+    let mut shares: Vec<(f32, f32, usize)> = Vec::new();
     for (i, v) in values.iter().enumerate() {
         let part = (v.max(0.0) / total) as f32;
         if part <= 0.0 {
             continue;
         }
         let a1 = a0 + part * std::f32::consts::TAU;
+        let steps = ((part * 96.0).ceil() as usize).max(2);
         let mut pb = PathBuilder::new();
         if part >= 0.9999 {
             pb.push_circle(x, y, r);
+            if hole > 0.0 {
+                pb.push_circle(x, y, hole);
+            }
         } else {
-            pb.move_to(x, y);
-            let steps = ((part * 64.0).ceil() as usize).max(2);
+            let at = |rad: f32, a: f32| (x + rad * a.cos(), y + rad * a.sin());
+            let start = at(hole, a0);
+            pb.move_to(start.0, start.1);
             for s in 0..=steps {
-                let a = a0 + (a1 - a0) * s as f32 / steps as f32;
-                pb.line_to(x + r * a.cos(), y + r * a.sin());
+                let p = at(r, a0 + (a1 - a0) * s as f32 / steps as f32);
+                pb.line_to(p.0, p.1);
+            }
+            if hole > 0.0 {
+                for s in (0..=steps).rev() {
+                    let p = at(hole, a0 + (a1 - a0) * s as f32 / steps as f32);
+                    pb.line_to(p.0, p.1);
+                }
             }
             pb.close();
         }
         if let Some(path) = pb.finish() {
-            pm.fill_path(&path, &paint(c.colours[i % c.colours.len()]), FillRule::Winding, Transform::identity(), None);
+            pm.fill_path(&path, &paint(c.colours[i % c.colours.len()]), FillRule::EvenOdd, Transform::identity(), None);
             pm.stroke_path(&path, &white, &edge, Transform::identity(), None);
         }
+        shares.push(((a0 + a1) / 2.0, part, i));
         a0 = a1;
+    }
+    // The shares of a ring beside it, each at the middle of its slice, the smallest left out
+    // where they would run into one another.
+    let Some(t) = text.filter(|_| ring) else { return };
+    let small = (size / 12.0).clamp(9.0, 32.0);
+    let mut taken: Vec<[f32; 4]> = Vec::new();
+    let mut order: Vec<&(f32, f32, usize)> = shares.iter().filter(|(_, part, _)| *part >= 0.005).collect();
+    order.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (a, part, i) in order {
+        let share = if *part >= 0.095 { format!("{:.0} %", part * 100.0) } else { format!("{:.1} %", part * 100.0) };
+        let words = match c.names.get(*i).filter(|n| !n.is_empty()) {
+            Some(name) => format!("{} {}", name, share),
+            None => share,
+        };
+        let w = t.width(&words, small, false);
+        let (dx, dy) = (a.cos(), a.sin());
+        let (px, py) = (x + (r + small * 0.5) * dx, y + (r + small * 0.5) * dy);
+        // Out from the ring: to the right of the point on the right side, to the left on the
+        // left, and centred at the top and the bottom.
+        let lx = if dx > 0.3 {
+            px
+        } else if dx < -0.3 {
+            px - w
+        } else {
+            px - w / 2.0
+        };
+        let ly = py + small * 0.36 + dy * small * 0.4;
+        let b = [lx - 2.0, ly - small, lx + w + 2.0, ly + small * 0.3];
+        if taken.iter().any(|c| b[0] < c[2] && b[2] > c[0] && b[1] < c[3] && b[3] > c[1]) {
+            continue;
+        }
+        taken.push(b);
+        halo_text(pm, t, &words, lx, ly, small, false, [0x2a, 0x2a, 0x28, 255]);
     }
 }
 
 /// Draws the charts of a layer, the largest first so that small ones are not hidden.
 fn draw_map_charts(pm: &mut Canvas, table: &Table, charts: &MapCharts, to_px: &dyn Fn(f64, f64) -> (f32, f32)) {
+    let text = if charts.kind == "ring" { crate::chart::Text::new().ok() } else { None };
     let mut order: Vec<usize> = (0..table.len()).collect();
     order.sort_by(|a, b| charts.sizes[*b].total_cmp(&charts.sizes[*a]));
     for i in order {
@@ -739,7 +795,7 @@ fn draw_map_charts(pm: &mut Canvas, table: &Table, charts: &MapCharts, to_px: &d
         });
         let Some(p) = at else { continue };
         let (x, y) = to_px(p.x(), p.y());
-        draw_map_chart(pm, charts, &charts.values[i], charts.sizes[i], x, y);
+        draw_map_chart(pm, charts, &charts.values[i], charts.sizes[i], x, y, text.as_ref());
     }
 }
 
@@ -938,6 +994,8 @@ pub struct Furniture {
     pub notes: Vec<(f64, f64, String)>,
     /// How large the text of the notes is, against the size it has of itself. 0: 1.
     pub notes_size: f32,
+    /// On a dark ground: the notes, the scale bar, the north arrow and the grid light on dark.
+    pub dark: bool,
     /// The scale bar: "line" for a line with ticks, else a bar of fields dark and light; how
     /// many fields (0: four); and "km" or "m" for its unit, else as fits.
     pub scale_style: String,
@@ -1923,7 +1981,24 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     if let Some(c) = req.background {
         pixmap.fill(Color::from_rgba8(c[0], c[1], c[2], c[3]));
     }
-    if let Some(bd) = req.backdrop.as_ref().filter(|bd| bd.width == width as usize && bd.height == height as usize) {
+    // A background made for a larger picture of the same area, as for maps side by side, is
+    // made as small as this one.
+    let fitted;
+    let backdrop = match req.backdrop.as_ref() {
+        Some(bd) if (bd.width, bd.height) != (width as usize, height as usize) && bd.width > 0 && bd.height > 0 => {
+            let (a, b) = (bd.width as f64 / bd.height as f64, width as f64 / height.max(1) as f64);
+            match image::RgbaImage::from_raw(bd.width as u32, bd.height as u32, bd.rgba.clone()) {
+                Some(img) if (a / b - 1.0).abs() < 0.03 => {
+                    let small = image::imageops::resize(&img, width, height, image::imageops::FilterType::Triangle);
+                    fitted = RasterImage { width: width as usize, height: height as usize, rgba: small.into_raw(), ..bd.clone() };
+                    Some(&fitted)
+                }
+                _ => None,
+            }
+        }
+        other => other,
+    };
+    if let Some(bd) = backdrop.filter(|bd| bd.width == width as usize && bd.height == height as usize) {
         // Premultiplied, as tiny-skia keeps its pixels.
         let mut data = Vec::with_capacity(bd.rgba.len());
         for p in bd.rgba.as_chunks::<4>().0 {
@@ -2288,9 +2363,16 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     if clipped {
         pixmap.set_clip(None, false);
     }
+    // The grid under the notes, the title and the other boxes on the map, as a layer of
+    // its own in a PDF or an SVG.
+    let f = &req.furniture;
+    if !f.graticule.is_empty() || (!f.grid.is_empty() && f.grid != "none") {
+        pixmap.layer(Some("Grid"));
+        draw_furniture(&mut pixmap, f, main, px, &layout, true)?;
+    }
     if !notes.is_empty() {
         pixmap.layer(Some("Notes"));
-        draw_notes(&mut pixmap, &notes, req.furniture.notes_size)?;
+        draw_notes(&mut pixmap, &notes, req.furniture.notes_size, req.furniture.dark)?;
     }
     // An enlarged map of part of the map, in a corner, and a frame where it is.
     if let Some(inset) = &req.furniture.inset {
@@ -2311,7 +2393,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     }
     pixmap.layer(Some("Frame and legend"));
     draw_title_and_logo(&mut pixmap, &req.furniture, layout.logo, layout.title)?;
-    draw_furniture(&mut pixmap, &req.furniture, main, px, &layout)?;
+    draw_furniture(&mut pixmap, &req.furniture, main, px, &layout, false)?;
     if let Some(ov) = &req.overview {
         draw_overview(&mut pixmap, ov, main, &req.layers, req.background, layout.overview);
     }
@@ -2321,7 +2403,7 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     if !req.furniture.footer.trim().is_empty() {
         draw_footer(&mut pixmap, req.furniture.footer.trim(), credit.map(|s| s.as_str()))?;
     } else if let Some(a) = credit {
-        draw_attribution(&mut pixmap, a)?;
+        draw_attribution(&mut pixmap, a, req.furniture.dark)?;
     }
     // tiny-skia keeps the colours premultiplied by their opacity. Files want them plain.
     let mut rgba = Vec::with_capacity(width as usize * height as usize * 4);
@@ -2509,12 +2591,22 @@ fn place_notes(pixmap: &Canvas, f: &Furniture, to_px: &dyn Fn(f64, f64) -> (f32,
     Ok(out)
 }
 
+/// The ink and the paper of the notes, the scale bar and the north arrow: dark on white, or
+/// on a dark ground light on dark.
+fn furniture_colours(dark: bool) -> ([u8; 4], [u8; 4]) {
+    if dark {
+        ([0xe9, 0xee, 0xf1, 255], [0x10, 0x1c, 0x28, 255])
+    } else {
+        ([0x22, 0x22, 0x22, 255], [255, 255, 255, 255])
+    }
+}
+
 /// The notes: a dot at the point, a line to the box, and the text in the box.
-fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32) -> Result<()> {
+fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32, dark: bool) -> Result<()> {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let t = crate::chart::Text::new()?;
     let (size, k) = note_size(pw, ph, scale);
-    let ink = [0x22, 0x22, 0x22, 255];
+    let (ink, paper) = furniture_colours(dark);
     for (px, py, b, text) in notes {
         // From the point to the nearest corner of the box.
         let cx = if (b[0] - px).abs() < (b[2] - px).abs() { b[0] } else { b[2] };
@@ -2525,7 +2617,7 @@ fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32) -> Result<()> {
         if let Some(p) = pb.finish() {
             pixmap.stroke_path(
                 &p,
-                &paint([255, 255, 255, 220]),
+                &paint([paper[0], paper[1], paper[2], 220]),
                 &Stroke { width: 3.2 * k, line_cap: tiny_skia::LineCap::Round, ..Stroke::default() },
                 Transform::identity(),
                 None,
@@ -2536,17 +2628,17 @@ fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32) -> Result<()> {
         dot.push_circle(*px, *py, 3.2 * k);
         if let Some(p) = dot.finish() {
             pixmap.fill_path(&p, &paint(ink), FillRule::Winding, Transform::identity(), None);
-            pixmap.stroke_path(&p, &paint([255, 255, 255, 255]), &Stroke { width: 1.2 * k, ..Stroke::default() }, Transform::identity(), None);
+            pixmap.stroke_path(&p, &paint(paper), &Stroke { width: 1.2 * k, ..Stroke::default() }, Transform::identity(), None);
         }
         if let Some(r) = tiny_skia::Rect::from_ltrb(b[0], b[1], b[2], b[3]) {
             let path = PathBuilder::from_rect(r);
-            pixmap.fill_path(&path, &paint([255, 255, 255, 235]), FillRule::Winding, Transform::identity(), None);
+            pixmap.fill_path(&path, &paint([paper[0], paper[1], paper[2], 235]), FillRule::Winding, Transform::identity(), None);
             pixmap.stroke_path(&path, &paint(ink), &Stroke { width: 1.0 * k, ..Stroke::default() }, Transform::identity(), None);
         }
         let lines = note_lines(&t, text, size);
         let first = if lines.len() == 1 { size * 1.2 } else { size * 1.25 };
         for (i, (line, bold)) in lines.iter().enumerate() {
-            write_text(pixmap, &t, line, b[0] + 7.0 * k, b[1] + first + i as f32 * size * 1.3, size, *bold, [0x11, 0x11, 0x11], 0.0);
+            write_text(pixmap, &t, line, b[0] + 7.0 * k, b[1] + first + i as f32 * size * 1.3, size, *bold, [ink[0], ink[1], ink[2]], 0.0);
         }
     }
     Ok(())
@@ -4506,6 +4598,10 @@ pub struct Multiples {
     pub values: Vec<(String, Vec<bool>)>,
     /// Maps across. 0: as many as make a square.
     pub columns: usize,
+    /// The other layers with the attribute, each with its number in the attributes: their
+    /// features too are drawn only on the map of their value, as the rain and the isobars
+    /// of each hour beside its temperature.
+    pub also: Vec<(usize, usize)>,
 }
 
 /// Small multiples: the maps in a grid at one scale, each named by its value, with the title
@@ -4538,14 +4634,33 @@ pub fn draw_multiples(req: &Request, m: &Multiples, going: &dyn Fn() -> bool) ->
                 f.geom = None;
             }
         }
+        let value = &m.values[i].0;
+        let others: Vec<(usize, Table)> = m
+            .also
+            .iter()
+            .filter(|(li, _)| *li != m.layer)
+            .map(|(li, k)| {
+                let mut o = req.layers[*li].0.clone();
+                for f in o.features.iter_mut() {
+                    if f.attrs[*k].to_text() != *value {
+                        f.geom = None;
+                    }
+                }
+                (*li, o)
+            })
+            .collect();
         let mut layers = req.layers.clone();
         layers[m.layer].0 = &t;
+        for (li, o) in &others {
+            layers[*li].0 = o;
+        }
         let sub = Request {
             layers,
             legend: None,
             width: panel_w,
             margin: 0.0,
-            backdrop: None,
+            // The same area in each, so the background of the whole is made as small as one.
+            backdrop: req.backdrop.clone(),
             attribution: None,
             overview: None,
             furniture: Furniture {
@@ -4567,26 +4682,58 @@ pub fn draw_multiples(req: &Request, m: &Multiples, going: &dyn Fn() -> bool) ->
     let panel_h = panels.first().map_or(panel_w as f32, |p| p.height as f32);
     let text = crate::chart::Text::new()?;
     let f = &req.furniture;
-    let pad = (wide / 50.0).max(6.0).round();
-    let mut head = pad;
-    if !f.title.trim().is_empty() {
-        head += 26.0 * k * 1.35;
-    }
-    if !f.subtitle.trim().is_empty() {
-        head += 15.0 * k * 1.55;
-    }
     let label_h = (22.0 * k).round();
     let credit = req.attribution.as_ref().filter(|a| !a.trim().is_empty());
-    let high = head + rows as f32 * (label_h + panel_h + gap) + gap + if credit.is_some() { 20.0 * k } else { 0.0 };
+    // The legend: in the cell after the maps when that is in a row with maps, else in a band
+    // under them as high as it is, rather than a whole empty row.
+    let in_band = req.legend.is_some() && n.is_multiple_of(cols);
+    let rows = if in_band { n.div_ceil(cols) } else { rows };
+    let band = match &req.legend {
+        Some(legend) if in_band => {
+            let bw = (wide - 2.0 * gap).max(40.0) as u32;
+            // Drawn on more room than it can need and cut to what it took, so that a large key
+            // under small maps is not cut off.
+            Canvas::new(bw, (panel_h * 4.0).max(800.0) as u32, false).map(|mut cell| -> Result<RasterImage> {
+                draw_legend(&mut cell, &Legend { corner: "top-left".into(), ..legend.clone() })?;
+                let img = finish(cell, [0.0, 1.0, 0.0, 0.0, 0.0, -1.0]);
+                // As high as what was drawn.
+                let used = (0..img.height).rev().find(|&y| (0..img.width).any(|x| img.rgba[(y * img.width + x) * 4 + 3] > 0)).map_or(0, |y| y + 1);
+                Ok(crop_rows(&img, used))
+            })
+        }
+        _ => None,
+    }
+    .transpose()?;
+    let maps_h =
+        rows as f32 * (label_h + panel_h + gap) + gap + band.as_ref().map_or(0.0, |b| b.height as f32 + gap) + if credit.is_some() { 20.0 * k } else { 0.0 };
+    // The title is drawn as large as on a map of the size of the whole picture, so the room
+    // for it is found from that size, which it is part of.
+    let has_title = !f.title.trim().is_empty() || !f.subtitle.trim().is_empty();
+    let mut high = maps_h + 80.0;
+    let mut head = 0.0;
+    for _ in 0..4 {
+        let kt = ui_k(wide, high);
+        let pad = (wide.min(high) / 50.0).max(6.0).round();
+        let (ts, ss) = title_sizes(f, kt);
+        head = pad;
+        if has_title {
+            head += 2.0 * title_room(f, kt) + pad * 0.6;
+            if !f.title.trim().is_empty() {
+                head += ts * 1.35;
+            }
+            if !f.subtitle.trim().is_empty() {
+                head += ss * 1.55;
+            }
+        }
+        high = head + maps_h;
+    }
     let mut pixmap = Canvas::new(req.width, high.ceil() as u32, true).ok_or_else(|| GbError("There is not memory enough for a picture that large.".into()))?;
     let bg = req.background.unwrap_or([255, 255, 255, 255]);
     pixmap.fill(Color::from_rgba8(bg[0], bg[1], bg[2], bg[3]));
-    draw_title_and_logo(
-        &mut pixmap,
-        &Furniture { title: f.title.clone(), subtitle: f.subtitle.clone(), logo: f.logo.clone(), logo_corner: f.logo_corner.clone(), ..Furniture::default() },
-        None,
-        None,
-    )?;
+    if has_title || f.logo.is_some() {
+        let place = if f.title_place.starts_with("top") { f.title_place.clone() } else { "top-left".into() };
+        draw_title_and_logo(&mut pixmap, &Furniture { title_place: place, ..f.clone() }, None, None)?;
+    }
     let at = |i: usize| {
         let (c, r) = (i % cols, i / cols);
         (gap + c as f32 * (panel_w as f32 + gap), head + r as f32 * (label_h + panel_h + gap))
@@ -4595,14 +4742,26 @@ pub fn draw_multiples(req: &Request, m: &Multiples, going: &dyn Fn() -> bool) ->
     for (i, (img, (name, _))) in panels.iter().zip(&m.values).enumerate() {
         let (x, y) = at(i);
         pixmap.layer(Some(name));
-        write_text(&mut pixmap, &text, name, x, y + label_h * 0.72, 15.0 * k, true, [0x0b, 0x0b, 0x0b], 0.0);
+        // Dark on a light ground, light on a dark one.
+        let ink = furniture_colours(req.furniture.dark).0;
+        // Smaller where the name is wider than its map, so that it does not run into the next.
+        let mut size = 15.0 * k;
+        let wide = text.width(name, size, true);
+        if wide > panel_w as f32 * 0.97 {
+            size *= panel_w as f32 * 0.97 / wide;
+        }
+        write_text(&mut pixmap, &text, name, x, y + label_h * 0.72, size, true, [ink[0], ink[1], ink[2]], 0.0);
         paste(&mut pixmap, img, x.round() as i32, (y + label_h).round() as i32);
         if let Some(r) = tiny_skia::Rect::from_xywh(x.round(), (y + label_h).round(), img.width as f32, img.height as f32) {
             pixmap.stroke_path(&PathBuilder::from_rect(r), &paint(frame), &Stroke { width: 1.0, ..Stroke::default() }, Transform::identity(), None);
         }
     }
-    // The legend in the cell after the maps, as high as there is room for.
-    if let Some(legend) = &req.legend {
+    if let Some(img) = &band {
+        let y = head + rows as f32 * (label_h + panel_h + gap);
+        pixmap.layer(Some("Legend"));
+        paste(&mut pixmap, img, gap.round() as i32, y.round() as i32);
+    } else if let Some(legend) = &req.legend {
+        // The legend in the cell after the maps, as high as there is room for.
         let (x, y) = at(n);
         let room = (high - y - label_h).max(panel_h).round() as u32;
         if let Some(mut cell) = Canvas::new(panel_w, room, false) {
@@ -4613,9 +4772,15 @@ pub fn draw_multiples(req: &Request, m: &Multiples, going: &dyn Fn() -> bool) ->
         }
     }
     if let Some(a) = credit {
-        draw_attribution(&mut pixmap, a)?;
+        draw_attribution(&mut pixmap, a, req.furniture.dark)?;
     }
     Ok(finish(pixmap, [0.0, 1.0, 0.0, 0.0, 0.0, -1.0]))
+}
+
+/// The top `rows` rows of a picture.
+fn crop_rows(img: &RasterImage, rows: usize) -> RasterImage {
+    let rows = rows.clamp(1, img.height.max(1));
+    RasterImage { height: rows, rgba: img.rgba[..rows * img.width * 4].to_vec(), ..img.clone() }
 }
 
 /// Where the inset goes, in pixels: as wide as its share, as high as its area is for that.
@@ -5072,7 +5237,10 @@ fn halo_text(pixmap: &mut Canvas, t: &crate::chart::Text, s: &str, x: f32, y: f3
 /// The scale bar, the north arrow and the grid. `b` is the west, south, east and north edge
 /// of the picture and `px` the size of a pixel. With `credit`, the lower right corner keeps
 /// room for the line that says who the background map is from.
-fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layout: &Layout) -> Result<()> {
+/// The scale bar, the north arrow and the grid. `grid`: only the lines of the grid and of
+/// latitude and longitude with their coordinates, which go under the title, the notes and
+/// the other boxes on the map; else all but them.
+fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layout: &Layout, grid: bool) -> Result<()> {
     let on = |c: &str| !c.is_empty() && c != "none";
     if !on(&f.scale_bar) && !on(&f.north) && !on(&f.grid) && f.graticule.is_empty() {
         return Ok(());
@@ -5080,7 +5248,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
     let t = crate::chart::Text::new()?;
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let k = ui_k_by(pw, ph, 900.0, 0.8, 3.0);
-    let ink = [0x22, 0x22, 0x22, 255];
+    let (ink, paper) = furniture_colours(f.dark);
     let size = 12.0 * k;
     // Where the scale bar and the north arrow go, found by the plan, so that the coordinates
     // keep clear of them.
@@ -5103,7 +5271,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
     let clear = |r: [f32; 4]| !keep_clear.iter().any(|c| r[0] < c[2] && r[2] > c[0] && r[1] < c[3] && r[3] > c[1]);
     // The lines of latitude and longitude, with their degrees where they leave the map at the
     // top and on the left.
-    if !f.graticule.is_empty() {
+    if grid && !f.graticule.is_empty() {
         let to = |(x, y): (f64, f64)| (((x - b[0]) / px) as f32, ((b[3] - y) / px) as f32);
         let mut pb = PathBuilder::new();
         let small = 10.5 * k;
@@ -5151,7 +5319,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         }
         if let Some(path) = pb.finish() {
             let st = Stroke { width: (0.8 * k).max(0.6), ..Stroke::default() };
-            pixmap.stroke_path(&path, &paint([0x22, 0x22, 0x22, 80]), &st, Transform::identity(), None);
+            pixmap.stroke_path(&path, &paint([ink[0], ink[1], ink[2], 80]), &st, Transform::identity(), None);
         }
         for (x, y, s, meridian, before) in ends {
             let w = t.width(s, small, false);
@@ -5175,21 +5343,21 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
                 if let Some(path) = t.path(s, small, false) {
                     let at = Transform::from_rotate(-90.0).post_translate(small * 1.3, y + w / 2.0);
                     let edge = Stroke { width: small * 0.25, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-                    pixmap.stroke_path(&path, &paint([255, 255, 255, 230]), &edge, at, None);
+                    pixmap.stroke_path(&path, &paint([paper[0], paper[1], paper[2], 230]), &edge, at, None);
                     pixmap.fill_path(&path, &paint(ink), FillRule::Winding, at, None);
                 }
             }
         }
     }
     // The grid, under the rest: lines at round coordinates, and the coordinates in the edge.
-    if on(&f.grid) && !matches!(f.grid.as_str(), "degrees" | "utm" | "sheets") {
+    if grid && on(&f.grid) && !matches!(f.grid.as_str(), "degrees" | "utm" | "sheets") {
         let step = f.grid_every.filter(|s| *s > 0.0).unwrap_or_else(|| crate::chart::nice_step((b[2] - b[0]).max(b[3] - b[1]), 5.0));
         if (b[2] - b[0]) / step <= 200.0 && (b[3] - b[1]) / step <= 200.0 {
             let to_x = |x: f64| ((x - b[0]) / px) as f32;
             let to_y = |y: f64| ((b[3] - y) / px) as f32;
             let lines = f.grid == "lines";
             let tick = 8.0 * k;
-            let line_paint = paint([0x22, 0x22, 0x22, if lines { 70 } else { 200 }]);
+            let line_paint = paint([ink[0], ink[1], ink[2], if lines { 70 } else { 200 }]);
             let st = Stroke { width: (0.8 * k).max(0.6), ..Stroke::default() };
             let mut pb = PathBuilder::new();
             let mut x = (b[0] / step).ceil() * step;
@@ -5245,18 +5413,21 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
                     if let Some(path) = t.path(&s, small, false) {
                         let at = Transform::from_rotate(-90.0).post_translate(tick + small * 1.1, sy + w / 2.0);
                         let edge = Stroke { width: small * 0.25, line_join: tiny_skia::LineJoin::Round, ..Stroke::default() };
-                        pixmap.stroke_path(&path, &paint([255, 255, 255, 230]), &edge, at, None);
+                        pixmap.stroke_path(&path, &paint([paper[0], paper[1], paper[2], 230]), &edge, at, None);
                         pixmap.fill_path(&path, &paint(ink), FillRule::Winding, at, None);
                     }
                 }
             }
         }
     }
+    if grid {
+        return Ok(());
+    }
     if let (Some((x, y)), "number") = (bar_at, f.scale_number.as_str()) {
         // The figures alone, on a pale box.
         let (w, h) = bar_box;
         if let Some(r) = tiny_skia::Rect::from_xywh(x - 8.0 * k, y - 4.0 * k, w + 16.0 * k, h + 6.0 * k) {
-            pixmap.fill_rect(r, &paint([255, 255, 255, 200]), Transform::identity(), None);
+            pixmap.fill_rect(r, &paint([paper[0], paper[1], paper[2], 200]), Transform::identity(), None);
         }
         halo_text(pixmap, &t, &scale_figures(f, b, px), x, y + size * 1.2, size * 1.1, false, ink);
     } else if let Some((x, y)) = bar_at {
@@ -5264,7 +5435,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         let top = y + size * 1.3;
         // A box behind it, so that it can be read on a background map.
         if let Some(r) = tiny_skia::Rect::from_xywh(x - 8.0 * k, y - 4.0 * k, w + 16.0 * k, h + 10.0 * k) {
-            pixmap.fill_rect(r, &paint([255, 255, 255, 200]), Transform::identity(), None);
+            pixmap.fill_rect(r, &paint([paper[0], paper[1], paper[2], 200]), Transform::identity(), None);
         }
         let parts = if f.scale_parts > 0 { f.scale_parts.min(10) } else { 4 };
         let each = bar_w / parts as f32;
@@ -5286,7 +5457,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         } else {
             for part in 0..parts {
                 if let Some(r) = tiny_skia::Rect::from_xywh(x + part as f32 * each, top, each, bar_h) {
-                    let c = if part % 2 == 0 { ink } else { [255, 255, 255, 255] };
+                    let c = if part % 2 == 0 { ink } else { paper };
                     pixmap.fill_rect(r, &paint(c), Transform::identity(), None);
                 }
             }
@@ -5305,7 +5476,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         // A compass rose of sixteen points in its square, with N above its ring.
         let d = rose_box(pw, ph);
         let r = d / 2.4;
-        compass::draw_rose(pixmap, x + d / 2.0, y + d - r, r, ink, [255, 255, 255, 255])?;
+        compass::draw_rose(pixmap, x + d / 2.0, y + d - r, r, ink, paper)?;
     } else if let Some((x, y)) = north_at {
         // An arrow, half dark and half light, with N above it. North is up on the map.
         let (cx, top, foot) = (x + aw / 2.0, y + nh, y + nh + ah);
@@ -5351,7 +5522,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
                 b.close();
                 if let (Some(a), Some(b)) = (a.finish(), b.finish()) {
                     pixmap.fill_path(&a, &paint(ink), FillRule::Winding, Transform::identity(), None);
-                    pixmap.fill_path(&b, &paint([255, 255, 255, 255]), FillRule::Winding, Transform::identity(), None);
+                    pixmap.fill_path(&b, &paint(paper), FillRule::Winding, Transform::identity(), None);
                     pixmap.stroke_path(&a, &paint(ink), &edge, Transform::identity(), None);
                     pixmap.stroke_path(&b, &paint(ink), &edge, Transform::identity(), None);
                 }
@@ -5361,7 +5532,7 @@ fn draw_furniture(pixmap: &mut Canvas, f: &Furniture, b: [f64; 4], px: f64, layo
         }
         if let (Some(l), Some(r)) = (left.finish(), right.finish()) {
             pixmap.fill_path(&l, &paint(ink), FillRule::Winding, Transform::identity(), None);
-            pixmap.fill_path(&r, &paint([255, 255, 255, 255]), FillRule::Winding, Transform::identity(), None);
+            pixmap.fill_path(&r, &paint(paper), FillRule::Winding, Transform::identity(), None);
             pixmap.stroke_path(&l, &paint(ink), &edge, Transform::identity(), None);
             pixmap.stroke_path(&r, &paint(ink), &edge, Transform::identity(), None);
         }
@@ -5406,17 +5577,19 @@ fn draw_footer(pixmap: &mut Canvas, footer: &str, credit: Option<&str>) -> Resul
     Ok(())
 }
 
-fn draw_attribution(pixmap: &mut Canvas, text: &str) -> Result<()> {
+fn draw_attribution(pixmap: &mut Canvas, text: &str, dark: bool) -> Result<()> {
+    let (ink, paper) = furniture_colours(dark);
     let t = crate::chart::Text::new()?;
     let size = (pixmap.width() as f32 / 140.0).clamp(10.0, 18.0);
     let w = t.width(text, size, false);
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let (x, y) = (pw - w - size * 0.6, ph - size * 0.45);
     if let Some(r) = tiny_skia::Rect::from_xywh(x - size * 0.4, y - size * 1.05, w + size * 0.8, size * 1.45) {
-        pixmap.fill_rect(r, &paint([255, 255, 255, 190]), Transform::identity(), None);
+        pixmap.fill_rect(r, &paint([paper[0], paper[1], paper[2], 190]), Transform::identity(), None);
     }
     if let Some(path) = t.path(text, size, false) {
-        pixmap.fill_path(&path, &paint([60, 60, 60, 255]), FillRule::Winding, Transform::from_translate(x, y), None);
+        let ink = if dark { [0xb9, 0xc6, 0xcf, 255] } else { [60, 60, 60, ink[3]] };
+        pixmap.fill_path(&path, &paint(ink), FillRule::Winding, Transform::from_translate(x, y), None);
     }
     Ok(())
 }
@@ -5458,9 +5631,14 @@ impl Block<'_> {
         }
     }
 
-    fn draw(&self, pm: &mut Canvas, x: f32, y: f32, k: f32, t: &crate::chart::Text) {
+    /// `dark`: in a dark box, with light words and lines.
+    fn draw(&self, pm: &mut Canvas, x: f32, y: f32, k: f32, t: &crate::chart::Text, dark: bool) {
         let small = 12.5 * k;
-        let ink = [0x44, 0x44, 0x44, 255];
+        let (ink, words, tick) = if dark {
+            ([0xc8, 0xcc, 0xd0, 255], [0xe9, 0xee, 0xf1], [0xa0, 0xa8, 0xb0, 255])
+        } else {
+            ([0x44, 0x44, 0x44, 255], [0x0b, 0x0b, 0x0b], [0x55, 0x55, 0x55, 255])
+        };
         match self {
             Block::Bivariate(b) => {
                 let c = 14.0 * k;
@@ -5484,8 +5662,8 @@ impl Block<'_> {
                 }
                 draw_heads(pm, &[(x + 3.0 * k, y, 0.0, -1.0, 5.0 * k), (gx + 3.0 * c, y + 3.0 * c + 5.0 * k, 1.0, 0.0, 5.0 * k)], 1.2 * k, ink);
                 let tx = gx + 3.0 * c + 8.0 * k;
-                write_text(pm, t, &b.b, tx, y + small * 0.8, small, false, [0x0b, 0x0b, 0x0b], 0.0);
-                write_text(pm, t, &b.a, tx, y + 3.0 * c + 5.0 * k + small * 0.36, small, false, [0x0b, 0x0b, 0x0b], 0.0);
+                write_text(pm, t, &b.b, tx, y + small * 0.8, small, false, words, 0.0);
+                write_text(pm, t, &b.a, tx, y + 3.0 * c + 5.0 * k + small * 0.36, small, false, words, 0.0);
             }
             Block::Nested(circles, look) => {
                 let d = circles.iter().map(|c| c.0).fold(0.0f32, f32::max);
@@ -5514,9 +5692,9 @@ impl Block<'_> {
                     pb.move_to(cx, top);
                     pb.line_to(x + d + 6.0 * k, ty);
                     if let Some(p) = pb.finish() {
-                        pm.stroke_path(&p, &paint([0x66, 0x66, 0x66, 255]), &Stroke { width: 0.7 * k, ..Stroke::default() }, Transform::identity(), None);
+                        pm.stroke_path(&p, &paint(tick), &Stroke { width: 0.7 * k, ..Stroke::default() }, Transform::identity(), None);
                     }
-                    write_text(pm, t, text, x + d + 8.0 * k, ty + small * 0.36, small, false, [0x0b, 0x0b, 0x0b], 0.0);
+                    write_text(pm, t, text, x + d + 8.0 * k, ty + small * 0.36, small, false, words, 0.0);
                 }
             }
             Block::Ramp(r) => {
@@ -5535,7 +5713,7 @@ impl Block<'_> {
                     pb.move_to(tx, y + bh);
                     pb.line_to(tx, y + bh + 4.0 * k);
                     if let Some(p) = pb.finish() {
-                        pm.stroke_path(&p, &paint([0x55, 0x55, 0x55, 255]), &st, Transform::identity(), None);
+                        pm.stroke_path(&p, &paint(tick), &st, Transform::identity(), None);
                     }
                     // The first from its left edge, the last to its right, the rest centred.
                     let align = if i == 0 && *at < 0.02 {
@@ -5545,7 +5723,7 @@ impl Block<'_> {
                     } else {
                         0.5
                     };
-                    write_text(pm, t, text, tx, y + bh + 4.0 * k + small, small, false, [0x33, 0x33, 0x33], align);
+                    write_text(pm, t, text, tx, y + bh + 4.0 * k + small, small, false, words, align);
                 }
             }
             Block::Histogram(bars) => {
@@ -5733,7 +5911,7 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
         let mid = y + rh / 2.0 - (line - size) * 0.3;
         let mut x = col_x + row.0;
         if let Sym::Block(bk) = &row.3 {
-            bk.draw(pixmap, x, y, k, &text);
+            bk.draw(pixmap, x, y, k, &text, legend_ink(legend)[0] > 0x80);
             y += rh;
             continue;
         }
@@ -5844,10 +6022,19 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
             }
             x += sym_w + 8.0 * k;
         }
-        write_text(pixmap, &text, &row.1, x, mid + row.4 * 0.36, row.4, row.2, [0x0b, 0x0b, 0x0b], 0.0);
+        write_text(pixmap, &text, &row.1, x, mid + row.4 * 0.36, row.4, row.2, legend_ink(legend), 0.0);
         y += rh;
     }
     Ok((w, h))
+}
+
+/// The colour of the words in a legend: near black on a light box, and light on a dark one,
+/// as on a poster with a dark ground.
+fn legend_ink(legend: &Legend) -> [u8; 3] {
+    match legend.fill.unwrap_or(Some([255, 255, 255, 230])) {
+        Some([r, g, b, a]) if a >= 128 && (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32) < 110.0 => [0xe9, 0xee, 0xf1],
+        _ => [0x0b, 0x0b, 0x0b],
+    }
 }
 
 #[cfg(test)]
@@ -5871,6 +6058,27 @@ mod tests {
             }
             assert!(dark > 50 && white > 50, "{} dark, {} white", dark, white);
         }
+    }
+
+    /// A legend in a dark box, as on a poster with a dark ground, has light words.
+    #[test]
+    fn a_dark_legend_box_has_light_words() {
+        let mut legend = Legend { fill: Some(Some([0x0b, 0x18, 0x24, 0xe0])), ..Legend::default() };
+        assert_eq!(super::legend_ink(&legend), [0xe9, 0xee, 0xf1]);
+        legend.fill = None;
+        assert_eq!(super::legend_ink(&legend), [0x0b, 0x0b, 0x0b]);
+        legend.fill = Some(Some([0x0b, 0x18, 0x24, 0x40]));
+        assert_eq!(super::legend_ink(&legend), [0x0b, 0x0b, 0x0b]);
+        // The values under a colour bar too, light on dark.
+        let ramp = crate::rasterlook::RampLegend { colours: vec![[0, 0, 80, 255], [40, 40, 120, 255]], ticks: vec![(0.0, "10".into()), (1.0, "40".into())] };
+        let t = crate::chart::Text::new().unwrap();
+        let light = |dark: bool| {
+            let mut pm = Canvas::new(300, 120, false).unwrap();
+            pm.fill(tiny_skia::Color::from_rgba8(0x0b, 0x18, 0x24, 255));
+            Block::Ramp(&ramp).draw(&mut pm, 10.0, 10.0, 2.0, &t, dark);
+            pm.pixels().iter().filter(|p| p.red() > 150 && p.green() > 150 && p.blue() > 150).count()
+        };
+        assert!(light(true) > light(false) + 20, "{} {}", light(true), light(false));
     }
 
     #[test]
@@ -6220,6 +6428,86 @@ mod tests {
         assert!(faded.rgba[(y * faded.width + faded.width * 7 / 8) * 4] > 120, "pale outside");
     }
 
+    /// On maps side by side, every layer with the attribute shows only the features of the
+    /// value of each map, not only the top one: the rain of each hour beside its temperature.
+    #[test]
+    fn every_layer_with_the_attribute_is_split_on_maps_side_by_side() {
+        let year = |y: &str, x: f64| crate::model::Feature { z: None, attrs: vec![Value::Text(y.into())], geom: Some(point!(x: x, y: 0.0).into()) };
+        let fields = vec![crate::model::Field::new("year", crate::model::FieldType::Text)];
+        let places = Table { fields: fields.clone(), features: vec![year("2020", 0.0), year("2024", 1000.0)], ..Default::default() };
+        let rain = Table { fields, features: vec![year("2020", 500.0)], ..Default::default() };
+        let red = [0xe0, 0x10, 0x10, 255];
+        let req = Request {
+            rasters: Vec::new(),
+            layers: vec![
+                (&places, LayerStyle { size: 10.0, ..LayerStyle::default() }),
+                (&rain, LayerStyle { size: 40.0, fill: Some(red), stroke: None, ..LayerStyle::default() }),
+            ],
+            width: 600,
+            margin: 0.1,
+            background: Some([255, 255, 255, 255]),
+            backdrop: None,
+            attribution: None,
+            furniture: Furniture::default(),
+            names: Vec::new(),
+            overview: None,
+            map_style: String::new(),
+            themes: vec![],
+            labels: vec![],
+            icons: vec![],
+            charts: vec![],
+            legend: None,
+        };
+        let m = Multiples { layer: 0, values: vec![("2020".into(), vec![true, false]), ("2024".into(), vec![false, true])], columns: 2, also: vec![(1, 0)] };
+        let img = draw_multiples(&req, &m, &|| true).unwrap();
+        let reds = |x0: usize, x1: usize| {
+            (0..img.height).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|(x, y)| img.rgba[(y * img.width + x) * 4..][..3] == red[..3]).count()
+        };
+        assert!(reds(0, 300) > 100, "the rain of 2020 on the map of 2020");
+        assert_eq!(reds(300, 600), 0, "and not on that of 2024");
+    }
+
+    /// A long key under a row of low, wide maps is drawn whole, not cut at the height of
+    /// a map: its last item is there.
+    #[test]
+    fn a_long_key_under_small_multiples_is_not_cut_off() {
+        let year = |y: &str, x: f64| crate::model::Feature { z: None, attrs: vec![Value::Text(y.into())], geom: Some(point!(x: x, y: 0.0).into()) };
+        let t = Table {
+            fields: vec![crate::model::Field::new("year", crate::model::FieldType::Text)],
+            features: vec![year("2020", 0.0), year("2024", 1000.0)],
+            ..Default::default()
+        };
+        let red = [0xe0, 0x10, 0x10, 255];
+        let item = |i: usize| LegendItem {
+            name: format!("Item {}", i),
+            shape: "area",
+            style: LayerStyle { fill: Some(if i == 19 { red } else { [0x30, 0x60, 0x90, 255] }), stroke: None, ..LayerStyle::default() },
+            ..LegendItem::default()
+        };
+        let req = Request {
+            rasters: Vec::new(),
+            layers: vec![(&t, LayerStyle { size: 10.0, ..LayerStyle::default() })],
+            width: 600,
+            margin: 0.1,
+            background: Some([255, 255, 255, 255]),
+            backdrop: None,
+            attribution: None,
+            furniture: Furniture::default(),
+            names: Vec::new(),
+            overview: None,
+            map_style: String::new(),
+            themes: vec![],
+            labels: vec![],
+            icons: vec![],
+            charts: vec![],
+            legend: Some(Legend { corner: "top-right".into(), items: (0..20).map(item).collect(), ..Legend::default() }),
+        };
+        let m = Multiples { layer: 0, values: vec![("2020".into(), vec![true, false]), ("2024".into(), vec![false, true])], columns: 2, also: Vec::new() };
+        let img = draw_multiples(&req, &m, &|| true).unwrap();
+        let reds = img.rgba.as_chunks::<4>().0.iter().filter(|p| p[..3] == red[..3]).count();
+        assert!(reds > 20, "the last item of the key is drawn");
+    }
+
     #[test]
     fn small_multiples_and_pages_of_a_pdf() {
         let t = Table {
@@ -6255,8 +6543,12 @@ mod tests {
                 ..Legend::default()
             }),
         };
-        let m =
-            Multiples { layer: 0, values: vec![("2020".into(), vec![true, true, false, false]), ("2024".into(), vec![false, false, true, true])], columns: 0 };
+        let m = Multiples {
+            layer: 0,
+            values: vec![("2020".into(), vec![true, true, false, false]), ("2024".into(), vec![false, false, true, true])],
+            columns: 0,
+            also: Vec::new(),
+        };
         let img = draw_multiples(&req, &m, &|| true).unwrap();
         assert_eq!(img.width, 600);
         // Two maps and the legend: two across, two down.
@@ -6423,6 +6715,38 @@ mod tests {
         // The frames of the inset and of its area on the map, dark grey.
         let frame = with.rgba.chunks(4).filter(|p| p[0] < 100 && p[1] < 100 && p[2] < 100).count();
         assert!(frame > 200, "{}", frame);
+    }
+
+    /// The lines of a grid go under the box of the title, not over it.
+    #[test]
+    fn the_grid_goes_under_the_title() {
+        let t = table(vec![polygon![(x: 0.0, y: 0.0), (x: 1000.0, y: 0.0), (x: 1000.0, y: 1000.0), (x: 0.0, y: 1000.0)].into()]);
+        let style = LayerStyle { fill: Some([255, 255, 255, 255]), stroke: None, width: 0.0, size: 1.0, ..LayerStyle::default() };
+        // Words in the colour of the box, so that the box is all one colour unless a line
+        // crosses it.
+        let green = [10, 200, 10, 255];
+        let img = drawn(
+            &t,
+            style,
+            None,
+            Furniture {
+                title: "Gridded".into(),
+                title_place: "top-left".into(),
+                title_fill: Some(green),
+                title_colour: Some(green),
+                grid: "lines".into(),
+                grid_every: Some(50.0),
+                ..Furniture::default()
+            },
+        );
+        let px = |x: usize, y: usize| &img.rgba[(y * img.width + x) * 4..][..3];
+        let boxed: Vec<(usize, usize)> = (0..img.height).flat_map(|y| (0..img.width).map(move |x| (x, y))).filter(|(x, y)| px(*x, *y) == &green[..3]).collect();
+        assert!(boxed.len() > 500, "the box is drawn: {}", boxed.len());
+        let (x0, x1) = (boxed.iter().map(|p| p.0).min().unwrap() + 3, boxed.iter().map(|p| p.0).max().unwrap() - 3);
+        let (y0, y1) = (boxed.iter().map(|p| p.1).min().unwrap() + 3, boxed.iter().map(|p| p.1).max().unwrap() - 3);
+        assert!(x1 - x0 > 40, "a box wider than the grid's step of {} pixels", 50.0 * 400.0 / 1200.0);
+        let crossed = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|(x, y)| px(*x, *y) != &green[..3]).count();
+        assert_eq!(crossed, 0, "no line of the grid over the title");
     }
 
     #[test]
@@ -6617,13 +6941,77 @@ mod tests {
         assert!(px(cx + 17, cy)[0] > 150 && px(cx + 17, cy)[1] < 60, "red around: {:?}", px(cx + 17, cy));
     }
 
+    /// A ring is a pie with a hole, in the colours given, with the share of each slice
+    /// written beside it; and notes on a dark ground are light on dark.
+    #[test]
+    fn a_ring_has_a_hole_and_its_shares_beside_it() {
+        let pts = table(vec![point!(x: 0.0, y: 0.0).into(), point!(x: 1000.0, y: 1000.0).into()]);
+        let style = LayerStyle { fill: None, stroke: None, size: 1.0, ..LayerStyle::default() };
+        let (green, brick) = ([0x3d, 0x6b, 0x45, 255], [0xc0, 0x50, 0x3e, 255]);
+        let charts = MapCharts {
+            kind: "ring".into(),
+            values: vec![vec![3.0, 1.0], vec![0.0, 5.0]],
+            sizes: vec![120.0, 20.0],
+            colours: vec![green, brick],
+            top: 5.0,
+            names: vec!["Forest".into(), "Built".into()],
+        };
+        let req = |charts: MapCharts| Request {
+            rasters: Vec::new(),
+            layers: vec![(&pts, style.clone())],
+            width: 600,
+            margin: 0.2,
+            background: Some([255, 255, 255, 255]),
+            backdrop: None,
+            attribution: None,
+            furniture: Default::default(),
+            names: Vec::new(),
+            overview: None,
+            map_style: String::new(),
+            themes: vec![],
+            labels: vec![],
+            charts: vec![Some(charts)],
+            icons: vec![],
+            legend: None,
+        };
+        let img = draw(&req(charts.clone()), &|| true).unwrap();
+        let px = |x: usize, y: usize| img.rgba[(y * img.width + x) * 4..][..3].to_vec();
+        let k = 1400.0 / 600.0;
+        let (cx, cy) = ((0.2 * 1000.0 / k) as usize, (1200.0 / k) as usize);
+        // Three quarters green from twelve o'clock, then brick; white in the hole.
+        assert_eq!(px(cx + 50, cy), green[..3].to_vec());
+        assert_eq!(px(cx - 50, cy - 5), brick[..3].to_vec());
+        assert_eq!(px(cx, cy), vec![255, 255, 255]);
+        // The shares are written beside the ring: dark ink to the right of it.
+        let outside = |x: usize, y: usize| (x as i64 - cx as i64).pow(2) + (y as i64 - cy as i64).pow(2) > 62 * 62;
+        let dark = |x0: usize, x1: usize, y0: usize, y1: usize| {
+            (x0..x1).flat_map(|x| (y0..y1).map(move |y| (x, y))).filter(|(x, y)| outside(*x, *y) && px(*x, *y).iter().all(|c| *c < 150)).count()
+        };
+        // Its middle is at half past four, so below the ring to the right.
+        assert!(dark(cx + 40, cx + 110, cy + 35, cy + 75) > 20, "75 % beside the green");
+        // A pie has none.
+        let pie = draw(&req(MapCharts { kind: "pie".into(), ..charts }), &|| true).unwrap();
+        let pie_px = |x: usize, y: usize| pie.rgba[(y * pie.width + x) * 4..][..3].to_vec();
+        assert_eq!(pie_px(cx, cy + 5), green[..3].to_vec());
+        assert!((cx + 40..cx + 110)
+            .flat_map(|x| (cy + 35..cy + 75).map(move |y| (x, y)))
+            .filter(|(x, y)| outside(*x, *y))
+            .all(|(x, y)| pie_px(x, y).iter().any(|c| *c >= 150)));
+    }
+
     #[test]
     fn pies_are_drawn_on_the_features() {
         let pts = table(vec![point!(x: 0.0, y: 0.0).into(), point!(x: 1000.0, y: 1000.0).into()]);
         let style = LayerStyle { fill: None, stroke: None, size: 1.0, ..LayerStyle::default() };
         let (blue, orange) = ([0x2a, 0x78, 0xd6, 255], [0xeb, 0x68, 0x34, 255]);
-        let charts =
-            MapCharts { kind: "pie".into(), values: vec![vec![1.0, 1.0], vec![0.0, 5.0]], sizes: vec![40.0, 40.0], colours: vec![blue, orange], top: 5.0 };
+        let charts = MapCharts {
+            kind: "pie".into(),
+            values: vec![vec![1.0, 1.0], vec![0.0, 5.0]],
+            sizes: vec![40.0, 40.0],
+            colours: vec![blue, orange],
+            top: 5.0,
+            names: Vec::new(),
+        };
         let req = Request {
             rasters: Vec::new(),
             layers: vec![(&pts, style)],

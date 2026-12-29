@@ -291,7 +291,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("MapRenderer", "index_list") => param("index_grid").is_some_and(|v| v.trim().parse::<usize>().is_ok_and(|n| n > 0)),
             ("MapRenderer", "index_list_of" | "index_list_title") => matches!(param("index_list").as_deref(), Some("beside" | "under")),
             ("MapRenderer", "focus_effect" | "focus_rest" | "focus_line" | "focus_line_width") => param("focus").is_some_and(|v| !v.trim().is_empty()),
-            ("MapRenderer", "multiples_columns") => param("multiples_by").is_some_and(|v| !v.trim().is_empty()),
+            ("MapRenderer", "multiples_columns" | "multiples_order") => param("multiples_by").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "grid_every") => !matches!(param("grid").as_deref(), None | Some("none") | Some("") | Some("sheets")),
             ("MapRenderer", "grid_frame") => param("grid").as_deref() == Some("degrees"),
             ("MapRenderer", "grid_degrees_as") => param("grid").as_deref() == Some("degrees"),
@@ -1754,7 +1754,7 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                 ],
             ),
             ("What the map is about", &["focus", "focus_rest", "focus_fade", "focus_colour", "focus_effect", "focus_line", "focus_line_width"]),
-            ("Several maps or pages", &["multiples_by", "multiples_columns", "atlas_by"]),
+            ("Several maps or pages", &["multiples_by", "multiples_columns", "multiples_order", "atlas_by"]),
             ("Lines and labels", &["knockout", "simplify", "check_contrast", "print_check", "vision"]),
         ]),
         // From what is always needed to the touches of weather, season and light, each kind

@@ -110,6 +110,13 @@ const INTERPOLATE_PARAMS: &[ParamSpec] = &[
         default: "",
         hint: "Cells farther than this from every point are left empty. Empty: no limit. The triangles reach only between the points",
     },
+    ParamSpec {
+        key: "each",
+        label: "A raster for each",
+        kind: ParamKind::Attribute("Points"),
+        default: "",
+        hint: "Such as the hour of a forecast: a raster for each of its values, all on the same cells, as pictures over time that Contour lines and Draw map take one by one. Empty: one raster of all the points",
+    },
 ];
 
 /// The outputs of Interpolate points to raster: Variance too for kriging.
@@ -120,6 +127,9 @@ fn interpolate_ports(p: &P) -> Vec<String> {
     }
     ports
 }
+
+/// A point and its value: x, y and the value.
+type Measured = (f64, f64, f64);
 
 /// A point with a value, for the triangles.
 #[derive(Clone, Copy, Debug)]
@@ -356,7 +366,13 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         None => None,
     };
     let geographic = ctx.geographic(t.crs);
+    let each = match p.get("each").filter(|a| !a.trim().is_empty()) {
+        Some(a) => Some(t.need_field(a.trim())?),
+        None => None,
+    };
     let mut points: Vec<(f64, f64, f64)> = Vec::new();
+    // With a raster for each value of an attribute: the value of each point.
+    let mut keys: Vec<String> = Vec::new();
     let (mut flat, mut empty) = (0usize, 0usize);
     for (i, f) in t.features.iter().enumerate() {
         let Some(g) = &f.geom else { continue };
@@ -368,7 +384,12 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                 None => z.and_then(|z| z.get(k).copied()),
             };
             match v {
-                Some(v) if v.is_finite() => points.push((c.x, c.y, v)),
+                Some(v) if v.is_finite() => {
+                    points.push((c.x, c.y, v));
+                    if let Some(a) = each {
+                        keys.push(f.attrs[a].to_text());
+                    }
+                }
                 Some(_) => empty += 1,
                 None if compiled.is_some() => empty += 1,
                 None => flat += 1,
@@ -416,11 +437,105 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if smoothing < 0.0 {
         return err("The smoothing must be 0 or more.");
     }
+    // The groups of points: all of them, or those of each value, in the order of the values.
+    let mut groups: Vec<(String, Vec<Measured>)> = Vec::new();
+    if each.is_some() {
+        let mut order: Vec<String> = keys.clone();
+        order.sort_by(|a, b| match (crate::model::parse_number(a), crate::model::parse_number(b)) {
+            (Some(x), Some(y)) => x.total_cmp(&y),
+            _ => crate::nodes::alphabetical(a).cmp(&crate::nodes::alphabetical(b)),
+        });
+        order.dedup();
+        if order.len() > 2000 {
+            return err(format!("{} has {} values: at most 2000 rasters are made. Make fewer groups.", p.get("each").unwrap_or_default(), order.len()));
+        }
+        let at: HashMap<&str, usize> = order.iter().enumerate().map(|(k, v)| (v.as_str(), k)).collect();
+        groups = order.iter().map(|k| (k.clone(), Vec::new())).collect();
+        for (pt, key) in points.iter().zip(&keys) {
+            groups[at[key.as_str()]].1.push(*pt);
+        }
+    }
+    let mut made: Vec<(Vec<f32>, Option<Vec<f32>>)> = Vec::new();
+    let group_count = groups.len().max(1);
+    let all = [(String::new(), points.clone())];
+    for (n, (key, pts)) in (if groups.is_empty() { all.iter() } else { groups.iter() }).enumerate() {
+        let pts: &Vec<Measured> = pts;
+        if group_count > 1 && matches!(method.as_str(), "tin" | "natural" | "spline") && pts.len() < 3 {
+            return err(format!("{} has fewer than three points: triangles and splines need at least three.", key));
+        }
+        if group_count > 1 {
+            (ctx.progress)("rasters", n as u64, Some(group_count as u64));
+        }
+        made.push(interpolate_watched(pts, w, h, gt, &method, k, power, reach, smoothing, p, ctx, group_count == 1)?);
+    }
+    let keys_made: Vec<String> = groups.iter().map(|g| g.0.clone()).collect();
+    if !keys_made.is_empty() {
+        // A raster for each value, as pictures over time named by it.
+        let grid = |values: Vec<f32>, key: &str| Grid {
+            width: w,
+            height: h,
+            values,
+            geotransform: gt,
+            crs,
+            bands: Vec::new(),
+            meta: crate::model::GridMeta { names: Vec::new(), time: Some(key.to_string()) },
+        };
+        let mut rasters = Vec::new();
+        let mut variances = Vec::new();
+        for ((values, variance), key) in made.into_iter().zip(&keys_made) {
+            rasters.push(grid(values, key));
+            if let Some(v) = variance {
+                variances.push(grid(v, key));
+            }
+        }
+        ctx.notes.info(format!(
+            "{} rasters, one for each {}, from {} points",
+            rasters.len(),
+            p.get("each").unwrap_or_default(),
+            fmt_count(points.len() as u64)
+        ));
+        let mut out = vec![("Raster".into(), super::remote::series_table(rasters, &[]))];
+        if !variances.is_empty() {
+            out.push(("Variance".into(), super::remote::series_table(variances, &[])));
+        }
+        return Ok(out);
+    }
+    let (values, variance) = made.remove(0);
+    let g = Grid { width: w, height: h, values, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
+    ctx.notes.info(format!("{} points", fmt_count(points.len() as u64)));
+    note_grid(&g, ctx, "values");
+    let mut out = vec![("Raster".into(), g.into_table())];
+    if let Some(variance) = variance {
+        let v = Grid { width: w, height: h, values: variance, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
+        out.push(("Variance".into(), v.into_table()));
+    }
+    Ok(out)
+}
+
+/// The cells of one raster between `points`, worked out in a thread of its own so that the
+/// node can say how far it has come and stop when the run is stopped. `say`: whether to tell
+/// in the log what it is about to do, as for one large raster.
+#[allow(clippy::too_many_arguments)]
+fn interpolate_watched(
+    pts: &[(f64, f64, f64)],
+    w: usize,
+    h: usize,
+    gt: [f64; 6],
+    method: &str,
+    k: usize,
+    power: f64,
+    reach: Option<f64>,
+    smoothing: f64,
+    p: &P,
+    ctx: &mut NodeCtx,
+    say: bool,
+) -> Result<(Vec<f32>, Option<Vec<f32>>)> {
+    let method = method.to_string();
     let variogram = (method == "kriging").then(|| {
         let model = p.get("variogram").and_then(|m| crate::surface_fit::Model::of(&m));
-        crate::surface_fit::fit_variogram(&points, model)
+        crate::surface_fit::fit_variogram(pts, model)
     });
-    if let Some(v) = &variogram {
+    if let (Some(v), true) = (&variogram, say) {
         ctx.notes.info(format!(
             "variogram {}: nugget {}, sill {}, range {}",
             v.model.name(),
@@ -435,30 +550,34 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         "tin" => "linear in triangles",
         "natural" => "natural neighbours",
         "nearest" => "the nearest point",
-        "spline" if points.len() <= crate::surface_fit::ONE_SPLINE => "a thin plate spline",
+        "spline" if pts.len() <= crate::surface_fit::ONE_SPLINE => "a thin plate spline",
         "spline" => "thin plate splines of the nearest points",
         "kriging" => "ordinary kriging",
         _ => "inverse distance",
     };
-    (ctx.say)(
-        crate::run::Level::Info,
-        &format!("{}: {} points to {} × {} cells, by {}", ctx.node_name, fmt_count(points.len() as u64), fmt_count(w as u64), fmt_count(h as u64), how),
-    );
+    if say {
+        (ctx.say)(
+            crate::run::Level::Info,
+            &format!("{}: {} points to {} × {} cells, by {}", ctx.node_name, fmt_count(pts.len() as u64), fmt_count(w as u64), fmt_count(h as u64), how),
+        );
+    }
     // The work in a thread of its own, so that the node can say how far it has come and
     // stop it when the run is stopped.
     let state = Interpolating::default();
     let total = (w * h) as u64;
     let triangles = matches!(method.as_str(), "tin" | "natural");
     let values = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| interpolate_with(&points, w, h, gt, &method, k, power, reach, &fit, &state));
+        let worker = scope.spawn(|| interpolate_with(pts, w, h, gt, &method, k, power, reach, &fit, &state));
         let mut said_triangles = false;
         while !worker.is_finished() {
             std::thread::sleep(std::time::Duration::from_millis(100));
-            if triangles && !said_triangles && state.triangles_made.load(std::sync::atomic::Ordering::Relaxed) {
+            if say && triangles && !said_triangles && state.triangles_made.load(std::sync::atomic::Ordering::Relaxed) {
                 said_triangles = true;
                 (ctx.say)(crate::run::Level::Info, &format!("{}: the triangles are made", ctx.node_name));
             }
-            (ctx.progress)("cells", state.cells.load(std::sync::atomic::Ordering::Relaxed), Some(total));
+            if say {
+                (ctx.progress)("cells", state.cells.load(std::sync::atomic::Ordering::Relaxed), Some(total));
+            }
             // Passed on to the work, which waits between rows while the run is paused.
             state.pause.store(ctx.gate.pause.load(std::sync::atomic::Ordering::Relaxed), std::sync::atomic::Ordering::Relaxed);
             if ctx.gate.stop.load(std::sync::atomic::Ordering::Relaxed) {
@@ -470,16 +589,7 @@ fn run_interpolate(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     if state.stop.load(std::sync::atomic::Ordering::Relaxed) {
         return err(crate::model::STOPPED);
     }
-    let (values, variance) = values;
-    let g = Grid { width: w, height: h, values, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
-    ctx.notes.info(format!("{} points", fmt_count(points.len() as u64)));
-    note_grid(&g, ctx, "values");
-    let mut out = vec![("Raster".into(), g.into_table())];
-    if let Some(variance) = variance {
-        let v = Grid { width: w, height: h, values: variance, geotransform: gt, crs, bands: Vec::new(), meta: Default::default() };
-        out.push(("Variance".into(), v.into_table()));
-    }
-    Ok(out)
+    Ok(values)
 }
 
 // ---------- Resample raster (RasterResampler) ----------

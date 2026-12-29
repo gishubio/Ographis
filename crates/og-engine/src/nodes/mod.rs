@@ -824,7 +824,7 @@ pub use input::{
     DEFAULT_PATTERN, READ_FORMATS, SERVICE_PREFIXES, WEB_SERVICES,
 };
 pub use json::{geojson, json_paths_of, name_of_path};
-pub use map::{arrange_layers, map_layers, map_layers_json, map_template, MapLayer, LAYER_KEYS};
+pub use map::{arrange_layers, map_chart_colour, map_layers, map_layers_json, map_template, MapLayer, LAYER_KEYS};
 pub use output::{output_kind, view_name, writer_file, NameTemplate, OUTPUT_FORMATS, OUTPUT_GROUPS, SHEET_COLORS, SHEET_FONTS, WRITER_FORMATS};
 pub use raster::mosaic_images;
 
@@ -867,8 +867,10 @@ mod figures;
 mod flows;
 mod generalize;
 mod geodata;
+mod gtfs;
 mod h3_097;
 mod ifc096;
+pub mod junction;
 mod lengths096;
 mod lineref097;
 mod locate096;
@@ -898,6 +900,8 @@ mod tests097;
 mod tests0974;
 #[cfg(test)]
 mod tests0975;
+#[cfg(test)]
+mod tests0976;
 mod tools088;
 mod tools091;
 mod tools094;
@@ -977,7 +981,9 @@ pub static NODE_TYPES: std::sync::LazyLock<Vec<NodeType>> = std::sync::LazyLock:
         engines096::TYPES,
         splats096::TYPES,
         place096::TYPES,
+        gtfs::TYPES,
         h3_097::TYPES,
+        junction::TYPES,
         cartogram::TYPES,
         generalize::TYPES,
         geodata::TYPES,

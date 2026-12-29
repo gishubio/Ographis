@@ -836,6 +836,8 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                         "The colours written in it"
                     } else if own.is_some() {
                         "Between two colours"
+                    } else if og_engine::thematic::own_stops(&t.ramp).is_some() {
+                        "Colours of my own in turn"
                     } else {
                         og_engine::thematic::RAMPS.iter().find(|r| r.0 == t.ramp).map_or("Blues", |r| r.1)
                     };
@@ -867,17 +869,26 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                         ui.checkbox(&mut t.reverse, "the other way").on_hover_text("Dark for the smallest values and light for the largest");
                     }
                     if numeric {
-                        ui.add(egui::DragValue::new(&mut t.classes).range(1..=12).speed(0.1)).on_hover_text("The number of classes");
-                        ui.label(RichText::new("classes").small().color(pal.muted));
-                        let methods = [("equal", "Equal intervals"), ("quantile", "As many in each"), ("natural", "Natural breaks")];
+                        let own_breaks = t.method == "breaks";
+                        if !own_breaks {
+                            ui.add(egui::DragValue::new(&mut t.classes).range(1..=12).speed(0.1)).on_hover_text("The number of classes");
+                            ui.label(RichText::new("classes").small().color(pal.muted));
+                        }
+                        let methods = [("equal", "Equal intervals"), ("quantile", "As many in each"), ("natural", "Natural breaks"), ("breaks", "Breaks of my own")];
                         let shown = methods.iter().find(|m| m.0 == t.method).map_or("Equal intervals", |m| m.1);
                         egui::ComboBox::from_id_salt(("method", from)).selected_text(shown).width(130.0).show_ui(ui, |ui| {
                             for (v, l) in methods {
                                 ui.selectable_value(&mut t.method, v.to_string(), l);
                             }
                         });
-                        ui.checkbox(&mut t.round_breaks, RichText::new("even numbers").small())
-                            .on_hover_text("The limits of the classes rounded, as 1 000 – 2 000 rather than 1 237 – 2 191");
+                        if own_breaks {
+                            ui.add(egui::TextEdit::singleline(&mut t.breaks).hint_text("15, 30, 45, 60").desired_width(120.0)).on_hover_text(
+                                "Where one class ends and the next begins. The first class holds all up to the first, the last all over the last, and all are in the legend",
+                            );
+                        } else {
+                            ui.checkbox(&mut t.round_breaks, RichText::new("even numbers").small())
+                                .on_hover_text("The limits of the classes rounded, as 1 000 – 2 000 rather than 1 237 – 2 191");
+                        }
                     }
                     ui.checkbox(&mut t.histogram, RichText::new("bars in the legend").small())
                         .on_hover_text("Under the classes, a bar for each, as high as how many features it has");
@@ -885,6 +896,26 @@ pub(super) fn theme_rows(ui: &mut Ui, t: &mut og_engine::thematic::ThemeSpec, fr
                 if t.ramp == "own" || !t.own.is_empty() {
                     own_colour_rows(ui, t, from, pal);
                 }
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if numeric {
+                        ui.label(RichText::new("Unit").small().color(pal.muted)).on_hover_text("After the numbers in the legend, such as min in 15 – 30 min");
+                        ui.add(egui::TextEdit::singleline(&mut t.unit).hint_text("min").desired_width(50.0));
+                    }
+                    ui.label(RichText::new("No value").small().color(pal.muted)).on_hover_text("The features without a value: their name in the legend and their colour");
+                    ui.add(egui::TextEdit::singleline(&mut t.empty_label).hint_text("No value").desired_width(110.0));
+                    let none = t.empty_colour.trim().eq_ignore_ascii_case("none");
+                    if !none {
+                        let mut c = og_engine::mapdraw::parse_color(t.empty_colour.trim()).ok().flatten().unwrap_or([0xd9, 0xd7, 0xcf, 255]);
+                        if colour_button(ui, &mut c) {
+                            t.empty_colour = format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+                        }
+                    }
+                    let mut hide = none;
+                    if ui.checkbox(&mut hide, RichText::new("leave out").small()).on_hover_text("Not drawn, and not in the legend").changed() {
+                        t.empty_colour = if hide { "none".to_string() } else { String::new() };
+                    }
+                });
                 if numeric {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("and by").small().color(pal.muted)).on_hover_text(
@@ -1304,7 +1335,7 @@ pub(super) fn chart_rows(ui: &mut Ui, ch: &mut og_engine::mapdraw::ChartSpec, fr
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Chart").small().color(pal.muted))
                     .on_hover_text("A small chart on each area or point, of the values of the attributes ticked below");
-                let kinds = [("", "None"), ("pie", "Pie"), ("bars", "Bars")];
+                let kinds = [("", "None"), ("pie", "Pie"), ("ring", "Ring with shares"), ("bars", "Bars")];
                 let shown = kinds.iter().find(|k| k.0 == ch.kind).map_or("None", |k| k.1);
                 egui::ComboBox::from_id_salt(("chart-kind", from)).selected_text(shown).width(120.0).show_ui(ui, |ui| {
                     for (v, t) in kinds {
@@ -1326,13 +1357,28 @@ pub(super) fn chart_rows(ui: &mut Ui, ch: &mut og_engine::mapdraw::ChartSpec, fr
             for (f, num) in fields.iter().filter(|(_, n)| *n) {
                 let _ = num;
                 let mut ticked = ch.of.contains(f);
-                if ui.checkbox(&mut ticked, f.as_str()).changed() {
-                    if ticked {
-                        ch.of.push(f.clone());
-                    } else {
-                        ch.of.retain(|x| x != f);
+                ui.horizontal(|ui| {
+                    if ui.checkbox(&mut ticked, f.as_str()).changed() {
+                        if let Some(i) = ch.of.iter().position(|x| x == f).filter(|_| !ticked) {
+                            ch.of.remove(i);
+                            if i < ch.colours.len() {
+                                ch.colours.remove(i);
+                            }
+                        } else if ticked {
+                            ch.of.push(f.clone());
+                        }
                     }
-                }
+                    // Its colour, when it is ticked: the one chosen until another is set.
+                    if let Some(i) = ch.of.iter().position(|x| x == f) {
+                        if ch.colours.len() < ch.of.len() {
+                            ch.colours.resize(ch.of.len(), String::new());
+                        }
+                        let mut c = og_engine::mapdraw::parse_color(&ch.colours[i]).ok().flatten().unwrap_or_else(|| og_engine::nodes::map_chart_colour(i));
+                        if colour_button(ui, &mut c) {
+                            ch.colours[i] = colour_code(c);
+                        }
+                    }
+                });
             }
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Size by").small().color(pal.muted))

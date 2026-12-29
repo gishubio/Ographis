@@ -753,6 +753,158 @@ fn run_composite(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     Ok(vec![("Composite".into(), composite), ("Count".into(), count)])
 }
 
+// ---------- Picture from bands (BandPicture) ----------
+
+const BAND_PICTURE_PARAMS: &[ParamSpec] = &[
+    ParamSpec {
+        key: "red",
+        label: "Red from",
+        kind: ParamKind::Text,
+        default: "red",
+        hint: "The band shown in red, by its name or number: red for natural colours, nir for false colours",
+    },
+    ParamSpec { key: "green", label: "Green from", kind: ParamKind::Text, default: "green", hint: "Such as green, or red for false colours" },
+    ParamSpec { key: "blue", label: "Blue from", kind: ParamKind::Text, default: "blue", hint: "Such as blue, or green for false colours" },
+    ParamSpec {
+        key: "stretch",
+        label: "Stretch",
+        kind: ParamKind::Choice(&[("percent", "From the darkest to the lightest share"), ("range", "From the lowest to the highest value given")]),
+        default: "percent",
+        hint: "How the values become light: the darkest and lightest cells left out, or values given, such as reflectance from 0 to 0.3",
+    },
+    ParamSpec {
+        key: "low",
+        label: "Low",
+        kind: ParamKind::Text,
+        default: "1",
+        hint: "In percent of the cells darkest, which become black; or the value that does",
+    },
+    ParamSpec {
+        key: "high",
+        label: "High",
+        kind: ParamKind::Text,
+        default: "99",
+        hint: "In percent of the cells, those above become white; or the value that does",
+    },
+    ParamSpec {
+        key: "together",
+        label: "Stretch the bands",
+        kind: ParamKind::Choice(&[("together", "Together, keeping the colours true"), ("apart", "Each apart, for the most contrast")]),
+        default: "together",
+        hint: "Together keeps a grey grey; apart makes each band use all of its range",
+    },
+    ParamSpec {
+        key: "gamma",
+        label: "Gamma",
+        kind: ParamKind::Text,
+        default: "1.2",
+        hint: "Above 1 lightens the dark parts, as reflectance is mostly low; 1 leaves it",
+    },
+    ParamSpec {
+        key: "saturation",
+        label: "Colour strength",
+        kind: ParamKind::Text,
+        default: "100",
+        hint: "In percent: 0 is grey, 100 as it is, more is stronger",
+    },
+];
+
+/// Where the darkest and the lightest `low` and `high` percent of the values with a value are.
+fn percent_range(values: &[f32], low: f64, high: f64) -> Option<(f32, f32)> {
+    let mut v: Vec<f32> = values.iter().copied().filter(|x| x.is_finite()).collect();
+    if v.is_empty() {
+        return None;
+    }
+    let at = |q: f64| ((q / 100.0).clamp(0.0, 1.0) * (v.len() - 1) as f64).round() as usize;
+    let (i, j) = (at(low), at(high));
+    let lo = *v.select_nth_unstable_by(i, f32::total_cmp).1;
+    let hi = *v.select_nth_unstable_by(j, f32::total_cmp).1;
+    Some((lo, hi))
+}
+
+fn run_band_picture(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
+    let t = input(inp, "Rasters");
+    let grids = grids_of(t);
+    let Some(g) = grids.first() else {
+        return err("Connect satellite pictures or another raster with several bands to Rasters, such as from Composite over time.");
+    };
+    if grids.len() > 1 {
+        ctx.notes.warn(format!(
+            "The first of {} pictures, of {}: put them together with Composite over time first for one without clouds.",
+            grids.len(),
+            g.meta.time.clone().unwrap_or_default()
+        ));
+    }
+    let mut chosen = Vec::new();
+    for (key, colour) in [("red", "Red"), ("green", "Green"), ("blue", "Blue")] {
+        let name = p.get(key).unwrap_or_else(|| key.to_string());
+        let i = band_by_role(g, name.trim()).ok_or_else(|| {
+            let have = if g.meta.names.is_empty() { format!("{} bands, by number", g.band_count()) } else { g.meta.names.join(", ") };
+            GbError(format!("{} from: the raster has no band {}. It has {}.", colour, name.trim(), have))
+        })?;
+        chosen.push(g.band(i).expect("a band found"));
+    }
+    let num = |k: &str, d: f64, what: &str| number_param(p, k, what).map(|v| v.unwrap_or(d));
+    let (low, high) = (num("low", 1.0, "Low")?, num("high", 99.0, "High")?);
+    let gamma = num("gamma", 1.2, "Gamma")?;
+    if gamma <= 0.0 {
+        return err("The gamma must be more than 0.");
+    }
+    let saturation = (num("saturation", 100.0, "Colour strength")? / 100.0).max(0.0) as f32;
+    let percent = p.get("stretch").as_deref() != Some("range");
+    if low >= high {
+        return err("Low must be less than high.");
+    }
+    // The range of each band: of its own, or of all three together.
+    let ranges: Vec<(f32, f32)> = if !percent {
+        vec![(low as f32, high as f32); 3]
+    } else if p.get("together").as_deref() == Some("apart") {
+        chosen.iter().map(|b| percent_range(b, low, high).unwrap_or((0.0, 1.0))).collect()
+    } else {
+        let all: Vec<f32> = chosen.iter().flat_map(|b| b.iter().copied()).collect();
+        vec![percent_range(&all, low, high).unwrap_or((0.0, 1.0)); 3]
+    };
+    let n = g.width * g.height;
+    let mut rgba = vec![0u8; n * 4];
+    let inv = (1.0 / gamma) as f32;
+    for k in 0..n {
+        let v = [chosen[0][k], chosen[1][k], chosen[2][k]];
+        if v.iter().any(|x| !x.is_finite()) {
+            continue;
+        }
+        let mut c = [0f32; 3];
+        for b in 0..3 {
+            let (lo, hi) = ranges[b];
+            c[b] = (((v[b] - lo) / (hi - lo).max(f32::EPSILON)).clamp(0.0, 1.0)).powf(inv);
+        }
+        if saturation != 1.0 {
+            let grey = 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2];
+            for x in c.iter_mut() {
+                *x = (grey + (*x - grey) * saturation).clamp(0.0, 1.0);
+            }
+        }
+        rgba[k * 4..k * 4 + 4].copy_from_slice(&[(c[0] * 255.0).round() as u8, (c[1] * 255.0).round() as u8, (c[2] * 255.0).round() as u8, 255]);
+    }
+    ctx.notes.info(format!(
+        "{} × {} pixels; {}",
+        g.width,
+        g.height,
+        if percent {
+            format!(
+                "{} stretched from {} to {}",
+                if ranges[0] == ranges[1] { "the bands" } else { "each band" },
+                fmt_real(ranges[0].0 as f64),
+                fmt_real(ranges[0].1 as f64)
+            )
+        } else {
+            format!("values from {} to {}", fmt_real(low), fmt_real(high))
+        }
+    ));
+    let picture = crate::model::RasterImage { width: g.width, height: g.height, rgba, geotransform: g.geotransform, vector: None };
+    // The picture alone: with the bands kept as its grid, a map would draw them by a ramp.
+    Ok(vec![("Picture".into(), picture.into_table(g.crs))])
+}
+
 pub(super) const TYPES: &[NodeType] = &[
     NodeType {
         name: "SceneReader",
@@ -809,6 +961,20 @@ pub(super) const TYPES: &[NodeType] = &[
         params: COMPOSITE_PARAMS,
         run: run_composite,
         summary: |p| format!("{} · {}", p.get("method").unwrap_or_else(|| "median".into()), p.get("period").unwrap_or_else(|| "all".into())),
+    },
+    NodeType {
+        name: "BandPicture",
+        title: "Picture from bands",
+        hidden: false,
+        group: Group::Transformer,
+        category: "Raster",
+        desc: "Makes a picture in colour of three bands of a raster, such as of a satellite picture from Read satellite bands or Composite over time: natural colours of red, green and blue, or false colours, such as near infrared in red, where plants glow. The values are stretched from dark to light, the darkest and lightest few left out, with a gamma for the dark parts and a strength of the colours. The picture has coordinates, for Draw map, Shade terrain and files.",
+        inputs: &["Rasters"],
+        outputs: &["Picture"],
+        ports: None,
+        params: BAND_PICTURE_PARAMS,
+        run: run_band_picture,
+        summary: |p| format!("{} · {} · {}", p.get("red").unwrap_or_else(|| "red".into()), p.get("green").unwrap_or_else(|| "green".into()), p.get("blue").unwrap_or_else(|| "blue".into())),
     },
 ];
 
@@ -869,6 +1035,53 @@ mod tests {
         .0;
         let g = own.remove(0).1.grid.unwrap();
         assert_eq!((g.meta.names.clone(), g.values[0]), (vec!["ratio".to_string()], 5.0));
+    }
+
+    /// Three bands become a picture in colour: stretched together, a grey stays grey; the
+    /// darkest and lightest cells become black and white; false colours take other bands.
+    #[test]
+    fn three_bands_make_a_picture_in_colour() {
+        let n = 100;
+        let red: Vec<f32> = (0..n).map(|i| i as f32 / 1000.0).collect();
+        let green = red.clone();
+        let blue = red.clone();
+        let nir: Vec<f32> = (0..n).map(|i| 0.5 - i as f32 / 1000.0).collect();
+        let g = Grid {
+            width: 10,
+            height: 10,
+            values: red,
+            bands: vec![green, blue, nir],
+            geotransform: [0.0, 10.0, 0.0, 100.0, 0.0, -10.0],
+            crs: Some(3006),
+            meta: GridMeta { names: vec!["B04".into(), "B03".into(), "B02".into(), "B08".into()], time: None },
+        };
+        let (out, _) = run_for_test("BandPicture", &[("gamma", "1")], vec![("Rasters", g.clone().into_table())]).unwrap();
+        let img = out[0].1.image.clone().unwrap();
+        let px = |k: usize| img.rgba[k * 4..k * 4 + 4].to_vec();
+        // The Copernicus names are found by their roles; grey stays grey.
+        assert_eq!(px(0), vec![0, 0, 0, 255]);
+        assert_eq!(px(99), vec![255, 255, 255, 255]);
+        assert!(px(50)[0] == px(50)[1] && px(50)[1] == px(50)[2] && (110..145).contains(&px(50)[0]), "{:?}", px(50));
+        assert_eq!(out[0].1.crs, Some(3006));
+        assert!(out[0].1.grid.is_none(), "a map draws the picture, not a band of it");
+        // False colours: near infrared in red, which falls as the others rise.
+        let (out, _) = run_for_test(
+            "BandPicture",
+            &[("red", "nir"), ("green", "red"), ("blue", "green"), ("together", "apart")],
+            vec![("Rasters", g.clone().into_table())],
+        )
+        .unwrap();
+        let img = out[0].1.image.clone().unwrap();
+        assert_eq!(&img.rgba[..4], &[255, 0, 0, 255]);
+        // Values given: reflectance from 0 to 0.05, and grey without colour.
+        let (out, _) =
+            run_for_test("BandPicture", &[("stretch", "range"), ("low", "0"), ("high", "0.05"), ("gamma", "1")], vec![("Rasters", g.clone().into_table())])
+                .unwrap();
+        let img = out[0].1.image.clone().unwrap();
+        assert_eq!(&img.rgba[25 * 4..25 * 4 + 3], &[128, 128, 128]);
+        assert_eq!(&img.rgba[60 * 4..60 * 4 + 3], &[255, 255, 255]);
+        let wrong = run_for_test("BandPicture", &[("blue", "swir22")], vec![("Rasters", g.into_table())]).unwrap_err();
+        assert!(wrong.0.contains("no band swir22") && wrong.0.contains("B08"), "{}", wrong.0);
     }
 
     #[test]

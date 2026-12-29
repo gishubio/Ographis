@@ -1,0 +1,476 @@
+{
+  "format": "ographis/1",
+  "name": "the_day_the_brunt_broke",
+  "description": "A poster of the Brunt Ice Shelf in Antarctica before and after iceberg A-81 broke off on 22 January 2023: Sentinel-1 radar, which sees through cloud and the dark, terrain-corrected at Microsoft Planetary Computer, the passes of a few weeks before and after each put together by their median, in decibels, and drawn as red and cyan light added together: what is gone is red, what is new cyan, what stayed white. The weeks, the cell size and the range of the radar are variables. Needs the internet.",
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 0.0,
+      "y": 300.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3031",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "The Brunt Ice Shelf, in the polar stereographic system of Antarctica"
+    },
+    {
+      "id": "before_stac",
+      "type": "StacSearch",
+      "name": "STAC search",
+      "x": 262.0,
+      "y": 140.0,
+      "params": {
+        "collections": "sentinel-1-rtc",
+        "datetime": "$(before)",
+        "max_items": "20",
+        "query": "sat:orbit_state = 'descending'",
+        "url": "https://planetarycomputer.microsoft.com/api/stac/v1"
+      },
+      "comment": "Sentinel-1 radar at Planetary Computer, in the days before the break"
+    },
+    {
+      "id": "after_stac",
+      "type": "StacSearch",
+      "name": "STAC search",
+      "x": 262.0,
+      "y": 460.0,
+      "params": {
+        "collections": "sentinel-1-rtc",
+        "datetime": "$(after)",
+        "max_items": "20",
+        "query": "sat:orbit_state = 'descending'",
+        "url": "https://planetarycomputer.microsoft.com/api/stac/v1"
+      },
+      "comment": "And some weeks after"
+    },
+    {
+      "id": "before_hh",
+      "type": "SceneReader",
+      "name": "Read satellite bands",
+      "x": 522.0,
+      "y": 140.0,
+      "params": {
+        "bands": "hh",
+        "cell": "$(cell)",
+        "crs": "EPSG:3031",
+        "most": "4",
+        "offset": "0",
+        "scale": "1"
+      },
+      "comment": "How strongly the ice sends the radar back, corrected for the terrain"
+    },
+    {
+      "id": "after_hh",
+      "type": "SceneReader",
+      "name": "Read satellite bands",
+      "x": 522.0,
+      "y": 460.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Extent",
+            "Items"
+          ]
+        },
+        "bands": "hh",
+        "cell": "$(cell)",
+        "crs": "EPSG:3031",
+        "most": "4",
+        "offset": "0",
+        "scale": "1"
+      },
+      "comment": "How strongly the ice sends the radar back, corrected for the terrain"
+    },
+    {
+      "id": "before_one",
+      "type": "TemporalComposite",
+      "name": "Composite over time",
+      "x": 797.0,
+      "y": 140.0,
+      "params": {
+        "method": "median"
+      },
+      "comment": "One picture of the passes, the speckle calmed"
+    },
+    {
+      "id": "after_one",
+      "type": "TemporalComposite",
+      "name": "Composite over time",
+      "x": 797.0,
+      "y": 460.0,
+      "params": {
+        "method": "median"
+      },
+      "comment": "One picture of the passes, the speckle calmed"
+    },
+    {
+      "id": "before",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 1072.0,
+      "y": 140.0,
+      "params": {
+        "expression": "10 * log10(A)"
+      },
+      "comment": "In decibels"
+    },
+    {
+      "id": "after",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 1072.0,
+      "y": 460.0,
+      "params": {
+        "expression": "10 * log10(A)"
+      },
+      "comment": "In decibels"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 1352.0,
+      "y": 300.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#000000",
+        "crs": "EPSG:3031",
+        "layers": [
+          {
+            "from": "after:Raster",
+            "name": "After",
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_colors": [
+              [
+                "$(dark)",
+                "#000000",
+                ""
+              ],
+              [
+                "$(bright)",
+                "#00e1ff",
+                ""
+              ]
+            ],
+            "blend": "screen",
+            "legend": false
+          },
+          {
+            "from": "before:Raster",
+            "name": "Before",
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_colors": [
+              [
+                "$(dark)",
+                "#000000",
+                ""
+              ],
+              [
+                "$(bright)",
+                "#ff2a1f",
+                ""
+              ]
+            ],
+            "legend": false
+          }
+        ],
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "simple",
+        "notes": "$(note_berg) Iceberg A-81: 1 550 km² of ice some 150 m thick, gone from where it lay\n$(note_shelf) The ice shelf that is left, the same in both\n$(note_sea) Sea ice and open water, which change from day to day",
+        "notes_size": "110",
+        "print_dpi": "200",
+        "print_mm": "420",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Radar: Copernicus Sentinel-1, processed to terrain-corrected backscatter by Microsoft Planetary Computer",
+        "subtitle": "Radar of Sentinel-1 before and after iceberg A-81 broke off on 22 January 2023: red was there before and is gone, cyan is new, white is the same in both",
+        "subtitle_colour": "#c9ced4",
+        "subtitle_size": "17",
+        "title": "The Day the Brunt Broke",
+        "title_border": "double",
+        "title_colour": "#f2f4f6",
+        "title_fill": "#000000d8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#ff2a1f",
+        "title_place": "top-left",
+        "title_size": "56"
+      },
+      "comment": "A poster on A3 landscape: two radar pictures added as red and cyan light"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1607.0,
+      "y": 262.0,
+      "params": {
+        "path": "out/the_day_the_brunt_broke.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        67.0,
+        -43.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1613.0,
+      "y": 413.0,
+      "params": {
+        "path": "out/the_day_the_brunt_broke.pdf",
+        "pdf_orientation": "landscape",
+        "pdf_size": "a3",
+        "pdf_title": "The Day the Brunt Broke"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        71.0,
+        -42.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "after",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "after_hh",
+        "Rasters"
+      ],
+      "to": [
+        "after_one",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "after_one",
+        "Composite"
+      ],
+      "to": [
+        "after",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "after_stac",
+        "Items"
+      ],
+      "to": [
+        "after_hh",
+        "Items"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "after_hh",
+        "Extent"
+      ],
+      "points": [
+        [
+          430.0,
+          407.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "after_stac",
+        "Area"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "before_hh",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "before_stac",
+        "Area"
+      ]
+    },
+    {
+      "from": [
+        "before",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "before_hh",
+        "Rasters"
+      ],
+      "to": [
+        "before_one",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "before_one",
+        "Composite"
+      ],
+      "to": [
+        "before",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "before_stac",
+        "Items"
+      ],
+      "to": [
+        "before_hh",
+        "Items"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Before",
+      "x": 242.0,
+      "y": 19.0,
+      "w": 1051.0,
+      "h": 265.0,
+      "color": "red",
+      "locked": true
+    },
+    {
+      "name": "After",
+      "x": 242.0,
+      "y": 339.0,
+      "w": 1051.0,
+      "h": 265.0,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 1332.0,
+      "y": 160.0,
+      "w": 507.0,
+      "h": 380.0,
+      "color": "orange",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "-790000"
+    },
+    {
+      "name": "ymin",
+      "value": "1352000"
+    },
+    {
+      "name": "xmax",
+      "value": "-630000"
+    },
+    {
+      "name": "ymax",
+      "value": "1465000"
+    },
+    {
+      "name": "before",
+      "value": "2023-01-01/2023-01-20"
+    },
+    {
+      "name": "after",
+      "value": "2023-02-10/2023-02-28"
+    },
+    {
+      "name": "cell",
+      "value": "50"
+    },
+    {
+      "name": "dark",
+      "value": "-24"
+    },
+    {
+      "name": "bright",
+      "value": "0"
+    },
+    {
+      "name": "note_berg",
+      "value": "-711000 1398000"
+    },
+    {
+      "name": "note_shelf",
+      "value": "-662000 1425000"
+    },
+    {
+      "name": "note_sea",
+      "value": "-768000 1440000"
+    }
+  ]
+}

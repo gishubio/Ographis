@@ -604,7 +604,7 @@ impl MapView {
         // The background map is only used if the server answers.
         let source = self.tile_source.clone();
         // A background map of one's own, when one is chosen and still in the settings.
-        let wanted = self.background.as_ref().and_then(|n| self.maps.iter().find(|m| &m.name == n)).cloned();
+        let wanted = self.background.as_ref().and_then(|n| self.maps.iter().find(|m| &m.name == n).cloned().or_else(|| og_engine::basemap::built_in(n)));
         if wanted != self.tiles_map {
             self.tiles = None;
             self.tiles_map = wanted.clone();
@@ -1265,7 +1265,7 @@ impl MapView {
             return;
         }
         ui.checkbox(&mut self.three_d, "3D").on_hover_text("Seen from an angle, with the heights of the features or of a grid. Drag to turn it");
-        // The background map: none, OpenStreetMap, or one of one's own from the settings.
+        // The background map: none, OpenStreetMap, OpenFreeMap, or one of one's own from the settings.
         let shown = if !self.osm { "No background".to_string() } else { self.background.clone().unwrap_or_else(|| "OpenStreetMap".into()) };
         egui::ComboBox::from_id_salt("map-background")
             .selected_text(shown)
@@ -1276,6 +1276,14 @@ impl MapView {
                 if ui.selectable_label(self.osm && self.background.is_none(), "OpenStreetMap").clicked() {
                     self.osm = true;
                     self.background = None;
+                }
+                if ui
+                    .selectable_label(self.osm && self.background.as_deref() == Some("OpenFreeMap"), "OpenFreeMap")
+                    .on_hover_text("A light map from OpenStreetMap, drawn by Ographis from the vector tiles of OpenFreeMap")
+                    .clicked()
+                {
+                    self.osm = true;
+                    self.background = Some("OpenFreeMap".into());
                 }
                 for m in &self.maps {
                     if ui.selectable_label(self.osm && self.background.as_deref() == Some(m.name.as_str()), &m.name).clicked() {

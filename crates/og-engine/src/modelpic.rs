@@ -15,6 +15,9 @@ use tiny_skia::{Color, FillRule, LineCap, Paint, PathBuilder, Pixmap, Stroke, St
 const HEAD: f32 = 27.0;
 /// A port, one to a row.
 const ROW: f32 = 19.0;
+/// The width of a junction and the height of the strip at its top.
+const JUNCTION_W: f32 = 34.0;
+const JUNCTION_HEAD: f32 = 10.0;
 /// The settings of a node under its inputs: wrapped at this width.
 const BODY_W: f32 = 168.0;
 const BODY_LINE: f32 = 14.0;
@@ -188,6 +191,21 @@ fn body_text(n: &Node) -> String {
 /// the outputs, one under the other, as wide as what it holds.
 fn lay_out(text: &Text, ws: &Workspace, n: &Node) -> Laid {
     let (ins, outs) = ports(ws, &n.id, &n.kind, &n.params);
+    if crate::nodes::junction::is_junction(&n.kind) {
+        // Small and without words: a strip to take hold of it by, and its two ports side by
+        // side, so that the wires pass straight through.
+        let at = JUNCTION_HEAD + ROW / 2.0;
+        return Laid {
+            x: n.x as f32,
+            y: n.y as f32,
+            w: JUNCTION_W,
+            h: JUNCTION_HEAD + ROW + 2.0,
+            ins: ins.into_iter().map(|p| (p, at)).collect(),
+            outs: outs.into_iter().map(|p| (p, at)).collect(),
+            body: Vec::new(),
+            body_y: 0.0,
+        };
+    }
     let body_full = body_text(n);
     // At the width the node was given on the canvas, when it was; the node is then that wide.
     let given = n.width.map(|w| w as f32);
@@ -463,6 +481,23 @@ pub fn draw(ws: &Workspace, scale: f32) -> Result<RasterImage> {
     for n in &ws.nodes {
         let b = &laid[n.id.as_str()];
         let soft = if n.disabled { LINE } else { node_type(&n.kind).map_or([0xfb, 0xe3, 0xe1], |t| tint(t.group).1) };
+        let pin = |pm: &mut Pixmap, x: f32, y: f32| {
+            fill(pm, &PathBuilder::from_circle(x, y, 4.5), SURFACE, 255);
+            line(pm, &PathBuilder::from_circle(x, y, 4.5), WIRE, 1.5, false);
+        };
+        if crate::nodes::junction::is_junction(&n.kind) {
+            let body = rounded(b.x, b.y, b.w, b.h, 4.0);
+            fill(&mut pm, &body, if n.disabled { PANEL } else { SURFACE }, 255);
+            fill(&mut pm, &rounded4(b.x, b.y, b.w, JUNCTION_HEAD, [3.0, 3.0, 0.0, 0.0]), soft, 255);
+            line(&mut pm, &body, LINE, 1.0, n.disabled);
+            for (_, py) in &b.ins {
+                pin(&mut pm, b.x, b.y + py);
+            }
+            for (_, py) in &b.outs {
+                pin(&mut pm, b.x + b.w, b.y + py);
+            }
+            continue;
+        }
         let body = rounded(b.x, b.y, b.w, b.h, 5.0);
         fill(&mut pm, &body, if n.disabled { PANEL } else { SURFACE }, 255);
         fill(&mut pm, &rounded4(b.x, b.y, b.w, HEAD, [4.0, 4.0, 0.0, 0.0]), soft, 255);
@@ -478,10 +513,6 @@ pub fn draw(ws: &Workspace, scale: f32) -> Result<RasterImage> {
         for (k, l) in b.body.iter().enumerate() {
             say(&mut pm, l, b.x + 8.0, b.y + b.body_y + 10.0 + k as f32 * BODY_LINE, BODY, Face::Mono, MUTED, 0.0);
         }
-        let pin = |pm: &mut Pixmap, x: f32, y: f32| {
-            fill(pm, &PathBuilder::from_circle(x, y, 4.5), SURFACE, 255);
-            line(pm, &PathBuilder::from_circle(x, y, 4.5), WIRE, 1.5, false);
-        };
         for (port, py) in &b.ins {
             pin(&mut pm, b.x, b.y + py);
             say(&mut pm, port, b.x + 12.0, b.y + py + 4.0, PORT, Face::Mono, MUTED, 0.0);

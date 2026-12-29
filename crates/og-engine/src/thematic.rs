@@ -18,8 +18,19 @@ pub struct ThemeSpec {
     /// The colours: a ramp for numbers, such as "reds", or "categories" for text.
     pub ramp: String,
     pub classes: usize,
-    /// "equal" intervals, the same number in each ("quantile"), or "natural" breaks.
+    /// "equal" intervals, the same number in each ("quantile"), "natural" breaks, or "breaks"
+    /// of one's own.
     pub method: String,
+    /// For "breaks": where one class ends and the next begins, such as "15, 30, 45, 60, 90".
+    /// The first class holds all up to the first, the last all over the last.
+    pub breaks: String,
+    /// Written after the numbers of the classes in the legend, such as "min" in 15 – 30 min.
+    pub unit: String,
+    /// The name in the legend of the features without a value. Empty: No value.
+    pub empty_label: String,
+    /// Their colour, such as #d8d2c8, or "none" to leave them out of the map and the legend.
+    /// Empty: a light grey.
+    pub empty_colour: String,
     /// "large_below" draws the largest values first, so that small ones lie on top;
     /// "small_below" the other way. Empty keeps the order of the stream.
     pub order: String,
@@ -77,6 +88,10 @@ impl Default for ThemeSpec {
             ramp: String::new(),
             classes: 5,
             method: String::new(),
+            breaks: String::new(),
+            unit: String::new(),
+            empty_label: String::new(),
+            empty_colour: String::new(),
             order: String::new(),
             order_by: String::new(),
             cluster: 0.0,
@@ -340,19 +355,45 @@ const NO_VALUE: [u8; 3] = [0xd9, 0xd7, 0xcf];
 /// own written as "#e4effa,#123f80", the other way when asked.
 fn theme_colour(spec: &ThemeSpec, t: f64) -> [u8; 3] {
     let t = if spec.reverse { 1.0 - t } else { t };
-    if let Some((a, b)) = own_ramp(&spec.ramp) {
-        let t = t.clamp(0.0, 1.0);
-        return [0, 1, 2].map(|k| (a[k] as f64 + (b[k] as f64 - a[k] as f64) * t).round() as u8);
+    if let Some(stops) = own_stops(&spec.ramp) {
+        let t = t.clamp(0.0, 1.0) * (stops.len() - 1) as f64;
+        let (i, f) = (t.floor() as usize, t.fract());
+        let (a, b) = (stops[i.min(stops.len() - 1)], stops[(i + 1).min(stops.len() - 1)]);
+        return [0, 1, 2].map(|k| (a[k] as f64 + (b[k] as f64 - a[k] as f64) * f).round() as u8);
     }
     let ramp = if RAMPS.iter().any(|r| r.0 == spec.ramp) { spec.ramp.as_str() } else { "blues" };
     ramp_at(ramp, t)
 }
 
+/// The breaks of one's own of a theme, in order, each once: where one class ends and the
+/// next begins. Empty unless the method is "breaks".
+pub fn own_breaks(spec: &ThemeSpec) -> Vec<f64> {
+    if spec.method != "breaks" {
+        return Vec::new();
+    }
+    let mut b: Vec<f64> = spec.breaks.split([',', ';']).filter_map(|t| crate::model::parse_number(t.trim())).filter(|v| v.is_finite()).collect();
+    b.sort_by(f64::total_cmp);
+    b.dedup();
+    b
+}
+
 /// A ramp of one's own: two colours, from the smallest values to the largest.
 pub fn own_ramp(ramp: &str) -> Option<([u8; 3], [u8; 3])> {
-    let (a, b) = ramp.split_once(',')?;
-    let c = |t: &str| crate::mapdraw::parse_color(t).ok().flatten().map(|c| [c[0], c[1], c[2]]);
-    Some((c(a)?, c(b)?))
+    match own_stops(ramp)?.as_slice() {
+        [a, b] => Some((*a, *b)),
+        _ => None,
+    }
+}
+
+/// A ramp of one's own of two colours or more, such as "#2d1e5e, #9a3b8f, #f28a5b": from the
+/// smallest values to the largest, evenly between them.
+pub fn own_stops(ramp: &str) -> Option<Vec<[u8; 3]>> {
+    if !ramp.contains(',') {
+        return None;
+    }
+    let c = |t: &str| crate::mapdraw::parse_color(t.trim()).ok().flatten().map(|c| [c[0], c[1], c[2]]);
+    let stops: Option<Vec<[u8; 3]>> = ramp.split(',').map(c).collect();
+    stops.filter(|s| s.len() >= 2)
 }
 
 /// A colour of a ramp at a place from 0 to 1.
@@ -375,6 +416,14 @@ fn number(v: &Value) -> Option<f64> {
 }
 
 /// A number for a legend: whole when it is, else with few decimals, and spaces between thousands.
+/// Whether an attribute holds years: whole numbers from 1000 to 2999, under a name that says
+/// so, such as year, edited_year, byggår or start_date.
+pub fn is_year(name: &str, values: &[f64]) -> bool {
+    let n = name.to_lowercase();
+    let named = ["year", "år", "date", "built", "yr"].iter().any(|w| n.contains(w));
+    named && !values.is_empty() && values.iter().all(|v| v.fract() == 0.0 && (1000.0..=2999.0).contains(v))
+}
+
 pub fn short(x: f64) -> String {
     let d = if x.abs() >= 100.0 || x.fract() == 0.0 {
         0
@@ -625,13 +674,39 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
                 }
                 named.into_iter().collect()
             });
-            if distinct.len() >= 2 && (distinct.len() <= classes || (names.is_some() && distinct.len() <= 12)) {
+            // Years, such as the year a building was built or last edited, are written as
+            // years: 2014, not 2 014.
+            let years = is_year(&spec.color_by, &sorted);
+            let num = |x: f64| if years { format!("{:.0}", x) } else { short(x) };
+            let unit = spec.unit.trim();
+            let named = |t: String| if unit.is_empty() { t } else { format!("{} {}", t, unit) };
+            let own = own_breaks(spec);
+            if !own.is_empty() {
+                // Breaks of one's own, the same whatever the values: one class up to the first,
+                // one between each two, and one over the last, all in the legend.
+                let count = own.len() + 1;
+                let color_of_class = |c: usize| theme_colour(spec, 0.08 + 0.92 * c as f64 / (count - 1) as f64);
+                let (lowest, highest) =
+                    (sorted.first().map_or(own[0], |v| v.min(own[0])), sorted.last().map_or(own[own.len() - 1], |v| v.max(own[own.len() - 1])));
+                for c in 0..count {
+                    let (text, key) = if c == 0 {
+                        (format!("Up to {}", num(own[0])), ClassKey::Range(lowest, own[0]))
+                    } else if c == count - 1 {
+                        (format!("Over {}", num(own[c - 1])), ClassKey::Range(own[c - 1], highest))
+                    } else {
+                        (format!("{} – {}", num(own[c - 1]), num(own[c])), ClassKey::Range(own[c - 1], own[c]))
+                    };
+                    keys.push((color_of_class(c), named(text)));
+                    class_keys.push(key);
+                }
+                vals.iter().map(|v| v.map(|v| color_of_class(own.iter().position(|b| v <= *b).unwrap_or(own.len())))).collect()
+            } else if distinct.len() >= 2 && (distinct.len() <= classes || (names.is_some() && distinct.len() <= 12)) {
                 // As few values as classes, such as 5, 10 and 15 minutes: a class for each value,
                 // named by it, not ranges between them.
                 let n = distinct.len();
                 let color_of = |c: usize| theme_colour(spec, 0.08 + 0.92 * c as f64 / (n - 1) as f64);
                 for (c, v) in distinct.iter().enumerate() {
-                    keys.push((color_of(c), names.as_ref().map_or_else(|| short(*v), |n| n[c].clone())));
+                    keys.push((color_of(c), names.as_ref().map_or_else(|| named(num(*v)), |n| n[c].clone())));
                     class_keys.push(ClassKey::Range(*v, *v));
                 }
                 vals.iter().map(|v| v.and_then(|v| distinct.iter().position(|d| *d == v)).map(color_of)).collect()
@@ -668,13 +743,13 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
                 let class_of = |v: f64| breaks.windows(2).position(|w| v <= w[1]).unwrap_or(count - 1).min(count - 1);
                 for c in 0..count {
                     if breaks.len() >= 2 {
-                        let text = if breaks[c] == breaks[c + 1] { short(breaks[c]) } else { format!("{} – {}", short(breaks[c]), short(breaks[c + 1])) };
-                        keys.push((color_of_class(c), text));
+                        let text = if breaks[c] == breaks[c + 1] { num(breaks[c]) } else { format!("{} – {}", num(breaks[c]), num(breaks[c + 1])) };
+                        keys.push((color_of_class(c), named(text)));
                         class_keys.push(ClassKey::Range(breaks[c], breaks[c + 1]));
                     }
                 }
                 if breaks.len() == 1 {
-                    keys.push((color_of_class(0), short(breaks[0])));
+                    keys.push((color_of_class(0), named(num(breaks[0]))));
                     class_keys.push(ClassKey::Range(breaks[0], breaks[0]));
                 }
                 vals.iter().map(|v| v.map(|v| color_of_class(if breaks.len() >= 2 { class_of(v) } else { 0 }))).collect()
@@ -728,8 +803,16 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
         let lines = table.features.iter().all(|f| matches!(f.geom, Some(geo::Geometry::LineString(_) | geo::Geometry::MultiLineString(_)) | None));
         let alpha = style.fill.map_or(255, |c| c[3]).max(if lines { 255 } else { 0 });
         let written = spec.ramp == "as_written";
+        // The colour of the features without a value: as asked, or none at all.
+        let empty_none = spec.empty_colour.trim().eq_ignore_ascii_case("none");
+        let empty = crate::mapdraw::parse_color(spec.empty_colour.trim()).ok().flatten().map_or(NO_VALUE, |c| [c[0], c[1], c[2]]);
         let apply = |look: &mut Look, c: Option<[u8; 3]>| {
-            let c = c.unwrap_or(NO_VALUE);
+            if c.is_none() && empty_none {
+                look.fill = look.fill.map(|f| [f[0], f[1], f[2], 0]);
+                look.stroke = look.stroke.map(|f| [f[0], f[1], f[2], 0]);
+                return;
+            }
+            let c = c.unwrap_or(empty);
             if written {
                 // Lines, points and the edges of areas all in their own colour, as drawn in CAD.
                 look.stroke = Some([c[0], c[1], c[2], style.stroke.map_or(255, |s| s[3])]);
@@ -745,12 +828,16 @@ pub fn prepare(table: &Table, style: &LayerStyle, spec: &ThemeSpec) -> Result<Th
         for (l, c) in looks.iter_mut().zip(&colors) {
             apply(l, *c);
         }
-        if colors.iter().any(|c| c.is_none()) {
-            keys.push((NO_VALUE, "No value".to_string()));
+        // Only features that are drawn count: the rows of Show over time that tell the time
+        // of each frame have no shape and no value, and are no class of the legend.
+        let drawn_empty = colors.iter().zip(&table.features).any(|(c, f)| c.is_none() && f.geom.is_some());
+        if drawn_empty && !empty_none {
+            let label = spec.empty_label.trim();
+            keys.push((empty, if label.is_empty() { "No value".to_string() } else { label.to_string() }));
             class_keys.push(ClassKey::NoValue);
         }
         if spec.histogram && second.is_none() {
-            theme.counts = keys.iter().map(|(c, _)| colors.iter().filter(|x| x.unwrap_or(NO_VALUE) == *c).count()).collect();
+            theme.counts = keys.iter().map(|(c, _)| colors.iter().filter(|x| x.unwrap_or(empty) == *c).count()).collect();
         }
         let base = Look { fill: style.fill, stroke: style.stroke, size: if size_at.is_some() { 12.0 } else { style.size.max(10.0) } };
         // With both, the sizes get keys of their own.
@@ -905,6 +992,50 @@ mod tests {
         assert!(prepare(&t, &style, &ThemeSpec { color_by: "nothing".into(), ..Default::default() }).is_err());
     }
 
+    /// Breaks of one's own make the same classes whatever the values, with the unit in the
+    /// legend; the features without a value get the name and colour asked for, or are left out.
+    #[test]
+    fn breaks_of_ones_own_give_open_classes_with_a_unit_and_a_name_for_empty_values() {
+        let mut t = table(&[5.0, 20.0, 31.0, 95.0, 0.0]);
+        t.features[4].attrs[0] = Value::Null;
+        let style = LayerStyle::default_for(0);
+        let spec = ThemeSpec {
+            color_by: "mag".into(),
+            method: "breaks".into(),
+            breaks: "30, 15, 60; 15".into(),
+            unit: "min".into(),
+            empty_label: "No trip".into(),
+            empty_colour: "#112233".into(),
+            ..Default::default()
+        };
+        let th = prepare(&t, &style, &spec).unwrap();
+        let texts: Vec<&str> = th.keys.iter().map(|k| k.text.as_str()).collect();
+        assert_eq!(texts, ["Up to 15 min", "15 – 30 min", "30 – 60 min", "Over 60 min", "No trip"]);
+        let looks = th.looks.unwrap();
+        let fill = |k: usize| looks[k].fill.map(|c| [c[0], c[1], c[2]]);
+        assert_eq!(fill(0), th.keys[0].look.fill.map(|c| [c[0], c[1], c[2]]));
+        assert_eq!(fill(1), th.keys[1].look.fill.map(|c| [c[0], c[1], c[2]]));
+        assert_eq!(fill(2), th.keys[2].look.fill.map(|c| [c[0], c[1], c[2]]), "31 is over 30");
+        assert_eq!(fill(3), th.keys[3].look.fill.map(|c| [c[0], c[1], c[2]]), "95 is over the last");
+        assert_eq!(fill(4), Some([0x11, 0x22, 0x33]));
+        // All classes are in the legend, also those no value falls in.
+        let th = prepare(&table(&[5.0, 6.0]), &style, &spec).unwrap();
+        assert_eq!(th.keys.len(), 4);
+        // Left out: not drawn and not in the legend.
+        let th = prepare(&t, &style, &ThemeSpec { empty_colour: "none".into(), ..spec.clone() }).unwrap();
+        assert_eq!(th.keys.len(), 4);
+        assert_eq!(th.looks.unwrap()[4].fill.map(|c| c[3]), Some(0));
+        // A ramp of several colours of one's own goes through each of them in turn.
+        let th = prepare(&t, &style, &ThemeSpec { ramp: "#000000, #ff0000, #ffffff".into(), empty_colour: String::new(), ..spec.clone() }).unwrap();
+        let first = th.keys[0].look.fill.unwrap();
+        assert!(first[0] < 60 && first[1] == 0, "near black: {:?}", first);
+        let last = th.keys[3].look.fill.unwrap();
+        assert_eq!((last[0], last[1], last[2]), (255, 255, 255));
+        // The unit also follows classes made from the values.
+        let th = prepare(&t, &style, &ThemeSpec { method: "equal".into(), classes: 2, ..spec }).unwrap();
+        assert!(th.keys[0].text.ends_with(" min"), "{}", th.keys[0].text);
+    }
+
     #[test]
     fn classes_are_named_by_their_label_and_ordered_by_number() {
         // As Classify values gives them: seven classes, more than the five of the theme.
@@ -936,6 +1067,30 @@ mod tests {
         let natural = ThemeSpec { method: "natural".into(), ..spec };
         let texts = |s: &ThemeSpec| prepare(&table(&values), &LayerStyle::default(), s).unwrap().keys.iter().map(|k| k.text.clone()).collect::<Vec<_>>();
         assert_eq!(texts(&jenks), texts(&natural));
+    }
+
+    /// Years are written as years, without a space in them: 2014 – 2018, not 2 014 – 2 018.
+    #[test]
+    fn years_are_written_as_years() {
+        let mut t = table(&[2011.0, 2013.0, 2016.0, 2019.0, 2021.0, 2024.0, 2025.0, 2026.0]);
+        let at = t.field_index("mag").unwrap();
+        t.fields[at].name = "edited_year".into();
+        let spec = ThemeSpec { color_by: "edited_year".into(), classes: 3, method: "equal".into(), ..Default::default() };
+        let th = prepare(&t, &LayerStyle::default(), &spec).unwrap();
+        let texts: Vec<&str> = th.keys.iter().map(|k| k.text.as_str()).collect();
+        assert_eq!(texts[0], "2011 – 2016");
+        let own = prepare(&t, &LayerStyle::default(), &ThemeSpec { method: "breaks".into(), breaks: "2015, 2022".into(), ..spec }).unwrap();
+        assert_eq!(own.keys.iter().map(|k| k.text.as_str()).collect::<Vec<_>>(), ["Up to 2015", "2015 – 2022", "Over 2022"]);
+        assert!(is_year("byggår", &[1890.0, 2024.0]) && !is_year("population", &[1890.0]) && !is_year("year", &[1890.5]));
+        // A row without a shape and a value, such as the time of a frame, is no class.
+        t.features.push(Feature { z: None, attrs: vec![Value::Null, Value::Null], geom: None });
+        let th = prepare(&t, &LayerStyle::default(), &ThemeSpec { color_by: "edited_year".into(), classes: 3, method: "equal".into(), ..Default::default() })
+            .unwrap();
+        assert!(th.keys.iter().all(|k| k.text != "No value"));
+        t.features.push(Feature { z: None, attrs: vec![Value::Null, Value::Null], geom: Some(geo::Geometry::Point(geo::Point::new(0.0, 0.0))) });
+        let th = prepare(&t, &LayerStyle::default(), &ThemeSpec { color_by: "edited_year".into(), classes: 3, method: "equal".into(), ..Default::default() })
+            .unwrap();
+        assert!(th.keys.iter().any(|k| k.text == "No value"));
     }
 
     #[test]

@@ -176,6 +176,37 @@ impl App {
         }
     }
 
+    /// Lays the model on the canvas out so that no node, comment, note or group lies over
+    /// another, in the same order, as `og tidy` does. One step to undo; a result of a run
+    /// stays as it was, since nothing but places changes.
+    pub fn tidy_layout(&mut self) {
+        // What stands on the canvas now is a step of its own, even if it was not taken in.
+        self.taken_in = self.revision;
+        let now = self.canvas_workspace();
+        if now.to_json() != self.undo_base.to_json() {
+            self.undo.push(std::mem::replace(&mut self.undo_base, now));
+            self.redo.clear();
+        }
+        let mut ws = self.canvas_workspace();
+        if let Err(e) = og_engine::tidy::tidy(&mut ws) {
+            self.say(format!("The model could not be laid out: {}", e.0));
+            return;
+        }
+        if ws.to_json() == self.undo_base.to_json() {
+            self.say("Nothing lies over anything else, so nothing was moved.");
+            return;
+        }
+        let stale = self.stale;
+        self.undo.push(std::mem::replace(&mut self.undo_base, ws.clone()));
+        self.redo.clear();
+        self.restore(&ws);
+        self.stale = stale;
+        match og_engine::tidy::overlaps(&ws).map(|o| o.len()).unwrap_or(0) {
+            0 => self.say("Laid out so that nothing lies over anything else. Ctrl+Z puts it back."),
+            n => self.say(format!("Laid out, but {} things still lie over each other. Ctrl+Z puts it back.", n)),
+        }
+    }
+
     pub fn add_node(&mut self, kind: &str) {
         let pos = self.free_spot();
         let node = graph::new_node(&self.snarl, kind);

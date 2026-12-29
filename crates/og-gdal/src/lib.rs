@@ -58,6 +58,16 @@ pub(crate) fn last_gdal_error() -> Option<String> {
     GDAL_MESSAGES.with(|m| m.borrow().last().cloned())
 }
 
+/// How many messages GDAL has given in this thread, to forget those after it with
+/// `forget_messages_after`, when what they were about was tried again another way and worked.
+pub(crate) fn message_count() -> usize {
+    GDAL_MESSAGES.with(|m| m.borrow().len())
+}
+
+pub(crate) fn forget_messages_after(n: usize) {
+    GDAL_MESSAGES.with(|m| m.borrow_mut().truncate(n));
+}
+
 pub(crate) fn clear_messages() {
     GDAL_MESSAGES.with(|m| m.borrow_mut().clear());
 }
@@ -1732,7 +1742,7 @@ pub fn download_name(url: &str, disposition: Option<&str>, content_type: Option<
     }
     let known = [
         "gpkg", "shp", "zip", "csv", "txt", "tsv", "xlsx", "xls", "ods", "geojson", "json", "gml", "kml", "tab", "sqlite", "db", "dxf", "dwg", "gdb", "fgb",
-        "parquet", "arrow", "feather", "duckdb",
+        "parquet", "arrow", "feather", "duckdb", "tif", "tiff", "png", "jpg", "jpeg", "webp", "las", "laz", "nc",
     ];
     if !known.contains(&ext_of(Path::new(&name)).as_str()) {
         let kind = content_type.unwrap_or("").split(';').next().unwrap_or("").trim().to_lowercase();
@@ -1747,6 +1757,12 @@ pub fn download_name(url: &str, disposition: Option<&str>, content_type: Option<
             "application/gml+xml" | "text/xml" | "application/xml" => Some("gml"),
             "application/vnd.google-earth.kml+xml" => Some("kml"),
             "text/plain" => Some("txt"),
+            // Rasters, such as a GeoTIFF that a service makes when it is asked, without a name.
+            "image/tiff" | "image/geotiff" | "application/geotiff" => Some("tif"),
+            "image/png" => Some("png"),
+            "image/jpeg" => Some("jpg"),
+            "image/webp" => Some("webp"),
+            "application/x-netcdf" | "application/netcdf" => Some("nc"),
             _ => None,
         };
         if let Some(ext) = ext {
@@ -1754,6 +1770,26 @@ pub fn download_name(url: &str, disposition: Option<&str>, content_type: Option<
         }
     }
     name
+}
+
+/// The ending of a file by what it begins with: TIFF, PNG, JPEG, ZIP, SQLite (as a GeoPackage)
+/// and PDF, or none.
+fn sniff_extension(head: &[u8]) -> Option<&'static str> {
+    if head.starts_with(b"II*\0") || head.starts_with(b"MM\0*") || head.starts_with(b"II+\0") || head.starts_with(b"MM\0+") {
+        Some("tif")
+    } else if head.starts_with(b"\x89PNG") {
+        Some("png")
+    } else if head.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some("jpg")
+    } else if head.starts_with(b"PK\x03\x04") {
+        Some("zip")
+    } else if head.starts_with(b"SQLite format 3\0") {
+        Some("gpkg")
+    } else if head.starts_with(b"%PDF") {
+        Some("pdf")
+    } else {
+        None
+    }
 }
 
 fn size_text(bytes: u64) -> String {
@@ -2004,6 +2040,18 @@ fn fetch_file(url: &str, headers: &[(String, String)], keep: bool, notes: &mut N
     let bytes = std::io::copy(&mut response.body_mut().with_config().limit(u64::MAX).reader(), &mut file)
         .map_err(|e| GbError(format!("The fetching of {} was cut off: {}", url, e)))?;
     drop(file);
+    // A name without an ending, from a server that said nothing of what it sent: what the file
+    // begins with tells, so that a GeoTIFF is not read as vector data.
+    let name = if ext_of(Path::new(&name)).is_empty() {
+        let mut head = [0u8; 16];
+        let n = std::fs::File::open(&part).and_then(|mut f| std::io::Read::read(&mut f, &mut head)).unwrap_or(0);
+        match sniff_extension(&head[..n]) {
+            Some(ext) => format!("{}.{}", name, ext),
+            None => name,
+        }
+    } else {
+        name
+    };
     let target = dir.join(&name);
     std::fs::rename(&part, &target).map_err(|e| io("Cannot write in", e))?;
     notes.info(format!("fetched {} ({})", name, size_text(bytes)));
@@ -2892,6 +2940,18 @@ pub fn crs_list() -> &'static [og_engine::io::CrsEntry] {
 
 #[cfg(test)]
 mod url_tests {
+    #[test]
+    fn a_file_without_a_name_gets_its_ending_from_its_kind_or_its_first_bytes() {
+        let u = "http://localhost:8080/otp/traveltime/surface?location=58.39,13.85";
+        assert_eq!(super::download_name(u, None, Some("image/tiff")), "surface.tif");
+        assert_eq!(super::download_name(u, None, Some("image/png")), "surface.png");
+        assert_eq!(super::download_name(u, None, None), "surface");
+        assert_eq!(super::sniff_extension(b"II*\0\x08\0\0\0"), Some("tif"));
+        assert_eq!(super::sniff_extension(b"MM\0*"), Some("tif"));
+        assert_eq!(super::sniff_extension(b"PK\x03\x04...."), Some("zip"));
+        assert_eq!(super::sniff_extension(b"{\"type\":"), None);
+    }
+
     #[test]
     fn client_certificates_are_read_from_pem_and_pfx() {
         // Made for the tests with openssl: a self-signed certificate and its key, as one .pem

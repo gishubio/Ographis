@@ -1,0 +1,764 @@
+{
+  "format": "ographis/1",
+  "name": "kinnekulle_cover",
+  "description": "A poster of what covers the land around Kinnekulle, the table mountain by Lake Vänern: ESA WorldCover 2021 at 10 m in colours of its own over the Copernicus relief, the lakes drawn from its open water, and a ring out on the lake with the share of the land each class has, worked out from the patches of each class with Pivot. The place of the ring is a variable.",
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": -303.0,
+      "y": 469.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3006",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "The rectangle of the map, in SWEREF 99 TM"
+    },
+    {
+      "id": "cover",
+      "type": "Reader",
+      "name": "Input",
+      "x": -298.0,
+      "y": 714.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(land_cover)",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "within_crs": "EPSG:3006"
+      },
+      "comment": "ESA WorldCover 2021: a class for each cell of 10 m, from Sentinel-1 and Sentinel-2"
+    },
+    {
+      "id": "dem",
+      "type": "Reader",
+      "name": "Input",
+      "x": -296.0,
+      "y": 198.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(heights)",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "within_crs": "EPSG:3006"
+      },
+      "comment": "Copernicus GLO-30: heights every 30 m, read only within the rectangle"
+    },
+    {
+      "id": "dem_10",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": -14.0,
+      "y": 230.0,
+      "params": {
+        "cell": "10",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Cells of 10 m, as the land cover"
+    },
+    {
+      "id": "cover_3006",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 6.0,
+      "y": 624.0,
+      "params": {
+        "cell": "10",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Classes keep their values: each new cell takes the class of the nearest",
+      "comment_box": [
+        12.0,
+        117.0,
+        170.0,
+        58.0
+      ]
+    },
+    {
+      "id": "relief",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 265.0,
+      "y": 221.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        },
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "cover_here",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 288.0,
+      "y": 564.0,
+      "params": {
+        "crop": "yes"
+      }
+    },
+    {
+      "id": "patches",
+      "type": "RasterPolygonizer",
+      "name": "Raster to areas",
+      "x": 508.0,
+      "y": 750.0,
+      "params": {},
+      "comment": "Each patch of one class as an area"
+    },
+    {
+      "id": "open_water",
+      "type": "Tester",
+      "name": "Test",
+      "x": 735.0,
+      "y": 758.0,
+      "params": {
+        "test": "value = 80"
+      }
+    },
+    {
+      "id": "lakes",
+      "type": "Generalizer",
+      "name": "Generalize",
+      "x": 998.0,
+      "y": 760.0,
+      "params": {
+        "min_area": "2000",
+        "shape": "round",
+        "tolerance": "8",
+        "topology": "true"
+      },
+      "comment": "Calmer shores, and no ponds smaller than 2 000 m²"
+    },
+    {
+      "id": "km2",
+      "type": "AreaCalculator",
+      "name": "Calculate area and length",
+      "x": 1269.0,
+      "y": 974.0,
+      "params": {
+        "name": "area_km2",
+        "unit": "km2"
+      }
+    },
+    {
+      "id": "named",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1544.0,
+      "y": 974.0,
+      "params": {
+        "expression": "CASE WHEN value = 10 THEN 'Forest' WHEN value = 20 THEN 'Shrubs' WHEN value = 30 THEN 'Grassland' WHEN value = 40 THEN 'Fields' WHEN value = 50 THEN 'Built' WHEN value = 60 THEN 'Bare' WHEN value = 90 THEN 'Wetland' WHEN value = 100 THEN 'Moss' ELSE 'Other' END",
+        "name": "class"
+      },
+      "comment": "The name of each class, which becomes a column"
+    },
+    {
+      "id": "whole",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1819.0,
+      "y": 974.0,
+      "params": {
+        "expression": "'Kinnekulle'",
+        "name": "place"
+      },
+      "comment": "One group for all the land"
+    },
+    {
+      "id": "shares",
+      "type": "Pivoter",
+      "name": "Pivot",
+      "x": 2089.0,
+      "y": 974.0,
+      "params": {
+        "group_by": [
+          "place"
+        ],
+        "how": "sum",
+        "names": "class",
+        "values": "area_km2"
+      },
+      "comment": "One row: the square kilometres of each class side by side"
+    },
+    {
+      "id": "x",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 2315.0,
+      "y": 971.0,
+      "params": {
+        "expression": "$(ring_x)",
+        "name": "x"
+      }
+    },
+    {
+      "id": "y",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 2585.0,
+      "y": 971.0,
+      "params": {
+        "expression": "$(ring_y)",
+        "name": "y"
+      }
+    },
+    {
+      "id": "ring",
+      "type": "PointCreator",
+      "name": "Create points from x and y",
+      "x": 2848.0,
+      "y": 971.0,
+      "params": {
+        "crs": "EPSG:3006",
+        "x": "x",
+        "y": "y"
+      },
+      "comment": "Where the ring of shares is drawn: out on the lake"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 3227.0,
+      "y": 354.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#f6f1e6",
+        "crs": "EPSG:3006",
+        "layers": [
+          {
+            "from": "ring:Points",
+            "name": "Shares of the land",
+            "fill": "none",
+            "stroke": "none",
+            "size": 0.1,
+            "legend": false,
+            "chart": "ring",
+            "chart_of": [
+              "Forest",
+              "Grassland",
+              "Fields",
+              "Built",
+              "Bare",
+              "Wetland"
+            ],
+            "chart_colours": [
+              "#3f6b47",
+              "#c9d78f",
+              "#efdca3",
+              "#b9493a",
+              "#d6c9b1",
+              "#79ad9e"
+            ],
+            "chart_size": 280
+          },
+          {
+            "from": "lakes:Generalized",
+            "name": "Lakes and Lake Vänern",
+            "fill": "#a9c9d6",
+            "stroke": "#6e9fb4",
+            "width": 0.6,
+            "band": 7
+          },
+          {
+            "from": "relief:Inside",
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0,
+            "opacity": 60,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "cover_here:Inside",
+            "name": "Land cover",
+            "raster": "classes",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "10",
+                "#3f6b47",
+                "Forest and woodland"
+              ],
+              [
+                "30",
+                "#c9d78f",
+                "Grassland and pasture"
+              ],
+              [
+                "40",
+                "#efdca3",
+                "Fields"
+              ],
+              [
+                "50",
+                "#b9493a",
+                "Built up"
+              ],
+              [
+                "60",
+                "#d6c9b1",
+                "Bare ground and rock"
+              ],
+              [
+                "90",
+                "#79ad9e",
+                "Wetland and reeds"
+              ],
+              [
+                "80",
+                "none",
+                "Open water"
+              ]
+            ]
+          }
+        ],
+        "legend": "bottom-left",
+        "legend_fill": "#f6f1e6ee",
+        "legend_line": "#8c7b5a",
+        "legend_size": "130",
+        "legend_title": "Key",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "simple",
+        "notes": "$(note_ring) Each class's share of the land, the lakes left out\n$(note_fields) The plain of Västergötland: fields to the horizon\n$(note_forest) The forest keeps to the steep steps of the mountain",
+        "notes_size": "115",
+        "print_dpi": "200",
+        "print_mm": "420",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Land cover: ESA WorldCover 2021 v200 (CC BY 4.0) · Heights: Copernicus GLO-30 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA",
+        "subtitle": "What covers the land around Kinnekulle, cell by cell of 10 metres, over its relief",
+        "subtitle_colour": "#5d574c",
+        "subtitle_size": "20",
+        "title": "Field and Forest",
+        "title_border": "double",
+        "title_colour": "#2c2a26",
+        "title_fill": "#f6f1e6e8",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#8c7b5a",
+        "title_place": "top-left",
+        "title_size": "64"
+      },
+      "comment": "A poster on A3 landscape",
+      "comment_box": [
+        -9.0,
+        -43.0,
+        152.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3502.0,
+      "y": 441.0,
+      "params": {
+        "path": "out/kinnekulle_cover.pdf",
+        "pdf_orientation": "landscape",
+        "pdf_size": "a3",
+        "pdf_title": "Field and Forest"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        51.0,
+        -43.0,
+        37.0,
+        26.0
+      ]
+    },
+    {
+      "id": "table",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3502.0,
+      "y": 633.0,
+      "params": {
+        "path": "out/kinnekulle_cover.csv"
+      },
+      "comment": "The square kilometres of each class"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 3507.0,
+      "y": 287.0,
+      "params": {
+        "path": "out/kinnekulle_cover.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        46.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "cover_here",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "relief",
+        "Clipper"
+      ],
+      "points": [
+        [
+          92.0,
+          424.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "cover_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cover_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "cover_here",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "cover_here",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cover_here",
+        "Inside"
+      ],
+      "to": [
+        "patches",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "dem_10",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem_10",
+        "Reprojected"
+      ],
+      "to": [
+        "relief",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "km2",
+        "Output"
+      ],
+      "to": [
+        "named",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Generalized"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "named",
+        "Output"
+      ],
+      "to": [
+        "whole",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "open_water",
+        "Failed"
+      ],
+      "to": [
+        "km2",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "open_water",
+        "Passed"
+      ],
+      "to": [
+        "lakes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "patches",
+        "Areas"
+      ],
+      "to": [
+        "open_water",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "relief",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "ring",
+        "Points"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "shares",
+        "Output"
+      ],
+      "to": [
+        "table",
+        "Input"
+      ],
+      "points": [
+        [
+          3037.0,
+          1228.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "shares",
+        "Output"
+      ],
+      "to": [
+        "x",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "whole",
+        "Output"
+      ],
+      "to": [
+        "shares",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "x",
+        "Output"
+      ],
+      "to": [
+        "y",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "y",
+        "Output"
+      ],
+      "to": [
+        "ring",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Heights",
+      "x": -45.0,
+      "y": 127.0,
+      "w": 477.0,
+      "h": 246.0,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "Land cover and lakes",
+      "x": -36.0,
+      "y": 503.0,
+      "w": 1248.0,
+      "h": 404.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "The shares of the land",
+      "x": 1249.0,
+      "y": 868.0,
+      "w": 1846.0,
+      "h": 378.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 3202.0,
+      "y": 270.0,
+      "w": 194.0,
+      "h": 227.0,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Input",
+      "x": -323.0,
+      "y": 78.0,
+      "w": 213.0,
+      "h": 742.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 3482.0,
+      "y": 210.0,
+      "w": 186.0,
+      "h": 525.0,
+      "color": "pink",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "390000"
+    },
+    {
+      "name": "ymin",
+      "value": "6484000"
+    },
+    {
+      "name": "xmax",
+      "value": "421000"
+    },
+    {
+      "name": "ymax",
+      "value": "6506000"
+    },
+    {
+      "name": "heights",
+      "value": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_E013_00_DEM/Copernicus_DSM_COG_10_N58_00_E013_00_DEM.tif"
+    },
+    {
+      "name": "land_cover",
+      "value": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N57E012_Map.tif"
+    },
+    {
+      "name": "ring_x",
+      "value": "398700"
+    },
+    {
+      "name": "ring_y",
+      "value": "6493400"
+    },
+    {
+      "name": "note_ring",
+      "value": "400850 6495150"
+    },
+    {
+      "name": "note_fields",
+      "value": "415770 6491275"
+    },
+    {
+      "name": "note_forest",
+      "value": "407530 6496700"
+    }
+  ]
+}

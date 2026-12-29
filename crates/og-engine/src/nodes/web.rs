@@ -813,7 +813,7 @@ pub(super) const STAC_PARAMS: &[ParamSpec] = &[
         label: "STAC API",
         kind: ParamKind::Text,
         default: "",
-        hint: "The address of the catalogue, such as https://earth-search.aws.element84.com/v1. /search is added",
+        hint: "The address of the catalogue, such as https://earth-search.aws.element84.com/v1 or https://planetarycomputer.microsoft.com/api/stac/v1. /search is added",
     },
     ParamSpec {
         key: "collections",
@@ -965,6 +965,43 @@ pub(super) fn run_stac(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
         Field::new("cloud_cover", FieldType::Real),
     ];
     fields.extend(asset_names.iter().map(|a| Field::new(format!("asset_{}", a), FieldType::Text)));
+    // Planetary Computer keeps its files in storage that is read with a token: one for each
+    // collection, asked for once and added to each address.
+    let in_azure = |it: &serde_json::Value| {
+        it.get("assets")
+            .and_then(|a| a.as_object())
+            .is_some_and(|a| a.values().any(|x| x.get("href").and_then(|h| h.as_str()).is_some_and(|h| h.contains(".blob.core.windows.net/"))))
+    };
+    let planetary = base.ends_with("/api/stac/v1") && items.iter().any(in_azure);
+    let mut tokens: HashMap<String, String> = HashMap::new();
+    if planetary {
+        for it in &items {
+            let Some(c) = it.get("collection").and_then(|c| c.as_str()) else { continue };
+            if tokens.contains_key(c) {
+                continue;
+            }
+            let token_url = format!("{}/sas/v1/token/{}", base.trim_end_matches("/stac/v1"), encode(c));
+            let a = client.send("GET", &token_url, &[], None)?;
+            let token = (a.status < 400).then(|| json::parse(&a.body).ok()).flatten().and_then(|v| v.get("token").and_then(|t| t.as_str()).map(str::to_string));
+            match token {
+                Some(t) => {
+                    tokens.insert(c.to_string(), t);
+                }
+                None => return err(format!("Planetary Computer gave no token to read the files of {}: it answered {}.", c, a.status)),
+            }
+        }
+        if !tokens.is_empty() {
+            ctx.notes.info("the addresses of Planetary Computer signed for reading, for about an hour");
+        }
+    }
+    let sign = |href: &str, collection: Option<&str>| -> String {
+        match collection.and_then(|c| tokens.get(c)) {
+            Some(t) if href.contains(".blob.core.windows.net/") && !href.contains("sig=") => {
+                format!("{}{}{}", href, if href.contains('?') { "&" } else { "?" }, t)
+            }
+            _ => href.to_string(),
+        }
+    };
     let mut out = Table { fields, crs: Some(4326), ..Table::default() };
     for it in &items {
         let props = it.get("properties");
@@ -975,8 +1012,10 @@ pub(super) fn run_stac(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs
             s(props.and_then(|p| p.get("datetime").filter(|d| !d.is_null()).or_else(|| p.get("start_datetime")))),
             props.and_then(|p| p.get("eo:cloud_cover")).and_then(|c| c.as_f64()).map_or(Value::Null, Value::Real),
         ];
+        let collection = it.get("collection").and_then(|c| c.as_str());
         for a in &asset_names {
-            attrs.push(s(it.get("assets").and_then(|x| x.get(a)).and_then(|x| x.get("href"))));
+            let href = it.get("assets").and_then(|x| x.get(a)).and_then(|x| x.get("href")).and_then(|h| h.as_str());
+            attrs.push(href.map_or(Value::Null, |h| Value::Text(sign(h, collection))));
         }
         let geom = it
             .get("geometry")
@@ -1000,7 +1039,7 @@ pub(super) const TYPES: &[NodeType] = &[
         hidden: false,
         group: Group::Transformer,
         category: "Web",
-        desc: "Finds satellite images, aerial photos and height models in a STAC catalogue, such as those of Lantmäteriet, Copernicus or Element 84: in an area, at a time, in chosen collections. Each item becomes its outline, with its date, its cloud cover and the address of each of its files, which Input can read.",
+        desc: "Finds satellite images, aerial photos and height models in a STAC catalogue, such as those of Lantmäteriet, Copernicus, Element 84 or Microsoft Planetary Computer: in an area, at a time, in chosen collections. Each item becomes its outline, with its date, its cloud cover and the address of each of its files, which Input can read. The addresses of Planetary Computer are signed with a token of its own, which lets them be read for about an hour.",
         inputs: &["Area"],
         outputs: &["Items"],
         ports: None,

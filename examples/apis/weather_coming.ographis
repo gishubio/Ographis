@@ -1,0 +1,1030 @@
+{
+  "format": "ographis/1",
+  "description": "The weather of the coming days over Scandinavia, from Open-Meteo: the forecast of a place every 50 km, hour by hour, made into a field of temperature, of rain and snow, and of the pressure for each hour with Interpolate points to raster and A raster for each, and contours of each. A film with a frame for each hour, and a poster of every sixth hour side by side. Asks Open-Meteo once for each place, about 950 questions: their free service allows 10 000 a day. Needs the internet.",
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "3950000"
+    },
+    {
+      "name": "ymin",
+      "value": "3480000"
+    },
+    {
+      "name": "xmax",
+      "value": "5450000"
+    },
+    {
+      "name": "ymax",
+      "value": "5330000"
+    },
+    {
+      "name": "open_meteo",
+      "value": "https://api.open-meteo.com/v1/forecast"
+    },
+    {
+      "name": "days",
+      "value": "3"
+    },
+    {
+      "name": "spacing",
+      "value": "50000"
+    },
+    {
+      "name": "per_second",
+      "value": "8"
+    },
+    {
+      "name": "cell",
+      "value": "5000"
+    },
+    {
+      "name": "fps",
+      "value": "8"
+    },
+    {
+      "name": "film_width",
+      "value": "1080"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3035",
+        "name": "Map"
+      },
+      "comment": "Scandinavia, in the equal-area grid of Europe (LAEA)"
+    },
+    {
+      "id": "grid",
+      "type": "GridCreator",
+      "x": 275,
+      "y": 40,
+      "params": {
+        "shape": "square",
+        "size": "$(spacing)",
+        "keep": "all"
+      },
+      "comment": "Squares over the map, a place to ask about in the middle of each"
+    },
+    {
+      "id": "places",
+      "type": "CenterPointReplacer",
+      "x": 550,
+      "y": 40,
+      "params": {
+        "mode": "inside"
+      }
+    },
+    {
+      "id": "degrees",
+      "type": "Reprojector",
+      "x": 825,
+      "y": 40,
+      "params": {
+        "crs": "EPSG:4326"
+      }
+    },
+    {
+      "id": "ask",
+      "type": "HttpCaller",
+      "x": 1100,
+      "y": 40,
+      "params": {
+        "url": "'$(open_meteo)?latitude=' || round($y, 3) || '&longitude=' || round($x, 3) || '&hourly=temperature_2m,pressure_msl,precipitation&forecast_days=$(days)&timezone=UTC'",
+        "per_second": "$(per_second)",
+        "timeout": "30"
+      },
+      "comment": "The forecast of each place, hour by hour, from Open-Meteo"
+    },
+    {
+      "id": "hours",
+      "type": "JsonExploder",
+      "x": 1375,
+      "y": 40,
+      "params": {
+        "attribute": "_response",
+        "path": "hourly.time, hourly.temperature_2m, hourly.pressure_msl, hourly.precipitation"
+      },
+      "comment": "A feature for each place and hour"
+    },
+    {
+      "id": "metres",
+      "type": "Reprojector",
+      "x": 1650,
+      "y": 40,
+      "params": {
+        "crs": "EPSG:3035"
+      }
+    },
+    {
+      "id": "warmth_cells",
+      "type": "PointInterpolator",
+      "x": 0,
+      "y": 353,
+      "params": {
+        "value": "temperature_2m",
+        "method": "natural",
+        "cell": "$(cell)",
+        "each": "time"
+      },
+      "comment": "The temperature over the land and the sea, for each hour"
+    },
+    {
+      "id": "warmth",
+      "type": "ContourGenerator",
+      "x": 275,
+      "y": 353,
+      "params": {
+        "interval": "2",
+        "base": "0",
+        "kind": "areas",
+        "name": "temp",
+        "smooth": "strong"
+      }
+    },
+    {
+      "id": "isobars_cells",
+      "type": "PointInterpolator",
+      "x": 0,
+      "y": 587,
+      "params": {
+        "value": "pressure_msl",
+        "method": "natural",
+        "cell": "$(cell)",
+        "each": "time"
+      },
+      "comment": "The pressure at sea level, for each hour: the lines are isobars"
+    },
+    {
+      "id": "isobars",
+      "type": "ContourGenerator",
+      "x": 275,
+      "y": 587,
+      "params": {
+        "interval": "4",
+        "base": "1000",
+        "kind": "lines",
+        "name": "hpa",
+        "smooth": "strong"
+      }
+    },
+    {
+      "id": "rain_bands_cells",
+      "type": "PointInterpolator",
+      "x": 0,
+      "y": 831,
+      "params": {
+        "value": "precipitation",
+        "method": "natural",
+        "cell": "$(cell)",
+        "each": "time"
+      },
+      "comment": "The rain and snow of each hour, in millimetres"
+    },
+    {
+      "id": "rain_bands",
+      "type": "ContourGenerator",
+      "x": 275,
+      "y": 831,
+      "params": {
+        "interval": "1",
+        "base": "0.3",
+        "kind": "areas",
+        "name": "mm",
+        "smooth": "light"
+      }
+    },
+    {
+      "id": "rain",
+      "type": "Tester",
+      "x": 550,
+      "y": 831,
+      "params": {
+        "test": "mm_min >= 0.3"
+      },
+      "comment": "Where it rains or snows at least 0.3 mm an hour"
+    },
+    {
+      "id": "when",
+      "type": "AttributeCreator",
+      "x": 550,
+      "y": 353,
+      "params": {
+        "name": "frame_time",
+        "expression": "format_time(time || ':00Z', '%A %e %B, %H:%M', 'utc') || ' UTC'"
+      },
+      "comment": "The time each frame shows under the title, and each map of the poster over it"
+    },
+    {
+      "id": "when_bars",
+      "type": "AttributeCreator",
+      "x": 550,
+      "y": 587,
+      "params": {
+        "name": "frame_time",
+        "expression": "format_time(time || ':00Z', '%A %e %B, %H:%M', 'utc') || ' UTC'"
+      }
+    },
+    {
+      "id": "when_rain",
+      "type": "AttributeCreator",
+      "x": 825,
+      "y": 831,
+      "params": {
+        "name": "frame_time",
+        "expression": "format_time(time || ':00Z', '%A %e %B, %H:%M', 'utc') || ' UTC'"
+      }
+    },
+    {
+      "id": "near",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 1109,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "-15 48, 50 48, 50 78, -15 78, -15 48",
+        "crs": "4326",
+        "name": "Northern Europe"
+      },
+      "comment": "Northern Europe in degrees: the coasts of the rest of the world are not needed"
+    },
+    {
+      "id": "countries_all",
+      "type": "Reader",
+      "x": 275,
+      "y": 1109,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson",
+        "keep_download": "true"
+      },
+      "comment": "Natural Earth: the coasts and borders"
+    },
+    {
+      "id": "countries_near",
+      "type": "Clipper",
+      "x": 550,
+      "y": 1109,
+      "params": {}
+    },
+    {
+      "id": "countries_laea",
+      "type": "Reprojector",
+      "x": 825,
+      "y": 1109,
+      "params": {
+        "crs": "EPSG:3035"
+      }
+    },
+    {
+      "id": "countries",
+      "type": "Clipper",
+      "x": 1100,
+      "y": 1109,
+      "params": {}
+    },
+    {
+      "id": "lakes_all",
+      "type": "Reader",
+      "x": 275,
+      "y": 1338,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_lakes.geojson",
+        "keep_download": "true"
+      },
+      "comment": "Natural Earth: the great lakes"
+    },
+    {
+      "id": "lakes_near",
+      "type": "Clipper",
+      "x": 550,
+      "y": 1338,
+      "params": {}
+    },
+    {
+      "id": "lakes_laea",
+      "type": "Reprojector",
+      "x": 825,
+      "y": 1338,
+      "params": {
+        "crs": "EPSG:3035"
+      }
+    },
+    {
+      "id": "lakes",
+      "type": "Clipper",
+      "x": 1100,
+      "y": 1338,
+      "params": {}
+    },
+    {
+      "id": "film",
+      "type": "MapRenderer",
+      "x": 1100,
+      "y": 353,
+      "params": {
+        "crs": "EPSG:3035",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#16181f",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_place": "top-left",
+        "title_colour": "#f4f1ea",
+        "subtitle_colour": "#d9d4c7",
+        "title_fill": "#16181fd0",
+        "title_line": "#f8d27a",
+        "legend": "bottom-left",
+        "legend_title": "Key",
+        "legend_fill": "#16181fe0",
+        "legend_line": "#f8d27a",
+        "source": "Forecast: Open-Meteo (CC BY 4.0) · Coasts: Natural Earth",
+        "layers": [
+          {
+            "from": "when_bars:Output",
+            "name": "Isobars, every 4 hPa",
+            "stroke": "#ffffff",
+            "width": 1.2,
+            "label": "hpa",
+            "label_size": 11,
+            "label_curved": true,
+            "label_halo": "#1d2030c0",
+            "label_colour": "#ffffff",
+            "legend": true
+          },
+          {
+            "from": "countries:Inside",
+            "name": "Coasts and borders",
+            "fill": "none",
+            "stroke": "#23262ee0",
+            "width": 0.9,
+            "legend": false
+          },
+          {
+            "from": "lakes:Inside",
+            "name": "Lakes",
+            "fill": "none",
+            "stroke": "#23262eb0",
+            "width": 0.6,
+            "legend": false
+          },
+          {
+            "from": "when_rain:Output",
+            "name": "Rain or snow, mm an hour",
+            "color_by": "mm_min",
+            "ramp": "#6f9cf0, #3559c9, #1c237a",
+            "method": "breaks",
+            "breaks": "1.3, 2.3",
+            "stroke": "#e9f0ff",
+            "width": 0.5,
+            "pattern": "dots",
+            "legend": true
+          },
+          {
+            "from": "when:Output",
+            "name": "Temperature, °C",
+            "color_by": "temp_min",
+            "ramp": "#2a1650, #34509b, #4f8fcb, #9fd0e6, #eef3d8, #f8d27a, #ef8a4c, #c4373d",
+            "method": "breaks",
+            "breaks": "-16, -12, -8, -4, 0, 4, 8",
+            "stroke": "none",
+            "width": 0,
+            "legend": true
+          }
+        ],
+        "size_as": "pixels",
+        "width": "$(film_width)",
+        "frames_by": "time",
+        "title": "The Weather Coming",
+        "title_size": "40",
+        "subtitle_size": "18",
+        "legend_size": "90"
+      },
+      "comment": "A frame for each hour, the time under the title"
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "x": 1375,
+      "y": 353,
+      "params": {
+        "path": "out/weather_coming.mp4",
+        "fps": "$(fps)"
+      }
+    },
+    {
+      "id": "sixth",
+      "type": "Tester",
+      "x": 1650,
+      "y": 627,
+      "params": {
+        "test": "substr(time, 12, 2) IN ('00', '06', '12', '18')"
+      },
+      "comment": "The hours 00, 06, 12 and 18"
+    },
+    {
+      "id": "sixth_bars",
+      "type": "Tester",
+      "x": 1650,
+      "y": 831,
+      "params": {
+        "test": "substr(time, 12, 2) IN ('00', '06', '12', '18')"
+      }
+    },
+    {
+      "id": "sixth_rain",
+      "type": "Tester",
+      "x": 1650,
+      "y": 1009,
+      "params": {
+        "test": "substr(time, 12, 2) IN ('00', '06', '12', '18')"
+      }
+    },
+    {
+      "id": "poster",
+      "type": "MapRenderer",
+      "x": 1925,
+      "y": 627,
+      "params": {
+        "crs": "EPSG:3035",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#16181f",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_place": "top-left",
+        "title_colour": "#f4f1ea",
+        "subtitle_colour": "#d9d4c7",
+        "title_fill": "#16181fd0",
+        "title_line": "#f8d27a",
+        "legend": "bottom-left",
+        "legend_title": "Key",
+        "legend_fill": "#16181fe0",
+        "legend_line": "#f8d27a",
+        "source": "Forecast: Open-Meteo (CC BY 4.0) · Coasts: Natural Earth",
+        "layers": [
+          {
+            "from": "sixth_bars:Passed",
+            "name": "Isobars, every 4 hPa",
+            "stroke": "#ffffff",
+            "width": 0.8,
+            "label": "",
+            "label_size": 11,
+            "label_curved": true,
+            "label_halo": "#1d2030c0",
+            "label_colour": "#ffffff",
+            "legend": true
+          },
+          {
+            "from": "countries:Inside",
+            "name": "Coasts and borders",
+            "fill": "none",
+            "stroke": "#23262ee0",
+            "width": 0.9,
+            "legend": false
+          },
+          {
+            "from": "lakes:Inside",
+            "name": "Lakes",
+            "fill": "none",
+            "stroke": "#23262eb0",
+            "width": 0.6,
+            "legend": false
+          },
+          {
+            "from": "sixth_rain:Passed",
+            "name": "Rain or snow, mm an hour",
+            "color_by": "mm_min",
+            "ramp": "#6f9cf0, #3559c9, #1c237a",
+            "method": "breaks",
+            "breaks": "1.3, 2.3",
+            "stroke": "#e9f0ff",
+            "width": 0.5,
+            "pattern": "dots",
+            "legend": true
+          },
+          {
+            "from": "sixth:Passed",
+            "name": "Temperature, °C",
+            "color_by": "temp_min",
+            "ramp": "#2a1650, #34509b, #4f8fcb, #9fd0e6, #eef3d8, #f8d27a, #ef8a4c, #c4373d",
+            "method": "breaks",
+            "breaks": "-16, -12, -8, -4, 0, 4, 8",
+            "stroke": "none",
+            "width": 0,
+            "legend": true
+          }
+        ],
+        "size_as": "print",
+        "print_mm": "420",
+        "print_dpi": "200",
+        "multiples_by": "frame_time",
+        "multiples_columns": "6",
+        "multiples_order": "data",
+        "title": "The Weather Coming",
+        "subtitle": "Temperature, rain and isobars over Scandinavia, every six hours of the forecast",
+        "title_size": "56",
+        "subtitle_size": "20",
+        "title_border": "double",
+        "legend_size": "200"
+      },
+      "comment": "A poster on A3: a map for every sixth hour"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 2185,
+      "y": 513,
+      "params": {
+        "path": "out/weather_coming.png"
+      }
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 2185,
+      "y": 727,
+      "params": {
+        "path": "out/weather_coming.pdf",
+        "pdf_size": "a3",
+        "pdf_orientation": "landscape",
+        "pdf_title": "The Weather Coming"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "grid",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "grid",
+        "Grid"
+      ],
+      "to": [
+        "places",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Point"
+      ],
+      "to": [
+        "degrees",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "degrees",
+        "Reprojected"
+      ],
+      "to": [
+        "ask",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ask",
+        "Output"
+      ],
+      "to": [
+        "hours",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "hours",
+        "Exploded"
+      ],
+      "to": [
+        "metres",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "metres",
+        "Reprojected"
+      ],
+      "to": [
+        "warmth_cells",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "warmth_cells",
+        "Raster"
+      ],
+      "to": [
+        "warmth",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "metres",
+        "Reprojected"
+      ],
+      "to": [
+        "isobars_cells",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "isobars_cells",
+        "Raster"
+      ],
+      "to": [
+        "isobars",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "metres",
+        "Reprojected"
+      ],
+      "to": [
+        "rain_bands_cells",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "rain_bands_cells",
+        "Raster"
+      ],
+      "to": [
+        "rain_bands",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "rain_bands",
+        "Contours"
+      ],
+      "to": [
+        "rain",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "warmth",
+        "Contours"
+      ],
+      "to": [
+        "when",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "isobars",
+        "Contours"
+      ],
+      "to": [
+        "when_bars",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rain",
+        "Passed"
+      ],
+      "to": [
+        "when_rain",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "near",
+        "Output"
+      ],
+      "to": [
+        "countries_near",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "countries_all",
+        "Output"
+      ],
+      "to": [
+        "countries_near",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "countries_near",
+        "Inside"
+      ],
+      "to": [
+        "countries_laea",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "countries",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "countries_laea",
+        "Reprojected"
+      ],
+      "to": [
+        "countries",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "near",
+        "Output"
+      ],
+      "to": [
+        "lakes_near",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "lakes_all",
+        "Output"
+      ],
+      "to": [
+        "lakes_near",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "lakes_near",
+        "Inside"
+      ],
+      "to": [
+        "lakes_laea",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "lakes",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "lakes_laea",
+        "Reprojected"
+      ],
+      "to": [
+        "lakes",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "when_bars",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Inside"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Inside"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "when_rain",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "when",
+        "Output"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "film",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "when",
+        "Output"
+      ],
+      "to": [
+        "sixth",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "when_bars",
+        "Output"
+      ],
+      "to": [
+        "sixth_bars",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "when_rain",
+        "Output"
+      ],
+      "to": [
+        "sixth_rain",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sixth_bars",
+        "Passed"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "countries",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Inside"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sixth_rain",
+        "Passed"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sixth",
+        "Passed"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The forecast of each place",
+      "x": -20,
+      "y": -81,
+      "w": 1897,
+      "h": 344,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "A field of each measure, hour by hour",
+      "x": -20,
+      "y": 232,
+      "w": 1072,
+      "h": 753,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Coasts and lakes",
+      "x": -20,
+      "y": 988,
+      "w": 1340,
+      "h": 493,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Film",
+      "x": 1080,
+      "y": 247,
+      "w": 515,
+      "h": 250,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 1630,
+      "y": 465,
+      "w": 775,
+      "h": 704,
+      "color": "green",
+      "locked": true
+    }
+  ]
+}

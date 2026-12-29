@@ -306,12 +306,12 @@ fn cmd_tidy(args: &[String]) -> ExitCode {
         return usage("og tidy needs a model.");
     };
     let out = args.get(1).unwrap_or(model);
-    let tidied = (|| -> Result<(usize, usize), String> {
+    let tidied = (|| -> Result<(usize, Vec<(String, String)>), String> {
         let text = std::fs::read_to_string(model).map_err(|e| format!("Cannot read {}: {}", model, e))?;
         let mut ws = Workspace::from_json(&text).map_err(|e| e.0)?;
         let before = og_engine::tidy::overlaps(&ws).map_err(|e| e.0)?.len();
         og_engine::tidy::tidy(&mut ws).map_err(|e| e.0)?;
-        let after = og_engine::tidy::overlaps(&ws).map_err(|e| e.0)?.len();
+        let after = og_engine::tidy::overlaps(&ws).map_err(|e| e.0)?;
         // Only the places change in the file; all else stays as it was written.
         let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {}", model, e))?;
         let place = |v: &mut serde_json::Value, x: f64, y: f64| {
@@ -343,8 +343,12 @@ fn cmd_tidy(args: &[String]) -> ExitCode {
     })();
     match tidied {
         Ok((before, after)) => {
-            println!("{} laid out to {}: {} overlaps before, {} after", model, out, before, after);
-            if after == 0 {
+            println!("{} laid out to {}: {} overlaps before, {} after", model, out, before, after.len());
+            // What is still in the way, so that it can be moved by hand.
+            for (a, b) in &after {
+                println!("  {} and {}", a, b);
+            }
+            if after.is_empty() {
                 ExitCode::SUCCESS
             } else {
                 ExitCode::from(1)

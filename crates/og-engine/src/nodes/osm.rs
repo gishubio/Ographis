@@ -58,6 +58,13 @@ pub(super) const OSM_PARAMS: &[ParamSpec] = &[
     },
     ParamSpec { key: "crs", label: "Coordinate system", kind: ParamKind::Crs, default: "EPSG:3006", hint: "Of what comes out. OpenStreetMap is in WGS 84" },
     ParamSpec {
+        key: "meta",
+        label: "When edited",
+        kind: ParamKind::Choice(&[("", "Not asked for"), ("edited", "When each was last edited, and its version")]),
+        default: "",
+        hint: "Adds edited (the date and time of the last edit, in UTC), edited_year, version (how many times it has been edited) and changeset. Who edited it is not fetched",
+    },
+    ParamSpec {
         key: "server",
         label: "Overpass server",
         kind: ParamKind::Text,
@@ -167,6 +174,12 @@ fn rings(mut parts: Vec<Vec<geo::Coord<f64>>>) -> Vec<LineString<f64>> {
 
 /// The features of an answer of Overpass with out geom: their geometry in WGS 84, and
 /// their tags.
+/// The keys under which an element keeps when it was last edited, among its tags: they
+/// cannot be the keys of tags, which have no @.
+const META_EDITED: &str = "@edited";
+const META_VERSION: &str = "@version";
+const META_CHANGESET: &str = "@changeset";
+
 /// An element of OpenStreetMap: its id, its geometry and its tags.
 pub(super) type Element = (String, Geometry<f64>, serde_json::Map<String, Json>);
 
@@ -241,6 +254,13 @@ pub(super) fn parse_overpass(answer: &str) -> Result<Vec<Element>> {
             }
             _ => continue,
         };
+        // When it was last edited, when asked for with out meta: kept apart from the tags.
+        let mut tags = tags;
+        for (key, own) in [("timestamp", META_EDITED), ("version", META_VERSION), ("changeset", META_CHANGESET)] {
+            if let Some(v) = e.get(key) {
+                tags.insert(own.to_string(), v.clone());
+            }
+        }
         out.push((format!("{}/{}", kind, id), geom, tags));
     }
     Ok(out)
@@ -255,18 +275,35 @@ pub(super) fn osm_table(items: Vec<(String, Geometry<f64>, serde_json::Map<Strin
             *counts.entry(k.clone()).or_default() += 1;
         }
     }
-    let mut keys: Vec<(String, usize)> = counts.into_iter().filter(|(_, n)| *n * 50 >= items.len().max(1)).collect();
+    let edited = counts.contains_key(META_EDITED);
+    let mut keys: Vec<(String, usize)> = counts.into_iter().filter(|(k, n)| *n * 50 >= items.len().max(1) && !k.starts_with('@')).collect();
     keys.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     // The name first, after the id.
     let mut keys: Vec<String> = keys.into_iter().map(|k| k.0).filter(|k| k != "name").take(29).collect();
     keys.insert(0, "name".into());
     let mut fields = vec![Field::new("osm_id", FieldType::Text)];
+    if edited {
+        fields.extend([
+            Field::new("edited", FieldType::Text),
+            Field::new("edited_year", FieldType::Int),
+            Field::new("version", FieldType::Int),
+            Field::new("changeset", FieldType::Int),
+        ]);
+    }
     fields.extend(keys.iter().map(|k| Field::new(k.clone(), FieldType::Text)));
     fields.push(Field::new("other_tags", FieldType::Text));
     let features = items
         .into_iter()
         .map(|(id, g, mut tags)| {
             let mut attrs = vec![Value::Text(id)];
+            // The time as 2019-04-12T08:31:07, which reads as a time; and its year.
+            let when = tags.remove(META_EDITED).and_then(|v| v.as_str().map(|t| t.trim_end_matches('Z').to_string()));
+            let number = |v: Option<Json>| v.and_then(|v| v.as_i64()).map_or(Value::Null, Value::Int);
+            let (version, changeset) = (number(tags.remove(META_VERSION)), number(tags.remove(META_CHANGESET)));
+            if edited {
+                let year = when.as_ref().and_then(|t| t.get(..4)?.parse::<i64>().ok()).map_or(Value::Null, Value::Int);
+                attrs.extend([when.map_or(Value::Null, Value::Text), year, version, changeset]);
+            }
             for k in &keys {
                 attrs.push(tags.remove(k).and_then(|v| v.as_str().map(|s| Value::Text(s.to_string()))).unwrap_or(Value::Null));
             }
@@ -469,7 +506,8 @@ fn run_osm(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     // One question for each kind, so that each feature can say what it was fetched as.
     let mut tables: Vec<std::sync::Arc<Table>> = Vec::new();
     for what in &kinds {
-        let query = format!("[out:json][timeout:90];({});out geom;", statements(what, &filter).replace("{bbox}", &rect));
+        let out = if p.get("meta").as_deref() == Some("edited") { "out meta geom;" } else { "out geom;" };
+        let query = format!("[out:json][timeout:90];({});{}", statements(what, &filter).replace("{bbox}", &rect), out);
         (ctx.say)(crate::run::Level::Info, &format!("asking {} for {} within {}", server, what, rect));
         let answer = b.http_send("POST", &server, &headers, Some(&format!("data={}", url_encode(&query))), 180)?;
         match answer.status {
@@ -599,6 +637,26 @@ mod tests {
         assert_eq!(t.features[0].attrs[1], Value::Text("Da Matteo".into()));
         assert_eq!(t.crs, Some(4326));
         assert!(parse_overpass(r#"{"remark": "runtime error: Query timed out"}"#).is_err());
+        assert!(!t.field_names().iter().any(|f| f == "edited"), "not asked for, not there");
+    }
+
+    /// With out meta, each element says when it was last edited, its version and its
+    /// changeset; they become attributes of their own, not tags, and who edited it is left.
+    #[test]
+    fn when_each_was_last_edited_comes_along_when_asked() {
+        let answer = r#"{"elements": [
+            {"type": "way", "id": 10, "timestamp": "2019-04-12T08:31:07Z", "version": 7, "changeset": 68912345, "user": "someone", "uid": 42,
+             "tags": {"building": "yes"}, "geometry": [{"lat": 51.5, "lon": -0.1}, {"lat": 51.5, "lon": -0.09}, {"lat": 51.51, "lon": -0.09}, {"lat": 51.5, "lon": -0.1}]},
+            {"type": "way", "id": 11, "timestamp": "2024-11-30T23:59:59Z", "version": 1, "changeset": 159000001,
+             "tags": {"building": "house"}, "geometry": [{"lat": 51.5, "lon": -0.1}, {"lat": 51.5, "lon": -0.09}, {"lat": 51.51, "lon": -0.09}, {"lat": 51.5, "lon": -0.1}]}
+        ]}"#;
+        let t = osm_table(parse_overpass(answer).unwrap());
+        assert_eq!(&t.field_names()[..6], ["osm_id", "edited", "edited_year", "version", "changeset", "name"]);
+        assert_eq!(t.features[0].attrs[1], Value::Text("2019-04-12T08:31:07".into()));
+        assert_eq!(t.features[0].attrs[2], Value::Int(2019));
+        assert_eq!((t.features[1].attrs[3].clone(), t.features[1].attrs[4].clone()), (Value::Int(1), Value::Int(159000001)));
+        assert!(!t.field_names().iter().any(|f| f.starts_with('@') || *f == "user" || *f == "uid"));
+        assert!(t.features.iter().all(|f| f.attrs.last() == Some(&Value::Null)), "nothing of it among the other tags");
     }
 
     #[test]

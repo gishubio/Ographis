@@ -1264,9 +1264,9 @@ dependencies = [
 
 [[package]]
 name = "cfb"
-version = "0.16.0"
+version = "0.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fef29b910ef2b9dbecc60168d1568d643c633b0518af970c17e83bd5f6e2c94f"
+checksum = "e248fafff4fe4ec504973c4f6789f29f1b5d5131f2999949abba8e661275d197"
 dependencies = [
  "fnv",
  "uuid",
@@ -2816,9 +2816,9 @@ dependencies = [
 
 [[package]]
 name = "h3o"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c886d80afb9ff9dd0cf89444a8121a536a8407c2f3125a4f29d54784d0acc376"
+checksum = "be934f91d65c49f22cb3260f4fa4eb7980f59769f2181c312e929047101e34f2"
 dependencies = [
  "ahash",
  "either",
@@ -2978,9 +2978,9 @@ dependencies = [
 
 [[package]]
 name = "i_float"
-version = "5.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ecaff1ce29bcacd72cdf581ba6fce636ef4c4e0b2da7e7846dd0137d98141e2"
+checksum = "f22f48d61ab8407d1764ce387d6688028fb936c9f0e748f41c523ef90a29d449"
 dependencies = [
  "libm",
 ]
@@ -2996,9 +2996,9 @@ dependencies = [
 
 [[package]]
 name = "i_overlay"
-version = "9.3.0"
+version = "9.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a30d80d539888b17422f35c3a7d9ab85d535975860c91cca17d01d24616bc363"
+checksum = "9ea6d146a0109540379a0675cda4672426091ed788416d9e084f4e2d6d24ee7b"
 dependencies = [
  "i_float",
  "i_key_sort",
@@ -4393,7 +4393,7 @@ dependencies = [
 
 [[package]]
 name = "og-cli"
-version = "0.97.5"
+version = "0.97.6"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -4407,7 +4407,7 @@ dependencies = [
 
 [[package]]
 name = "og-engine"
-version = "0.97.5"
+version = "0.97.6"
 dependencies = [
  "ab_glyph",
  "acadrust",
@@ -4433,7 +4433,7 @@ dependencies = [
  "openusd",
  "parquet",
  "qrcodegen",
- "quick-xml 0.42.0",
+ "quick-xml 0.43.0",
  "rav1e",
  "rayon",
  "regex",
@@ -4448,12 +4448,12 @@ dependencies = [
  "spade",
  "tiny-skia 0.12.0",
  "wkt",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
 name = "og-gdal"
-version = "0.97.5"
+version = "0.97.6"
 dependencies = [
  "base64 0.23.1",
  "flate2",
@@ -4471,12 +4471,12 @@ dependencies = [
  "spreadsheet-ods",
  "umya-spreadsheet",
  "ureq",
- "zip 9.10.0",
+ "zip 9.10.1",
 ]
 
 [[package]]
 name = "og-gui"
-version = "0.97.5"
+version = "0.97.6"
 dependencies = [
  "arboard",
  "chrono",
@@ -4541,7 +4541,7 @@ dependencies = [
  "strum 0.28.0",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
- "zip 9.10.0",
+ "zip 9.10.1",
  "zmij",
 ]
 
@@ -5136,6 +5136,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5688,12 +5697,12 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rvt"
-version = "0.29.0"
+version = "0.31.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "148012711d125822d951f56467b6af836e233821b779c73a741fa06cb4f4ebd7"
+checksum = "a9763a70b5a8330eb85fd5c2b1178791b73f6d596c351d4e9cedae13e5f6d038"
 dependencies = [
  "anyhow",
- "cfb 0.16.0",
+ "cfb 0.17.0",
  "clap",
  "earcut",
  "encoding_rs",
@@ -7857,9 +7866,9 @@ dependencies = [
 
 [[package]]
 name = "zbus"
-version = "5.19.0"
+version = "5.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5db4be7c075cb421e4b7ee645541604239bd243ba7c357511f4ff3a74b555907"
+checksum = "2da099b19fd41254aef284ef9072100ec53f8f456bad64bd819155c333253b0b"
 dependencies = [
  "async-broadcast",
  "async-executor",
@@ -7916,9 +7925,9 @@ dependencies = [
 
 [[package]]
 name = "zbus_macros"
-version = "5.19.0"
+version = "5.19.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2990635d09ade6df1868f72f8cac69a876a90981e8bd3c40b1be413f8dc88f40"
+checksum = "6dc816465340e04d4ee24d162b2884cc783a034fa2ab235a7542a6cc6250abdb"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -8086,9 +8095,9 @@ dependencies = [
 
 [[package]]
 name = "zip"
-version = "9.10.0"
+version = "9.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fffaf455379727f22cc7e9c3cbb53957829e61d7d92d8462d626e7f9114d304"
+checksum = "2818a6b0a5ec71ca380f55ac6af397b26bfdb8e3764115e2e628245e096a6611"
 dependencies = [
  "constant_time_eq",
  "crc32fast",

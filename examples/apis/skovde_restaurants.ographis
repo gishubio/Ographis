@@ -1,0 +1,1635 @@
+{
+  "format": "ographis/1",
+  "description": "How many restaurants can be reached from Skövde resecentrum by public transport and walking on a Tuesday at 07:00 and on a Sunday at 22:00, and maps of the travel time in zones of 15 minutes up to 90. OpenTripPlanner 2.10 is asked with planConnection for the quickest trip to each point of a grid over the area, and to each restaurant of OpenStreetMap within the zones; the time counts from leaving the start, waiting included. The grid of 2.5 km over the area from west to east and south to north asks about 14 000 trips, which take some minutes from an OpenTripPlanner of your own; the answers are kept, so a second run is quick. Set the variable otp to your OpenTripPlanner, and the dates to days its timetables cover.",
+  "variables": [
+    {
+      "name": "otp",
+      "value": "http://localhost:8080"
+    },
+    {
+      "name": "overpass",
+      "value": "https://overpass-api.de/api/interpreter"
+    },
+    {
+      "name": "from_lat",
+      "value": "58.3903"
+    },
+    {
+      "name": "from_lon",
+      "value": "13.8520"
+    },
+    {
+      "name": "tuesday",
+      "value": "2026-11-10T07:00:00+01:00"
+    },
+    {
+      "name": "sunday",
+      "value": "2026-11-15T22:00:00+01:00"
+    },
+    {
+      "name": "west",
+      "value": "11.60"
+    },
+    {
+      "name": "east",
+      "value": "15.30"
+    },
+    {
+      "name": "south",
+      "value": "57.60"
+    },
+    {
+      "name": "north",
+      "value": "59.45"
+    },
+    {
+      "name": "grid_m",
+      "value": "2500"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "origin",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 80,
+      "params": {
+        "kind": "point",
+        "coordinates": "$(from_lon) $(from_lat)",
+        "crs": "4326",
+        "name": "Skövde resecentrum"
+      },
+      "comment": "Where the journeys start"
+    },
+    {
+      "id": "origin_3006",
+      "type": "Reprojector",
+      "x": 0,
+      "y": 240,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 453,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(west) $(south) $(east) $(south) $(east) $(north) $(west) $(north) $(west) $(south)",
+        "crs": "4326",
+        "name": "Area"
+      },
+      "comment": "The area to look in: large enough for 90 minutes"
+    },
+    {
+      "id": "area_3006",
+      "type": "Reprojector",
+      "x": 0,
+      "y": 613,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "grid",
+      "type": "GridCreator",
+      "x": 275,
+      "y": 613,
+      "params": {
+        "shape": "square",
+        "size": "$(grid_m)",
+        "keep": "touching"
+      },
+      "comment": "Squares of grid_m metres"
+    },
+    {
+      "id": "grid_points",
+      "type": "CenterPointReplacer",
+      "x": 545,
+      "y": 613,
+      "params": {
+        "mode": "centroid"
+      }
+    },
+    {
+      "id": "grid_4326",
+      "type": "Reprojector",
+      "x": 820,
+      "y": 613,
+      "params": {
+        "crs": "EPSG:4326"
+      }
+    },
+    {
+      "id": "grid_coords",
+      "type": "AttributeManager",
+      "x": 1095,
+      "y": 613,
+      "params": {
+        "create": [
+          {
+            "name": "lat",
+            "value": "round($y, 6)"
+          },
+          {
+            "name": "lon",
+            "value": "round($x, 6)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grid_twice",
+      "type": "Duplicator",
+      "x": 1370,
+      "y": 613,
+      "params": {
+        "count": "2",
+        "name": "occ"
+      },
+      "comment": "Each point of the grid once for each occasion"
+    },
+    {
+      "id": "grid_when",
+      "type": "AttributeManager",
+      "x": 1637,
+      "y": 613,
+      "params": {
+        "create": [
+          {
+            "name": "occasion",
+            "value": "CASE WHEN occ = 1 THEN 'Tuesday 07:00' ELSE 'Sunday 22:00' END"
+          },
+          {
+            "name": "when",
+            "value": "CASE WHEN occ = 1 THEN '$(tuesday)' ELSE '$(sunday)' END"
+          }
+        ]
+      }
+    },
+    {
+      "id": "grid_ask",
+      "type": "HttpCaller",
+      "x": 1912,
+      "y": 613,
+      "params": {
+        "url": "'$(otp)/otp/gtfs/v1'",
+        "method": "POST",
+        "body": "'{\"query\": \"query($fromLat: CoordinateValue!, $fromLon: CoordinateValue!, $toLat: CoordinateValue!, $toLon: CoordinateValue!, $when: OffsetDateTime!) { planConnection(origin: {location: {coordinate: {latitude: $fromLat, longitude: $fromLon}}}, destination: {location: {coordinate: {latitude: $toLat, longitude: $toLon}}}, dateTime: {earliestDeparture: $when}, searchWindow: \\\"PT90M\\\", first: 1) { edges { node { start end } } } }\", \"variables\": {\"fromLat\": $(from_lat), \"fromLon\": $(from_lon), \"toLat\": ' || lat || ', \"toLon\": ' || lon || ', \"when\": \"' || \"when\" || '\"}}'",
+        "parallel": "8",
+        "cache": "disk",
+        "timeout": "60"
+      },
+      "comment": "The quickest trip by public transport and walking, with planConnection of OpenTripPlanner 2.10"
+    },
+    {
+      "id": "grid_arrives",
+      "type": "JsonExtractor",
+      "x": 2182,
+      "y": 613,
+      "params": {
+        "attribute": "_response",
+        "paths": [
+          [
+            "data.planConnection.edges[0].node.end",
+            "arrives"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "grid_seconds",
+      "type": "AttributeManager",
+      "x": 2457,
+      "y": 613,
+      "params": {
+        "create": [
+          {
+            "name": "seconds",
+            "value": "coalesce(epoch(arrives) - epoch(\"when\"), 10800)"
+          }
+        ]
+      },
+      "comment": "From the time of leaving the start, waiting included"
+    },
+    {
+      "id": "grid_3006",
+      "type": "Reprojector",
+      "x": 2732,
+      "y": 613,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "grid_by_occasion",
+      "type": "Tester",
+      "x": 3007,
+      "y": 613,
+      "params": {
+        "mode": "cases",
+        "cases": [
+          {
+            "name": "Tuesday",
+            "test": "occasion = 'Tuesday 07:00'"
+          },
+          {
+            "name": "Sunday",
+            "test": "occasion = 'Sunday 22:00'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "tue_surface",
+      "type": "PointInterpolator",
+      "x": 3262,
+      "y": 80,
+      "params": {
+        "value": "seconds",
+        "method": "tin",
+        "cell": "250"
+      },
+      "comment": "A surface of travel time, Tuesday 07:00"
+    },
+    {
+      "id": "tue_bands",
+      "type": "ContourGenerator",
+      "x": 3537,
+      "y": 80,
+      "params": {
+        "interval": "900",
+        "base": "0",
+        "kind": "areas",
+        "name": "seconds",
+        "smooth": "light"
+      },
+      "comment": "Zones of 15 minutes"
+    },
+    {
+      "id": "tue_named",
+      "type": "AttributeManager",
+      "x": 3798,
+      "y": 80,
+      "params": {
+        "create": [
+          {
+            "name": "occasion",
+            "value": "'Tuesday 07:00'"
+          },
+          {
+            "name": "minutes",
+            "value": "round(seconds_max / 60)"
+          },
+          {
+            "name": "zone",
+            "value": "round(seconds_min / 60) || '–' || round(seconds_max / 60) || ' min'"
+          }
+        ]
+      },
+      "comment": "Tuesday 07:00"
+    },
+    {
+      "id": "sun_surface",
+      "type": "PointInterpolator",
+      "x": 3262,
+      "y": 314,
+      "params": {
+        "value": "seconds",
+        "method": "tin",
+        "cell": "250"
+      },
+      "comment": "A surface of travel time, Sunday 22:00"
+    },
+    {
+      "id": "sun_bands",
+      "type": "ContourGenerator",
+      "x": 3537,
+      "y": 314,
+      "params": {
+        "interval": "900",
+        "base": "0",
+        "kind": "areas",
+        "name": "seconds",
+        "smooth": "light"
+      },
+      "comment": "Zones of 15 minutes"
+    },
+    {
+      "id": "sun_named",
+      "type": "AttributeManager",
+      "x": 3798,
+      "y": 314,
+      "params": {
+        "create": [
+          {
+            "name": "occasion",
+            "value": "'Sunday 22:00'"
+          },
+          {
+            "name": "minutes",
+            "value": "round(seconds_max / 60)"
+          },
+          {
+            "name": "zone",
+            "value": "round(seconds_min / 60) || '–' || round(seconds_max / 60) || ' min'"
+          }
+        ]
+      },
+      "comment": "Sunday 22:00"
+    },
+    {
+      "id": "within_90",
+      "type": "Tester",
+      "x": 4073,
+      "y": 170,
+      "params": {
+        "test": "seconds_min >= 0 AND seconds_max <= 5400"
+      },
+      "comment": "Up to 90 minutes"
+    },
+    {
+      "id": "zones_by_occasion",
+      "type": "Tester",
+      "x": 4348,
+      "y": 170,
+      "params": {
+        "mode": "cases",
+        "cases": [
+          {
+            "name": "Tuesday",
+            "test": "occasion = 'Tuesday 07:00'"
+          },
+          {
+            "name": "Sunday",
+            "test": "occasion = 'Sunday 22:00'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "restaurants",
+      "type": "OsmDownloader",
+      "x": 4073,
+      "y": 953,
+      "params": {
+        "what": "custom",
+        "filter": "[\"amenity\"=\"restaurant\"]",
+        "max_km2": "40000",
+        "cut": "cut",
+        "crs": "EPSG:4326",
+        "server": "$(overpass)"
+      },
+      "comment": "Restaurants in OpenStreetMap within the zones of 90 minutes of either occasion"
+    },
+    {
+      "id": "as_points",
+      "type": "CenterPointReplacer",
+      "x": 4348,
+      "y": 953,
+      "params": {
+        "mode": "inside"
+      },
+      "comment": "A restaurant drawn as a building becomes a point"
+    },
+    {
+      "id": "rest_coords",
+      "type": "AttributeManager",
+      "x": 4623,
+      "y": 953,
+      "params": {
+        "create": [
+          {
+            "name": "lat",
+            "value": "round($y, 6)"
+          },
+          {
+            "name": "lon",
+            "value": "round($x, 6)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest_twice",
+      "type": "Duplicator",
+      "x": 4898,
+      "y": 953,
+      "params": {
+        "count": "2",
+        "name": "occ"
+      },
+      "comment": "Each restaurant once for each occasion"
+    },
+    {
+      "id": "rest_when",
+      "type": "AttributeManager",
+      "x": 5165,
+      "y": 953,
+      "params": {
+        "create": [
+          {
+            "name": "occasion",
+            "value": "CASE WHEN occ = 1 THEN 'Tuesday 07:00' ELSE 'Sunday 22:00' END"
+          },
+          {
+            "name": "when",
+            "value": "CASE WHEN occ = 1 THEN '$(tuesday)' ELSE '$(sunday)' END"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest_ask",
+      "type": "HttpCaller",
+      "x": 5440,
+      "y": 953,
+      "params": {
+        "url": "'$(otp)/otp/gtfs/v1'",
+        "method": "POST",
+        "body": "'{\"query\": \"query($fromLat: CoordinateValue!, $fromLon: CoordinateValue!, $toLat: CoordinateValue!, $toLon: CoordinateValue!, $when: OffsetDateTime!) { planConnection(origin: {location: {coordinate: {latitude: $fromLat, longitude: $fromLon}}}, destination: {location: {coordinate: {latitude: $toLat, longitude: $toLon}}}, dateTime: {earliestDeparture: $when}, searchWindow: \\\"PT90M\\\", first: 1) { edges { node { start end } } } }\", \"variables\": {\"fromLat\": $(from_lat), \"fromLon\": $(from_lon), \"toLat\": ' || lat || ', \"toLon\": ' || lon || ', \"when\": \"' || \"when\" || '\"}}'",
+        "parallel": "8",
+        "cache": "disk",
+        "timeout": "60"
+      },
+      "comment": "The quickest trip by public transport and walking, with planConnection of OpenTripPlanner 2.10"
+    },
+    {
+      "id": "rest_arrives",
+      "type": "JsonExtractor",
+      "x": 5710,
+      "y": 953,
+      "params": {
+        "attribute": "_response",
+        "paths": [
+          [
+            "data.planConnection.edges[0].node.end",
+            "arrives"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "rest_seconds",
+      "type": "AttributeManager",
+      "x": 5985,
+      "y": 953,
+      "params": {
+        "create": [
+          {
+            "name": "seconds",
+            "value": "coalesce(epoch(arrives) - epoch(\"when\"), 10800)"
+          }
+        ]
+      },
+      "comment": "From the time of leaving the start, waiting included"
+    },
+    {
+      "id": "reachable",
+      "type": "Tester",
+      "x": 6260,
+      "y": 953,
+      "params": {
+        "test": "seconds <= 5400"
+      },
+      "comment": "Reached within 90 minutes"
+    },
+    {
+      "id": "rest_minutes",
+      "type": "AttributeManager",
+      "x": 6509,
+      "y": 953,
+      "params": {
+        "create": [
+          {
+            "name": "minutes",
+            "value": "round(seconds / 60, 1)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "rest_3006",
+      "type": "Reprojector",
+      "x": 6784,
+      "y": 953,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "rest_by_occasion",
+      "type": "Tester",
+      "x": 7059,
+      "y": 953,
+      "params": {
+        "mode": "cases",
+        "cases": [
+          {
+            "name": "Tuesday",
+            "test": "occasion = 'Tuesday 07:00'"
+          },
+          {
+            "name": "Sunday",
+            "test": "occasion = 'Sunday 22:00'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "steps",
+      "type": "Duplicator",
+      "x": 6509,
+      "y": 1313,
+      "params": {
+        "count": "6",
+        "name": "step"
+      },
+      "comment": "Each reachable restaurant once for each limit, 15 to 90 minutes"
+    },
+    {
+      "id": "limit",
+      "type": "AttributeManager",
+      "x": 6784,
+      "y": 1313,
+      "params": {
+        "create": [
+          {
+            "name": "within",
+            "value": "step * 15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "inside_limit",
+      "type": "Tester",
+      "x": 7059,
+      "y": 1313,
+      "params": {
+        "test": "seconds <= within * 60"
+      }
+    },
+    {
+      "id": "counts",
+      "type": "Aggregator",
+      "x": 7334,
+      "y": 1313,
+      "params": {
+        "group_by": "occasion, within",
+        "count": "restaurants"
+      },
+      "comment": "Restaurants reached within each limit"
+    },
+    {
+      "id": "counts_sorted",
+      "type": "Sorter",
+      "x": 7607,
+      "y": 1313,
+      "params": {
+        "sort_keys": [
+          [
+            "occasion",
+            "descending"
+          ],
+          [
+            "within",
+            "ascending"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "counts_named",
+      "type": "AttributeManager",
+      "x": 7607,
+      "y": 1493,
+      "params": {
+        "create": [
+          {
+            "name": "limit",
+            "value": "'Within ' || within || ' min'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "chart",
+      "type": "ChartDrawer",
+      "x": 7882,
+      "y": 1493,
+      "params": {
+        "kind": "grouped",
+        "category": "limit",
+        "value": "restaurants",
+        "series": "occasion",
+        "sort": "none",
+        "title": "Restaurants within reach of Skövde resecentrum",
+        "subtitle": "By public transport and walking, within each number of minutes",
+        "note": "Travel times: OpenTripPlanner · Restaurants: © OpenStreetMap contributors",
+        "parts_colours": "own",
+        "own_colours": "#5b2a86, #f28a5b",
+        "format": "en",
+        "width": "1600",
+        "background": "#f6f3ee"
+      }
+    },
+    {
+      "id": "map_both",
+      "type": "MapRenderer",
+      "x": 7334,
+      "y": 80,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "10",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "source": "Travel times: OpenTripPlanner 2.10 · Restaurants: © OpenStreetMap contributors",
+        "layers": [
+          {
+            "from": "origin_3006:Reprojected",
+            "name": "Skövde resecentrum",
+            "fill": "#ffffff",
+            "stroke": "#1d1a24",
+            "width": 2.4,
+            "size": 13,
+            "label": "name",
+            "label_size": 15,
+            "label_bold": true,
+            "label_halo": "#ffffff",
+            "label_halo_width": 2.5
+          },
+          {
+            "from": "rest_3006:Reprojected",
+            "name": "Restaurants within 90 minutes",
+            "fill": "#16131c",
+            "stroke": "#ffffffcc",
+            "width": 0.4,
+            "size": 2.6
+          },
+          {
+            "from": "within_90:Passed",
+            "name": "Travel time by public transport",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffffb0",
+            "width": 0.6,
+            "opacity": 66,
+            "color_by": "minutes",
+            "ramp": "own",
+            "color_values": [
+              [
+                "15",
+                "#2d1e5e",
+                "0–15 min"
+              ],
+              [
+                "30",
+                "#5b2a86",
+                "15–30 min"
+              ],
+              [
+                "45",
+                "#9a3b8f",
+                "30–45 min"
+              ],
+              [
+                "60",
+                "#d5546e",
+                "45–60 min"
+              ],
+              [
+                "75",
+                "#f28a5b",
+                "60–75 min"
+              ],
+              [
+                "90",
+                "#fbc97a",
+                "75–90 min"
+              ]
+            ]
+          }
+        ],
+        "multiples_by": "occasion",
+        "multiples_columns": "2",
+        "multiples_order": "data",
+        "width": "3200",
+        "legend_columns": "3",
+        "legend_size": "130",
+        "title": "Restaurants within reach of Skövde resecentrum",
+        "subtitle": "By public transport and walking on a Tuesday at 07:00 and a Sunday at 22:00, in zones of 15 minutes up to 90"
+      },
+      "comment": "Both occasions side by side"
+    },
+    {
+      "id": "map_tue",
+      "type": "MapRenderer",
+      "x": 7334,
+      "y": 334,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "10",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "source": "Travel times: OpenTripPlanner 2.10 · Restaurants: © OpenStreetMap contributors",
+        "layers": [
+          {
+            "from": "origin_3006:Reprojected",
+            "name": "Skövde resecentrum",
+            "fill": "#ffffff",
+            "stroke": "#1d1a24",
+            "width": 2.4,
+            "size": 13,
+            "label": "name",
+            "label_size": 15,
+            "label_bold": true,
+            "label_halo": "#ffffff",
+            "label_halo_width": 2.5
+          },
+          {
+            "from": "rest_by_occasion:Tuesday",
+            "name": "Restaurants within 90 minutes",
+            "fill": "#16131c",
+            "stroke": "#ffffffcc",
+            "width": 0.4,
+            "size": 2.6
+          },
+          {
+            "from": "zones_by_occasion:Tuesday",
+            "name": "Travel time by public transport",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffffb0",
+            "width": 0.6,
+            "opacity": 66,
+            "color_by": "minutes",
+            "ramp": "own",
+            "color_values": [
+              [
+                "15",
+                "#2d1e5e",
+                "0–15 min"
+              ],
+              [
+                "30",
+                "#5b2a86",
+                "15–30 min"
+              ],
+              [
+                "45",
+                "#9a3b8f",
+                "30–45 min"
+              ],
+              [
+                "60",
+                "#d5546e",
+                "45–60 min"
+              ],
+              [
+                "75",
+                "#f28a5b",
+                "60–75 min"
+              ],
+              [
+                "90",
+                "#fbc97a",
+                "75–90 min"
+              ]
+            ]
+          }
+        ],
+        "size_as": "print",
+        "print_mm": "400",
+        "print_dpi": "200",
+        "title": "Restaurants within reach, Tuesday 07:00",
+        "subtitle": "From Skövde resecentrum by public transport and walking, leaving on a Tuesday at 07:00"
+      },
+      "comment": "Tuesday 07:00, for print on A3"
+    },
+    {
+      "id": "map_sun",
+      "type": "MapRenderer",
+      "x": 7334,
+      "y": 573,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "10",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "source": "Travel times: OpenTripPlanner 2.10 · Restaurants: © OpenStreetMap contributors",
+        "layers": [
+          {
+            "from": "origin_3006:Reprojected",
+            "name": "Skövde resecentrum",
+            "fill": "#ffffff",
+            "stroke": "#1d1a24",
+            "width": 2.4,
+            "size": 13,
+            "label": "name",
+            "label_size": 15,
+            "label_bold": true,
+            "label_halo": "#ffffff",
+            "label_halo_width": 2.5
+          },
+          {
+            "from": "rest_by_occasion:Sunday",
+            "name": "Restaurants within 90 minutes",
+            "fill": "#16131c",
+            "stroke": "#ffffffcc",
+            "width": 0.4,
+            "size": 2.6
+          },
+          {
+            "from": "zones_by_occasion:Sunday",
+            "name": "Travel time by public transport",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffffb0",
+            "width": 0.6,
+            "opacity": 66,
+            "color_by": "minutes",
+            "ramp": "own",
+            "color_values": [
+              [
+                "15",
+                "#2d1e5e",
+                "0–15 min"
+              ],
+              [
+                "30",
+                "#5b2a86",
+                "15–30 min"
+              ],
+              [
+                "45",
+                "#9a3b8f",
+                "30–45 min"
+              ],
+              [
+                "60",
+                "#d5546e",
+                "45–60 min"
+              ],
+              [
+                "75",
+                "#f28a5b",
+                "60–75 min"
+              ],
+              [
+                "90",
+                "#fbc97a",
+                "75–90 min"
+              ]
+            ]
+          }
+        ],
+        "size_as": "print",
+        "print_mm": "400",
+        "print_dpi": "200",
+        "title": "Restaurants within reach, Sunday 22:00",
+        "subtitle": "From Skövde resecentrum by public transport and walking, leaving on a Sunday at 22:00"
+      },
+      "comment": "Sunday 22:00, for print on A3"
+    },
+    {
+      "id": "gpkg_zones",
+      "type": "Writer",
+      "x": 8202,
+      "y": 0,
+      "params": {
+        "path": "out/skovde_travel_time.gpkg",
+        "layer": "zones"
+      }
+    },
+    {
+      "id": "gpkg_rest",
+      "type": "Writer",
+      "x": 8202,
+      "y": 170,
+      "params": {
+        "path": "out/skovde_travel_time.gpkg",
+        "layer": "restaurants"
+      }
+    },
+    {
+      "id": "gpkg_grid",
+      "type": "Writer",
+      "x": 8202,
+      "y": 374,
+      "params": {
+        "path": "out/skovde_travel_time.gpkg",
+        "layer": "grid_points"
+      }
+    },
+    {
+      "id": "map_both_png",
+      "type": "Writer",
+      "x": 8202,
+      "y": 563,
+      "params": {
+        "path": "out/skovde_restaurants_both.png"
+      }
+    },
+    {
+      "id": "map_tue_png",
+      "type": "Writer",
+      "x": 8202,
+      "y": 733,
+      "params": {
+        "path": "out/skovde_restaurants_tue.png"
+      }
+    },
+    {
+      "id": "map_sun_png",
+      "type": "Writer",
+      "x": 8202,
+      "y": 903,
+      "params": {
+        "path": "out/skovde_restaurants_sun.png"
+      }
+    },
+    {
+      "id": "counts_csv",
+      "type": "Writer",
+      "x": 8202,
+      "y": 1073,
+      "params": {
+        "path": "out/skovde_restaurants_reached.csv"
+      }
+    },
+    {
+      "id": "chart_png",
+      "type": "Writer",
+      "x": 8202,
+      "y": 1243,
+      "params": {
+        "path": "out/skovde_restaurants_reached.png"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "origin",
+        "Output"
+      ],
+      "to": [
+        "origin_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "area_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "area_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "grid",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "grid",
+        "Grid"
+      ],
+      "to": [
+        "grid_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_points",
+        "Point"
+      ],
+      "to": [
+        "grid_4326",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_4326",
+        "Reprojected"
+      ],
+      "to": [
+        "grid_coords",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_coords",
+        "Output"
+      ],
+      "to": [
+        "grid_twice",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_twice",
+        "Output"
+      ],
+      "to": [
+        "grid_when",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_when",
+        "Output"
+      ],
+      "to": [
+        "grid_ask",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_ask",
+        "Output"
+      ],
+      "to": [
+        "grid_arrives",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_arrives",
+        "Output"
+      ],
+      "to": [
+        "grid_seconds",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_seconds",
+        "Output"
+      ],
+      "to": [
+        "grid_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "grid_by_occasion",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_by_occasion",
+        "Tuesday"
+      ],
+      "to": [
+        "tue_surface",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "tue_surface",
+        "Raster"
+      ],
+      "to": [
+        "tue_bands",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "tue_bands",
+        "Contours"
+      ],
+      "to": [
+        "tue_named",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_by_occasion",
+        "Sunday"
+      ],
+      "to": [
+        "sun_surface",
+        "Points"
+      ]
+    },
+    {
+      "from": [
+        "sun_surface",
+        "Raster"
+      ],
+      "to": [
+        "sun_bands",
+        "Heights"
+      ]
+    },
+    {
+      "from": [
+        "sun_bands",
+        "Contours"
+      ],
+      "to": [
+        "sun_named",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "tue_named",
+        "Output"
+      ],
+      "to": [
+        "within_90",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "sun_named",
+        "Output"
+      ],
+      "to": [
+        "within_90",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "within_90",
+        "Passed"
+      ],
+      "to": [
+        "zones_by_occasion",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "within_90",
+        "Passed"
+      ],
+      "to": [
+        "restaurants",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "restaurants",
+        "Output"
+      ],
+      "to": [
+        "as_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "as_points",
+        "Point"
+      ],
+      "to": [
+        "rest_coords",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_coords",
+        "Output"
+      ],
+      "to": [
+        "rest_twice",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_twice",
+        "Output"
+      ],
+      "to": [
+        "rest_when",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_when",
+        "Output"
+      ],
+      "to": [
+        "rest_ask",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_ask",
+        "Output"
+      ],
+      "to": [
+        "rest_arrives",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_arrives",
+        "Output"
+      ],
+      "to": [
+        "rest_seconds",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_seconds",
+        "Output"
+      ],
+      "to": [
+        "reachable",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "reachable",
+        "Passed"
+      ],
+      "to": [
+        "rest_minutes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_minutes",
+        "Output"
+      ],
+      "to": [
+        "rest_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "rest_by_occasion",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "reachable",
+        "Passed"
+      ],
+      "to": [
+        "steps",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "steps",
+        "Output"
+      ],
+      "to": [
+        "limit",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "limit",
+        "Output"
+      ],
+      "to": [
+        "inside_limit",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "inside_limit",
+        "Passed"
+      ],
+      "to": [
+        "counts",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "counts",
+        "Aggregated"
+      ],
+      "to": [
+        "counts_sorted",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "counts_sorted",
+        "Sorted"
+      ],
+      "to": [
+        "counts_named",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "counts_named",
+        "Output"
+      ],
+      "to": [
+        "chart",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "origin_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rest_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "within_90",
+        "Passed"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "origin_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_tue",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rest_by_occasion",
+        "Tuesday"
+      ],
+      "to": [
+        "map_tue",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "zones_by_occasion",
+        "Tuesday"
+      ],
+      "to": [
+        "map_tue",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "origin_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rest_by_occasion",
+        "Sunday"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "zones_by_occasion",
+        "Sunday"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "within_90",
+        "Passed"
+      ],
+      "to": [
+        "gpkg_zones",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rest_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "gpkg_rest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "grid_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "gpkg_grid",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_both",
+        "Map"
+      ],
+      "to": [
+        "map_both_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_tue",
+        "Map"
+      ],
+      "to": [
+        "map_tue_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_sun",
+        "Map"
+      ],
+      "to": [
+        "map_sun_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "counts_named",
+        "Output"
+      ],
+      "to": [
+        "counts_csv",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Chart"
+      ],
+      "to": [
+        "chart_png",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The start and the area",
+      "x": -20,
+      "y": -11,
+      "w": 247,
+      "h": 764,
+      "color": "yellow",
+      "locked": true
+    },
+    {
+      "name": "Travel times to a grid of points",
+      "x": 255,
+      "y": 477,
+      "w": 2972,
+      "h": 301,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "Zones of 15 minutes",
+      "x": 3242,
+      "y": -26,
+      "w": 1326,
+      "h": 484,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Restaurants and their travel times",
+      "x": 4053,
+      "y": 817,
+      "w": 3226,
+      "h": 301,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "How many within 15, 30, … 90 minutes",
+      "x": 6489,
+      "y": 1207,
+      "w": 1620,
+      "h": 426,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Maps",
+      "x": 7314,
+      "y": -11,
+      "w": 240,
+      "h": 728,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 8182,
+      "y": -60,
+      "w": 247,
+      "h": 1443,
+      "color": "pink",
+      "locked": true
+    }
+  ]
+}

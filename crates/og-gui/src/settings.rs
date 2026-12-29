@@ -21,12 +21,12 @@ pub enum Tab {
 const TABS: &[(Tab, &str)] =
     &[(Tab::General, "General"), (Tab::Connections, "Database connections"), (Tab::Apis, "API connections"), (Tab::Maps, "Background maps")];
 
-/// The background map the map under the canvas starts with: "none", "osm", or the name of one
-/// of one's own.
+/// The background map the map under the canvas starts with: "none", "osm", "openfreemap", or
+/// the name of one of one's own.
 pub fn default_background(s: &Settings) -> String {
     let v = s.other.get("default_background").and_then(|v| v.as_str()).unwrap_or("osm").to_string();
     // A map of one's own that has been taken away is OpenStreetMap again.
-    if v == "none" || v == "osm" || s.maps.iter().any(|m| m.name == v) {
+    if v == "none" || v == "osm" || v == "openfreemap" || s.maps.iter().any(|m| m.name == v) {
         v
     } else {
         "osm".into()
@@ -96,7 +96,12 @@ pub fn ui_scale(s: &Settings) -> f32 {
     s.other.get("ui_scale").and_then(|v| v.as_f64()).map_or(1.0, |v| v as f32).clamp(0.5, 3.0)
 }
 
-const MAP_KINDS: &[(&str, &str)] = &[("xyz", "Tiles: an address with {z}/{x}/{y}"), ("wms", "WMS"), ("wmts", "WMTS")];
+const MAP_KINDS: &[(&str, &str)] = &[
+    ("xyz", "Tiles: an address with {z}/{x}/{y}"),
+    ("wms", "WMS"),
+    ("wmts", "WMTS"),
+    ("vector", "Vector tiles in the OpenMapTiles schema, drawn by Ographis"),
+];
 const MAP_LOGINS: &[(&str, &str)] =
     &[("", "None"), ("basic", "A user and a password"), ("key_query", "A key in the address"), ("key_header", "A key in a header")];
 
@@ -392,9 +397,10 @@ impl SettingsWindow {
             let label = |v: &str| match v {
                 "none" => "No background".to_string(),
                 "osm" => "OpenStreetMap".to_string(),
+                "openfreemap" => "OpenFreeMap".to_string(),
                 other => other.to_string(),
             };
-            let mut choices: Vec<String> = vec!["osm".into(), "none".into()];
+            let mut choices: Vec<String> = vec!["osm".into(), "openfreemap".into(), "none".into()];
             choices.extend(settings.maps.iter().map(|m| m.name.clone()));
             let mut chosen = now.clone();
             egui::ComboBox::from_id_salt("default-background").selected_text(label(&now)).show_ui(ui, |ui| {
@@ -491,7 +497,7 @@ impl SettingsWindow {
         let mut changed = false;
         ui.label(RichText::new("Background maps").font(theme::strong(14.0)).color(pal.ink));
         ui.label(
-            RichText::new("Maps of your own to choose under the map, besides OpenStreetMap: tiles, WMS or WMTS in Web Mercator (EPSG:3857). A password or a key is kept in the Credential Manager.")
+            RichText::new("Maps of your own to choose under the map, besides OpenStreetMap and OpenFreeMap: tiles, WMS or WMTS in Web Mercator (EPSG:3857). A password or a key is kept in the Credential Manager.")
                 .color(pal.muted),
         );
         ui.add_space(6.0);
@@ -570,6 +576,7 @@ impl SettingsWindow {
                             row(ui, "Tile matrix", &mut m.matrix, false, "{z}, or such as EPSG:3857:{z}", "map-matrix");
                             row(ui, "Format", &mut m.format, false, "image/png", "map-format");
                         }
+                        "vector" => row(ui, "Address", &mut m.url, false, "of its TileJSON, or https://…/{z}/{x}/{y}.pbf", "map-url"),
                         _ => row(ui, "Address", &mut m.url, false, "https://…/{z}/{x}/{y}.png", "map-url"),
                     }
                     ui.label(RichText::new("Login").color(pal.muted));

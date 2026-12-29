@@ -144,6 +144,15 @@ fn nothing_lies_over_anything_on_the_canvas_of_an_example() {
         if name == "bruges_live.ographis" {
             shot(&mut h, "0975-bruges-apart");
         }
+        // Each model was opened in a copy of the examples of its own, which is not needed after.
+        let copy =
+            h.state().path.clone().and_then(|p| {
+                p.ancestors().find(|a| a.file_name().is_some_and(|n| n.to_string_lossy().starts_with("og-gui-examples-"))).map(|a| a.to_path_buf())
+            });
+        drop(h);
+        if let Some(dir) = copy {
+            let _ = std::fs::remove_dir_all(dir);
+        }
     }
 }
 

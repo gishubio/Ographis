@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.5. Written by og schema.",
+  "description": "A model of Ographis 0.97.6. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -142,6 +142,7 @@
             "VoronoiDiagrammer",
             "FeatureCreator",
             "GridCreator",
+            "GridAggregator",
             "GeometryRemover",
             "CrsSetter",
             "Force2D",
@@ -208,6 +209,7 @@
             "CloudMasker",
             "SpectralIndex",
             "TemporalComposite",
+            "BandPicture",
             "TopologyChecker",
             "SliverEliminator",
             "LineMerger",
@@ -236,7 +238,9 @@
             "GameEngineExporter",
             "SplatMaker",
             "PlaceFetcher",
+            "GtfsDepartures",
             "H3Indexer",
+            "Junction",
             "CartogramMaker",
             "BuildingGeneralizer",
             "FeatureDisplacer",
@@ -370,6 +374,10 @@
                     "description": "the name of one attribute of the stream on the port. With a stream connected to Paths: the attribute with the path of each file to read, such as _file from HTTP request. The file or folder above is then not used",
                     "default": "_file"
                   },
+                  "grids_by": {
+                    "title": "Grids apart, named by",
+                    "description": "the name of one attribute of the stream on the port. With a stream on Paths: the grid of each file kept apart, as pictures over time named by this attribute, such as the month of each, for Contour lines and Draw map to take one by one. Empty: put together into one, as tiles"
+                  },
                   "web_as": {
                     "title": "The address is",
                     "description": "one of the values in choices, as a string. A service is read through its own pages, and only what reaches into a rectangle when one is set: OGC API Features (/collections), WFS, or an ArcGIS FeatureServer. A WCS gives its coverages as rasters, read within the rectangle. A GeoTIFF (.tif) and a COPC point cloud (.copc.laz) are read where they are: only the rectangle, and a GeoTIFF from its overviews when read coarser",
@@ -440,7 +448,7 @@
                   },
                   "duckdb_sql": {
                     "title": "Query",
-                    "description": "a string. In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read"
+                    "description": "a string. In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20, and with no file chosen on nothing at all, such as a row for each month from range(DATE '1979-01-01', DATE '2026-12-01', INTERVAL 1 MONTH). A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read"
                   },
                   "zip_file": {
                     "title": "File in the zip",
@@ -5645,6 +5653,63 @@
           "if": {
             "properties": {
               "type": {
+                "const": "GridAggregator"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "shape": {
+                    "title": "Shape",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "square",
+                          "hexagon"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "square"
+                  },
+                  "size": {
+                    "title": "Size",
+                    "description": "a string. The side of a square, or the width of a hexagon from side to side, in the units of the coordinate system. Squares start at multiples of it, so 1000 fits the squares of 1 km of SCB",
+                    "default": "1000"
+                  },
+                  "group_by": {
+                    "title": "Cells for each",
+                    "description": "names of attributes of the stream on the port: a list of strings, or one string separated by commas. Cells of their own for each value, such as the municipality: a cell on a border becomes one for each side. Empty: one cell for all points in it"
+                  },
+                  "count": {
+                    "title": "Count attribute",
+                    "description": "a string. How many points each cell holds. Empty adds none",
+                    "default": "count"
+                  },
+                  "figures": {
+                    "title": "Figures of attributes",
+                    "description": "text over several lines, such as SQL, with {attribute} put in from the stream on the port. One attribute a line with what to give of it, such as people: sum or income: median, mean. As in Aggregate: sum, min, max, mean, median, a percentile such as p90, distinct, first or list. Each becomes an attribute, as people_sum"
+                  },
+                  "weight": {
+                    "title": "Middle weighed by",
+                    "description": "the name of one attribute of the stream on the port. The middle of the points of each cell weighed by this, such as the people: where they live on average, a good place to start a journey from. Empty: each point the same"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "GeometryRemover"
               }
             }
@@ -6332,7 +6397,7 @@
                 "properties": {
                   "url": {
                     "title": "STAC API",
-                    "description": "a string. The address of the catalogue, such as https://earth-search.aws.element84.com/v1. /search is added"
+                    "description": "a string. The address of the catalogue, such as https://earth-search.aws.element84.com/v1 or https://planetarycomputer.microsoft.com/api/stac/v1. /search is added"
                   },
                   "collections": {
                     "title": "Collections",
@@ -7305,6 +7370,7 @@
                       {
                         "enum": [
                           "osm",
+                          "openfreemap",
                           "own"
                         ]
                       },
@@ -7972,6 +8038,23 @@
                   "multiples_columns": {
                     "title": "Maps across",
                     "description": "a string. Empty: as many as make a square"
+                  },
+                  "multiples_order": {
+                    "title": "In the order",
+                    "description": "one of the values in choices, as a string. Of the values: by name, numbers by their size, or as they first come in the layer, such as a Tuesday before a Sunday",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "name",
+                          "data"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "name"
                   },
                   "atlas_by": {
                     "title": "A page for each feature, named by",
@@ -11472,6 +11555,10 @@
                   "reach": {
                     "title": "As far as",
                     "description": "a string. Cells farther than this from every point are left empty. Empty: no limit. The triangles reach only between the points"
+                  },
+                  "each": {
+                    "title": "A raster for each",
+                    "description": "the name of one attribute of the stream on the port. Such as the hour of a forecast: a raster for each of its values, all on the same cells, as pictures over time that Contour lines and Draw map take one by one. Empty: one raster of all the points"
                   }
                 }
               }
@@ -11807,6 +11894,93 @@
                       }
                     ],
                     "default": "all"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "BandPicture"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "red": {
+                    "title": "Red from",
+                    "description": "a string. The band shown in red, by its name or number: red for natural colours, nir for false colours",
+                    "default": "red"
+                  },
+                  "green": {
+                    "title": "Green from",
+                    "description": "a string. Such as green, or red for false colours",
+                    "default": "green"
+                  },
+                  "blue": {
+                    "title": "Blue from",
+                    "description": "a string. Such as blue, or green for false colours",
+                    "default": "blue"
+                  },
+                  "stretch": {
+                    "title": "Stretch",
+                    "description": "one of the values in choices, as a string. How the values become light: the darkest and lightest cells left out, or values given, such as reflectance from 0 to 0.3",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "percent",
+                          "range"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "percent"
+                  },
+                  "low": {
+                    "title": "Low",
+                    "description": "a string. In percent of the cells darkest, which become black; or the value that does",
+                    "default": "1"
+                  },
+                  "high": {
+                    "title": "High",
+                    "description": "a string. In percent of the cells, those above become white; or the value that does",
+                    "default": "99"
+                  },
+                  "together": {
+                    "title": "Stretch the bands",
+                    "description": "one of the values in choices, as a string. Together keeps a grey grey; apart makes each band use all of its range",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "together",
+                          "apart"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "together"
+                  },
+                  "gamma": {
+                    "title": "Gamma",
+                    "description": "a string. Above 1 lightens the dark parts, as reflectance is mostly low; 1 leaves it",
+                    "default": "1.2"
+                  },
+                  "saturation": {
+                    "title": "Colour strength",
+                    "description": "a string. In percent: 0 is grey, 100 as it is, more is stronger",
+                    "default": "100"
                   }
                 }
               }
@@ -13199,6 +13373,63 @@
           "if": {
             "properties": {
               "type": {
+                "const": "GtfsDepartures"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "title": "GTFS",
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The timetables as a .zip, such as GTFS Sverige 2 from Trafiklab, or a folder with stops.txt, trips.txt and stop_times.txt"
+                  },
+                  "date": {
+                    "title": "Day",
+                    "description": "a string. Such as 2026-11-10. Trips of the day before that run past midnight count too. Empty: today"
+                  },
+                  "from": {
+                    "title": "From",
+                    "description": "a string. The departures from this time of the day",
+                    "default": "07:00"
+                  },
+                  "to": {
+                    "title": "To",
+                    "description": "a string. Up to this time, not with it. 24:00 for the whole day",
+                    "default": "19:00"
+                  },
+                  "by": {
+                    "title": "Count at",
+                    "description": "one of the values in choices, as a string.",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "station",
+                          "stop"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "station"
+                  },
+                  "modes": {
+                    "title": "Modes",
+                    "description": "a string. Only these, such as bus or rail, tram: tram, metro, rail, bus, coach, ferry, aerial, funicular, taxi or other. Empty: all"
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
                 "const": "H3Indexer"
               }
             }
@@ -13237,6 +13468,23 @@
                     "default": "attribute"
                   }
                 }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "Junction"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {}
               }
             }
           }
@@ -15085,6 +15333,22 @@
                     "title": "Coordinate system",
                     "description": "a coordinate system, such as \"EPSG:3006\". Of what comes out. OpenStreetMap is in WGS 84",
                     "default": "EPSG:3006"
+                  },
+                  "meta": {
+                    "title": "When edited",
+                    "description": "one of the values in choices, as a string. Adds edited (the date and time of the last edit, in UTC), edited_year, version (how many times it has been edited) and changeset. Who edited it is not fetched",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "",
+                          "edited"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ]
                   },
                   "server": {
                     "title": "Overpass server",

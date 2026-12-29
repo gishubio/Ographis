@@ -21,7 +21,7 @@ og run examples/skaraborg.ographis            the same model from the command li
 > Ographis is written by Claude, guided by human GIS expertise. It is not feature complete
 > or polished, and parts of it are thinly documented.
 >
-> **How it is tested.** More than 500 automatic tests, on Linux: whole models, reading and
+> **How it is tested.** More than 900 automatic tests, on Linux: whole models, reading and
 > writing every format, PostGIS, and the graphical program itself. GitHub runs those of the
 > engine and the formats on every push, and all of them run before each release. What they
 > do not cover yet:
@@ -172,6 +172,7 @@ run as they did, and its settings are taken over the first time Ographis starts.
 | `SECURITY.md` | How to tell about a security hole, and how the libraries Ographis is built from are checked. |
 | `.github/` | Templates for issues and pull requests, and a check that builds and tests on Linux. |
 | `LICENSE-MIT`, `LICENSE-APACHE` | Ographis's licence: MIT or Apache 2.0, as you choose. |
+| `crates/og-gui/assets/brand/`, `tools/make_icons.py` | The icon of Ographis and the picture of its About window, drawn as SVG. The script makes the PNG and the Windows icon from them. |
 | `THIRD-PARTY-LICENSES.md`, `tools/third_party.py` | The libraries and the font Ographis is built with, and their licences. The script writes the file again when the dependencies change. |
 
 ## Licence

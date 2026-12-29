@@ -4027,7 +4027,8 @@ fn a_map_has_a_frame_line_styles_and_is_written_as_shapes() {
     // A layer for each layer of the map, with its name or that of its stream, its labels,
     // and the frame, in the order they are drawn: the top row of the form last.
     let names: Vec<&str> = pic.layers.iter().map(|s| s.as_str()).collect();
-    assert_eq!(names, ["Background", "Water", "Input", "Input labels", "Water labels", "Frame and legend"]);
+    // The grid apart, under the frame and the legend.
+    assert_eq!(names, ["Background", "Water", "Input", "Input labels", "Water labels", "Grid", "Frame and legend"]);
     let pdf = std::fs::read(dir.join("out/map.pdf")).unwrap();
     let text = String::from_utf8_lossy(&pdf);
     assert!(pdf.starts_with(b"%PDF-1.5"));

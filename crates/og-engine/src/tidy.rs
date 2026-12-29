@@ -72,7 +72,9 @@ pub fn tidy(ws: &mut Workspace) -> Result<()> {
                 e[2] = e[2].max(dx + *cw as f64 * WIDER);
                 e[3] = e[3].max(dy + *ch as f64 + COMMENT_LINE);
             }
-            e
+            // In whole points, out from the node, so that places stay whole and a model laid
+            // out once is laid out the same again.
+            [e[0].floor(), e[1].floor(), e[2].ceil(), e[3].ceil()]
         })
         .collect();
     let xs: Vec<f64> = ws.nodes.iter().map(|n| n.x).collect();

@@ -80,7 +80,11 @@ fn open(name: &str, shown: &str) -> Result<Dataset> {
     og_engine::web::check_offline(name)?;
     // OGC API Features a hundred features a page rather than a thousand, so that a page of
     // large areas, such as those of a geological map, is not too long an answer to come whole.
-    let options: &[&str] = if name.starts_with("OAPIF:") { &["PAGE_SIZE=100"] } else { &[] };
+    // The features are asked for in longitude and latitude, the coordinates every such
+    // service must give: some that also give their own projected system, such as SGU's in
+    // SWEREF 99 TM, turn its axes the other way than GDAL, so that a rectangle to read
+    // within finds nothing.
+    let options: &[&str] = if name.starts_with("OAPIF:") { &["PAGE_SIZE=100", "CRS=OGC:CRS84"] } else { &[] };
     Dataset::open_ex(
         name,
         DatasetOptions {

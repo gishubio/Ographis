@@ -157,14 +157,35 @@ pub(super) fn run_contours(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Out
         Some("stronger") => 8,
         _ => 0,
     };
-    let smoothed;
-    let grid = if times > 0 {
-        smoothed = crate::tanaka::smooth(grid, times);
-        &smoothed
-    } else {
-        grid
+    let one = |grid: &Grid| -> Result<Table> {
+        if times > 0 {
+            b.contours(&crate::tanaka::smooth(grid, times), interval, base, areas, &name)
+        } else {
+            b.contours(grid, interval, base, areas, &name)
+        }
     };
-    let t = b.contours(grid, interval, base, areas, &name)?;
+    // Pictures over time, such as a raster for each hour of a forecast: the lines of each,
+    // with its time in the attribute time, for Draw map to draw a frame of each.
+    if let Some(series) = heights.series.as_deref().filter(|s| s.len() > 1) {
+        let mut tables = Vec::with_capacity(series.len());
+        for (k, g) in series.iter().enumerate() {
+            if !ctx.gate.going() {
+                return err(crate::model::STOPPED);
+            }
+            (ctx.progress)("rasters", k as u64, Some(series.len() as u64));
+            let mut t = one(g)?;
+            let time = g.meta.time.clone().unwrap_or_else(|| (k + 1).to_string());
+            t.fields.insert(0, crate::model::Field::new("time", crate::model::FieldType::Text));
+            for f in t.features.iter_mut() {
+                f.attrs.insert(0, Value::Text(time.clone()));
+            }
+            tables.push(std::sync::Arc::new(t));
+        }
+        let all = (*merge_tables(tables, None, "rasters", &mut ctx.notes)?).clone();
+        ctx.notes.info(format!("{} {} of {} rasters, each with its time", fmt_count(all.len() as u64), if areas { "areas" } else { "lines" }, series.len()));
+        return Ok(vec![("Contours".into(), all)]);
+    }
+    let t = one(grid)?;
     ctx.notes.info(format!("{} {}", fmt_count(t.len() as u64), if areas { "areas" } else { "lines" }));
     Ok(vec![("Contours".into(), t)])
 }
@@ -319,7 +340,6 @@ pub(super) const CALC_PARAMS: &[ParamSpec] = &[
 ];
 
 pub(super) fn run_raster_calculator(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
-    use rayon::prelude::*;
     let parts: Vec<std::sync::Arc<Table>> = ctx.parts.iter().filter(|x| x.port == "Rasters").map(|x| x.table.clone()).collect();
     if parts.is_empty() {
         return err("Connect the rasters to Rasters. The first is A in the expression, the second B, and so on.");
@@ -335,6 +355,41 @@ pub(super) fn run_raster_calculator(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> 
         };
         grids.push(g.clone());
     }
+    // Pictures over time in A, such as a grid for each month: each counted with the others,
+    // and the result pictures over time too, with the same times.
+    if let Some(series) = parts[0].series.as_deref().filter(|s| s.len() > 1) {
+        let mut out = Vec::with_capacity(series.len());
+        for (n, a) in series.iter().enumerate() {
+            if !ctx.gate.going() {
+                return err(crate::model::STOPPED);
+            }
+            (ctx.progress)("rasters", n as u64, Some(series.len() as u64));
+            let mut these = grids.clone();
+            these[0] = a.clone();
+            let mut g = calculate(p, these, ctx)?;
+            g.meta.time = a.meta.time.clone();
+            out.push(g);
+        }
+        let empty = out.iter().filter(|g| g.range().is_none()).count();
+        ctx.notes.info(format!("{} rasters, one for each of A", out.len()));
+        if empty > 0 {
+            ctx.notes.warn(format!("{} of them have every cell empty.", empty));
+        }
+        return Ok(vec![("Raster".into(), super::remote::series_table(out, &[]))]);
+    }
+    let g = calculate(p, grids, ctx)?;
+    let (w, h) = (g.width, g.height);
+    match g.range() {
+        Some((lo, hi)) => ctx.notes.info(format!("{} × {} cells from {} to {}", w, h, short(lo), short(hi))),
+        None => ctx.notes.warn("Every cell of the result is empty. An empty cell in any raster makes the result empty, unless Count as 0 is chosen."),
+    }
+    Ok(vec![("Raster".into(), g.into_table())])
+}
+
+/// The expression counted on the cells of A, with the other rasters read at the middle of
+/// each cell of A.
+fn calculate(p: &P, mut grids: Vec<Grid>, ctx: &mut NodeCtx) -> Result<Grid> {
+    use rayon::prelude::*;
     // The others in the coordinate system of A.
     let crs = grids[0].crs;
     for (k, grid) in grids.iter_mut().enumerate().skip(1) {
@@ -449,11 +504,7 @@ pub(super) fn run_raster_calculator(p: &P, _inp: &Inputs, ctx: &mut NodeCtx) -> 
         geotransform: [t[0] + c0 as f64 * t[1], t[1], 0.0, t[3] + r0 as f64 * t[5], 0.0, t[5]],
         crs,
     };
-    match g.range() {
-        Some((lo, hi)) => ctx.notes.info(format!("{} × {} cells from {} to {}", w, h, short(lo), short(hi))),
-        None => ctx.notes.warn("Every cell of the result is empty. An empty cell in any raster makes the result empty, unless Count as 0 is chosen."),
-    }
-    Ok(vec![("Raster".into(), g.into_table())])
+    Ok(g)
 }
 
 /// The tools of this module, for the registry in mod.rs.

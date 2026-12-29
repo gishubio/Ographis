@@ -608,7 +608,8 @@ fn suggested(src: &Dataset, to: u32) -> Result<([f64; 6], usize, usize)> {
 }
 
 /// A grid of values in another coordinate system, with the values between cells taken
-/// from the four nearest. Cells outside the grid get no value.
+/// from the four nearest, or for classes, such as land cover, the value of the nearest cell:
+/// a class between two others is no class. Cells outside the grid get no value.
 pub fn warp_grid(g: &og_engine::model::Grid, to: u32) -> Result<og_engine::model::Grid> {
     let from = g.crs.ok_or_else(|| GbError("The grid has no coordinate system and cannot be reprojected.".into()))?;
     if from == to {
@@ -622,7 +623,30 @@ pub fn warp_grid(g: &og_engine::model::Grid, to: u32) -> Result<og_engine::model
     }
     let dst = mem_dataset::<f32>(w, h, &[vec![f32::NAN; w * h]], gt, to)?;
     dst.rasterband(1).and_then(|mut b| b.set_no_data_value(Some(f64::NAN))).map_err(|e| GbError(format!("Cannot mark the cells without a value: {}", e)))?;
-    gdal::raster::reproject(&src, &dst).map_err(|e| GbError(format!("Cannot reproject the grid: {}", e)))?;
+    let alg = if og_engine::rasterlook::grid_info(g).classes.is_some() {
+        gdal_sys::GDALResampleAlg::GRA_NearestNeighbour
+    } else {
+        gdal_sys::GDALResampleAlg::GRA_Bilinear
+    };
+    // SAFETY: both datasets are open for the call, and the null arguments mean their own
+    // coordinate systems and no options.
+    let rv = unsafe {
+        gdal_sys::GDALReprojectImage(
+            src.c_dataset(),
+            std::ptr::null(),
+            dst.c_dataset(),
+            std::ptr::null(),
+            alg,
+            0.0,
+            0.125,
+            None,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    if rv != gdal_sys::CPLErr::CE_None {
+        return Err(GbError(format!("Cannot reproject the grid: {}", crate::last_gdal_error().unwrap_or_default())));
+    }
     let values = dst
         .rasterband(1)
         .and_then(|b| b.read_as::<f32>((0, 0), (w, h), (w, h), None))
@@ -940,6 +964,23 @@ fn contours_at(g: &og_engine::model::Grid, interval: f64, base: f64, at: Option<
                 f.attrs.remove(i);
             }
         }
+        // Each area spans one interval: GDAL gives the lowest the base as its lower limit
+        // and the highest the base far above, however far the values are from it, so that
+        // values from 6 to 8 would be an area from 0 to 8.
+        if let (true, None, Some(mi), Some(ma)) = (areas, at, t.field_index(&lo), t.field_index(&hi)) {
+            for f in t.features.iter_mut() {
+                if let (Some(a), Some(b)) = (f.attrs[mi].as_f64(), f.attrs[ma].as_f64()) {
+                    if b - a > interval * 1.0001 {
+                        let level = |v: f64| base + ((v - base) / interval).round() * interval;
+                        // The limit that lies on a level is the true one; the other is one
+                        // interval from it.
+                        let (a, b) = if (a - level(a)).abs() < 1e-9 && a != base { (a, a + interval) } else { (b - interval, b) };
+                        f.attrs[mi] = og_engine::Value::Real(a);
+                        f.attrs[ma] = og_engine::Value::Real(b);
+                    }
+                }
+            }
+        }
     }
     t
 }
@@ -996,6 +1037,32 @@ pub fn polygonize(g: &og_engine::model::Grid, name: &str, eight: bool) -> Result
 
 #[cfg(test)]
 mod tests {
+
+    /// A grid of classes, such as land cover, keeps its classes when it is reprojected: the
+    /// nearest cell, not a value between two classes that is no class at all.
+    #[test]
+    fn classes_are_reprojected_by_the_nearest_cell() {
+        let (w, h) = (60, 40);
+        let values: Vec<f32> = (0..w * h).map(|i| [10.0, 30.0, 80.0][(i % w) / 20]).collect();
+        let g = og_engine::model::Grid {
+            bands: Vec::new(),
+            meta: Default::default(),
+            width: w,
+            height: h,
+            values,
+            geotransform: [13.0, 0.001, 0.0, 58.6, 0.0, -0.001],
+            crs: Some(4326),
+        };
+        let out = super::warp_grid(&g, 3006).unwrap();
+        let mut seen: Vec<f32> = out.values.iter().copied().filter(|v| v.is_finite()).collect();
+        seen.sort_by(f32::total_cmp);
+        seen.dedup();
+        assert_eq!(seen, [10.0, 30.0, 80.0]);
+        // Heights still go between the cells.
+        let heights = og_engine::model::Grid { values: (0..w * h).map(|i| (i % w) as f32 * 1.37).collect(), ..g };
+        let out = super::warp_grid(&heights, 3006).unwrap();
+        assert!(out.values.iter().any(|v| v.is_finite() && (v / 1.37).fract().abs() > 0.05));
+    }
     use super::*;
 
     #[test]

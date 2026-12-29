@@ -1,0 +1,430 @@
+{
+  "format": "ographis/1",
+  "description": "Central London as OpenStreetMap has it, each building by when it was last edited: a film in which the buildings light up one by one at the time of their last edit, from 2010 to today, and a poster of them all coloured by the year. OpenStreetMap download fetches the time of the last edit with When edited. From an Overpass server, so it needs the internet; a large rectangle takes a while.",
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "528000"
+    },
+    {
+      "name": "ymin",
+      "value": "178700"
+    },
+    {
+      "name": "xmax",
+      "value": "534000"
+    },
+    {
+      "name": "ymax",
+      "value": "182940"
+    },
+    {
+      "name": "max_km2",
+      "value": "30"
+    },
+    {
+      "name": "overpass",
+      "value": "https://overpass-api.de/api/interpreter"
+    },
+    {
+      "name": "from",
+      "value": "2010-01-01"
+    },
+    {
+      "name": "frames",
+      "value": "200"
+    },
+    {
+      "name": "fps",
+      "value": "20"
+    },
+    {
+      "name": "breaks",
+      "value": "2014, 2018, 2021, 2023, 2025"
+    },
+    {
+      "name": "film_width",
+      "value": "1920"
+    },
+    {
+      "name": "note_city",
+      "value": "532400 181300"
+    },
+    {
+      "name": "note_river",
+      "value": "530600 180300"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "27700",
+        "name": "Map"
+      },
+      "comment": "Central London, from Westminster to the City, in the British National Grid"
+    },
+    {
+      "id": "osm",
+      "type": "OsmDownloader",
+      "x": 262,
+      "y": 40,
+      "params": {
+        "what": [
+          "buildings",
+          "water"
+        ],
+        "meta": "edited",
+        "crs": "EPSG:27700",
+        "max_km2": "$(max_km2)",
+        "server": "$(overpass)"
+      },
+      "comment": "Every building and the water, with when each was last edited"
+    },
+    {
+      "id": "areas",
+      "type": "GeometryFilter",
+      "x": 537,
+      "y": 40,
+      "params": {},
+      "comment": "The buildings drawn as areas"
+    },
+    {
+      "id": "edits",
+      "type": "TimeShower",
+      "x": 812,
+      "y": 40,
+      "params": {
+        "shown_from": "edited",
+        "from": "$(from)",
+        "frames": "$(frames)",
+        "fade": "4"
+      },
+      "comment": "Each building comes at the time it was last edited, and stays: the frames are evenly spread over the years"
+    },
+    {
+      "id": "film",
+      "type": "MapRenderer",
+      "x": 1087,
+      "y": 40,
+      "params": {
+        "background": "colour",
+        "background_colour": "#0c0e13",
+        "crs": "EPSG:27700",
+        "margin": "0",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_place": "top-left",
+        "title_colour": "#f1ede4",
+        "subtitle_colour": "#b9b3a6",
+        "title_fill": "#0c0e13d8",
+        "title_line": "#fcd27d",
+        "legend": "bottom-left",
+        "legend_title": "Key",
+        "legend_fill": "#0c0e13e0",
+        "legend_line": "#fcd27d",
+        "scale_bar": "bottom-right",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "source": "© OpenStreetMap contributors, ODbL",
+        "size_as": "pixels",
+        "width": "$(film_width)",
+        "frames_by": "frame",
+        "title": "London, Edit by Edit",
+        "subtitle": "Each building of OpenStreetMap lights up when it was last edited",
+        "title_size": "44",
+        "subtitle_size": "17",
+        "layers": [
+          {
+            "from": "edits:Frames",
+            "name": "Year of the last edit",
+            "color_by": "edited_year",
+            "ramp": "#3b1c6e, #8a2a83, #d6456b, #f9845a, #fcd27d, #fffbe6",
+            "method": "breaks",
+            "breaks": "$(breaks)",
+            "stroke": "none",
+            "width": 0,
+            "legend": true,
+            "glow": "glow"
+          },
+          {
+            "from": "osm:water",
+            "name": "The Thames",
+            "fill": "#14223a",
+            "stroke": "#1f3554",
+            "width": 0.6,
+            "legend": false
+          }
+        ]
+      },
+      "comment": "A frame for each moment, the newest edits glowing"
+    },
+    {
+      "id": "mp4",
+      "type": "Writer",
+      "x": 1362,
+      "y": 40,
+      "params": {
+        "path": "out/london_edit_by_edit.mp4",
+        "fps": "$(fps)"
+      }
+    },
+    {
+      "id": "poster",
+      "type": "MapRenderer",
+      "x": 1087,
+      "y": 337,
+      "params": {
+        "background": "colour",
+        "background_colour": "#0c0e13",
+        "crs": "EPSG:27700",
+        "margin": "0",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_place": "top-left",
+        "title_colour": "#f1ede4",
+        "subtitle_colour": "#b9b3a6",
+        "title_fill": "#0c0e13d8",
+        "title_line": "#fcd27d",
+        "legend": "bottom-left",
+        "legend_title": "Key",
+        "legend_fill": "#0c0e13e0",
+        "legend_line": "#fcd27d",
+        "scale_bar": "bottom-right",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "source": "© OpenStreetMap contributors, ODbL",
+        "size_as": "print",
+        "print_mm": "420",
+        "print_dpi": "200",
+        "title": "London, Edit by Edit",
+        "subtitle": "Every building of central London in OpenStreetMap, by the year someone last edited it",
+        "title_size": "64",
+        "subtitle_size": "20",
+        "title_border": "double",
+        "legend_size": "130",
+        "notes": "$(note_city) The City: rebuilt again and again, and mapped as often\n$(note_river) The Thames",
+        "notes_size": "115",
+        "layers": [
+          {
+            "from": "areas:Area",
+            "name": "Year of the last edit",
+            "color_by": "edited_year",
+            "ramp": "#3b1c6e, #8a2a83, #d6456b, #f9845a, #fcd27d, #fffbe6",
+            "method": "breaks",
+            "breaks": "$(breaks)",
+            "stroke": "none",
+            "width": 0,
+            "legend": true
+          },
+          {
+            "from": "osm:water",
+            "name": "The Thames",
+            "fill": "#14223a",
+            "stroke": "#1f3554",
+            "width": 0.6,
+            "legend": false
+          }
+        ]
+      },
+      "comment": "A poster on A3 landscape: the last frame, at print size"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 1362,
+      "y": 220,
+      "params": {
+        "path": "out/london_edit_by_edit.png"
+      }
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 1362,
+      "y": 437,
+      "params": {
+        "path": "out/london_edit_by_edit.pdf",
+        "pdf_size": "a3",
+        "pdf_orientation": "landscape",
+        "pdf_title": "London, Edit by Edit"
+      }
+    },
+    {
+      "id": "years",
+      "type": "Aggregator",
+      "x": 537,
+      "y": 337,
+      "params": {
+        "group_by": "edited_year",
+        "count": "buildings"
+      },
+      "comment": "How many buildings were last edited each year"
+    },
+    {
+      "id": "table",
+      "type": "Writer",
+      "x": 812,
+      "y": 337,
+      "params": {
+        "path": "out/london_edit_by_edit.csv"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "osm",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "osm",
+        "buildings"
+      ],
+      "to": [
+        "areas",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Area"
+      ],
+      "to": [
+        "edits",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "edits",
+        "Frames"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "osm",
+        "water"
+      ],
+      "to": [
+        "film",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "film",
+        "Map"
+      ],
+      "to": [
+        "mp4",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Area"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "osm",
+        "water"
+      ],
+      "to": [
+        "poster",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "poster",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Area"
+      ],
+      "to": [
+        "years",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "years",
+        "Aggregated"
+      ],
+      "to": [
+        "table",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "OpenStreetMap, with when each was edited",
+      "x": -20,
+      "y": -96,
+      "w": 1052,
+      "h": 343,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "Film and poster",
+      "x": 1067,
+      "y": -66,
+      "w": 522,
+      "h": 643,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Buildings by year",
+      "x": 517,
+      "y": 231,
+      "w": 522,
+      "h": 246,
+      "color": "green",
+      "locked": true
+    }
+  ]
+}

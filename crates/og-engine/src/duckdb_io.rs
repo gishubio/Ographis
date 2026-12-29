@@ -115,6 +115,18 @@ pub fn query_file(file: &Path, sql: &str, crs_given: Option<u32>, limit: Option<
     read_from(&conn, file, None, Some(sql), crs_given, limit, notes)
 }
 
+/// A query that DuckDB runs on its own, with no file to read: on files it names itself, or
+/// on nothing, such as a row for each month from range(DATE '1979-01-01', DATE '2026-12-01',
+/// INTERVAL 1 MONTH). Relative paths in it are from `base_dir`, the folder of the model.
+pub fn query(sql: &str, base_dir: &Path, crs_given: Option<u32>, limit: Option<usize>, notes: &mut Notes) -> Result<Table> {
+    let here = Path::new("query");
+    let conn = Connection::open_in_memory().map_err(named(here))?;
+    offline(&conn, here)?;
+    let dir = base_dir.to_string_lossy().replace('\\', "/").replace('\'', "''");
+    conn.execute_batch(&format!("SET file_search_path = '{}';", dir)).map_err(named(here))?;
+    read_from(&conn, here, None, Some(sql), crs_given, limit, notes)
+}
+
 fn read_from(
     conn: &Connection,
     path: &Path,

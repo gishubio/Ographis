@@ -50,6 +50,13 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         hint: "With a stream connected to Paths: the attribute with the path of each file to read, such as _file from HTTP request. The file or folder above is then not used",
     },
     ParamSpec {
+        key: "grids_by",
+        label: "Grids apart, named by",
+        kind: ParamKind::Attribute("Paths"),
+        default: "",
+        hint: "With a stream on Paths: the grid of each file kept apart, as pictures over time named by this attribute, such as the month of each, for Contour lines and Draw map to take one by one. Empty: put together into one, as tiles",
+    },
+    ParamSpec {
         key: "web_as",
         label: "The address is",
         kind: ParamKind::Choice(WEB_SERVICES),
@@ -83,7 +90,7 @@ pub(super) const READER_PARAMS: &[ParamSpec] = &[
         label: "Query",
         kind: ParamKind::Text,
         default: "",
-        hint: "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20. A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read",
+        hint: "In place of a table: SQL that DuckDB runs, also on other files, such as SELECT * FROM read_parquet('buildings/*.parquet') WHERE height > 20, and with no file chosen on nothing at all, such as a row for each month from range(DATE '1979-01-01', DATE '2026-12-01', INTERVAL 1 MONTH). A geometry column comes with it. On a Parquet file the file is the table data, such as SELECT PULocationID, DOLocationID, count(*) AS trips FROM data GROUP BY ALL, which sums up a large file as it is read",
     },
     ParamSpec {
         key: "zip_file",
@@ -810,6 +817,17 @@ fn read_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx, remarks: &mut Option<Table
     // With a stream on Paths, the files it names, one for each feature.
     if inp.contains_key("Paths") {
         return run_file_reader(p, inp, ctx);
+    }
+    // A query of DuckDB with no file: it reads what it names itself, or makes its rows.
+    if let (None, Some(sql)) = (p.get("path").filter(|x| !x.trim().is_empty()), p.get("duckdb_sql").filter(|q| !q.trim().is_empty())) {
+        let mut notes = Notes::default();
+        let limit = p.get("limit").and_then(|l| l.trim().parse::<usize>().ok());
+        let t = crate::duckdb_io::query(&sql, ctx.base_dir, p.crs("crs")?, limit, &mut notes)?;
+        ctx.notes.info(format!("{} rows from the query", fmt_count(t.len() as u64)));
+        for w in notes.warnings {
+            ctx.notes.warn(w);
+        }
+        return Ok(vec![("Output".into(), t)]);
     }
     let mut sources = reader_sources(p, ctx.base_dir)?;
     let mut web_headers: Vec<(String, String)> = Vec::new();
@@ -1956,8 +1974,26 @@ pub(super) fn run_file_reader(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<
             if left_out.len() > 3 { ", …" } else { "" }
         ));
     }
-    // Grids: put together into one, as tiles of a raster.
+    // Grids: put together into one, as tiles of a raster, or kept apart as pictures over
+    // time, each named by its row.
     let grids: Vec<&crate::model::Grid> = parts.iter().filter_map(|t| t.grid.as_deref()).collect();
+    if let Some(by) = p.get("grids_by").filter(|b| !b.trim().is_empty()) {
+        let k = table.need_field(by.trim())?;
+        if grids.len() != parts.len() || grids.is_empty() {
+            return err(format!("Grids apart: not every file is a grid. Leave {} empty to read them as features.", by.trim()));
+        }
+        let apart: Vec<crate::model::Grid> = grids
+            .iter()
+            .zip(&origins)
+            .map(|(g, row)| {
+                let mut g = (*g).clone();
+                g.meta.time = Some(table.features[*row].attrs[k].to_text());
+                g
+            })
+            .collect();
+        ctx.notes.info(format!("{} grids apart, by {}", apart.len(), by.trim()));
+        return Ok(vec![("Output".into(), super::remote::series_table(apart, &[]))]);
+    }
     if !grids.is_empty() && grids.len() == parts.len() {
         if grids.len() == 1 {
             let mut t = parts.remove(0);

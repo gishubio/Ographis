@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+<defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3d7c97"/><stop offset="1" stop-color="#24526a"/></linearGradient>
+<clipPath id="r"><rect x="8" y="8" width="240" height="240" rx="54"/></clipPath></defs>
+<rect x="8" y="8" width="240" height="240" rx="54" fill="url(#sea)"/>
+<g clip-path="url(#r)">
+<g transform="translate(128 132) scale(0.88) translate(-128 -136)">
+<g fill="#5b9bb2"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(1.16) translate(20 26)"/></g>
+<g fill="#e9d9ae"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(1.05) translate(20 26)"/></g>
+<g fill="#5f8f4e"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(1.0) translate(20 26)"/></g>
+<g fill="#78a65a"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(0.76) translate(20 26)"/></g>
+<g fill="#97bd6c"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(0.54) translate(20 26)"/></g>
+<g fill="#bcd48a"><path d="M -96 16 C -100 -22 -72 -70 -22 -82 C 20 -90 62 -80 86 -52 C 106 -28 102 4 84 20 C 70 32 50 24 42 40 C 32 58 52 82 16 90 C -16 96 -42 78 -64 66 C -88 54 -94 40 -96 16 Z" transform="translate(128 136) translate(-20 -26) scale(0.33) translate(20 26)"/></g>
+<g transform="translate(108 106)"><path d="M 0 0 C -5 -11 -16 -18 -16 -31 A 16 16 0 1 1 16 -31 C 16 -18 5 -11 0 0 Z" fill="#a3175c" stroke="#fff6ee" stroke-width="4.5" stroke-linejoin="round"/><circle cx="0" cy="-31" r="6" fill="#fff6ee"/></g>
+</g></g></svg>

@@ -1,0 +1,7 @@
+route_id,agency_id,route_short_name,route_long_name,route_type
+T1,LT,1,Ekbacken – Hamnen,900
+B2,LT,2,Bergsjön – Bruket,700
+B3,LT,3,Solhöjden – Lunden,700
+B4,LT,4,Kyrkbyn – Skogsbrynet,700
+B5,LT,5,Mossen – Lasarettet,700
+R10,LT,10,Västby – Lindvik C – Östby,106

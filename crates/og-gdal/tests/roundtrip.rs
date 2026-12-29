@@ -4631,3 +4631,64 @@ fn a_large_geopackage_goes_through_a_chunk_at_a_time() {
     assert!(rows(&a) == rows(&w));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Points with a value for each hour, such as a forecast: a raster for each hour on the same
+/// cells, and the contours of each with its hour in time, as Draw map draws a frame of each.
+#[test]
+fn a_raster_and_contours_for_each_hour() {
+    let dir = tmp("each-hour");
+    let mut csv = String::from("hour;x;y;temp\n");
+    for hour in ["2026-12-28T06:00", "2026-12-28T07:00", "2026-12-28T08:00"] {
+        let warm = if hour.ends_with("08:00") { 6.0 } else { 0.0 };
+        for i in 0..36 {
+            let (x, y) = (319_000.0 + (i % 6) as f64 * 1000.0, 6_400_000.0 + (i / 6) as f64 * 1000.0);
+            csv.push_str(&format!("{};{};{};{}\n", hour, x, y, (x - 319_000.0) / 1000.0 + warm));
+        }
+    }
+    std::fs::write(dir.join("forecast.csv"), csv).unwrap();
+    let ws = Workspace::from_json(
+        r#"{"nodes": [
+        {"id": "in", "type": "Reader", "params": {"path": "forecast.csv"}},
+        {"id": "pts", "type": "PointCreator", "params": {"x": "x", "y": "y", "crs": "EPSG:3006"}},
+        {"id": "each", "type": "PointInterpolator", "params": {"value": "temp", "method": "tin", "cell": "250", "each": "hour"}},
+        {"id": "bands", "type": "ContourGenerator", "params": {"interval": "2", "kind": "areas", "name": "temp"}},
+        {"id": "cut", "type": "RasterCalculator", "params": {"expression": "if(A > 8, null, A * 10)"}}],
+      "edges": [
+        {"from": ["in", "Output"], "to": ["pts", "Input"]},
+        {"from": ["pts", "Points"], "to": ["each", "Points"]},
+        {"from": ["each", "Raster"], "to": ["bands", "Heights"]},
+        {"from": ["each", "Raster"], "to": ["cut", "Rasters"]}]}"#,
+    )
+    .unwrap();
+    let r = run(&ws, Some(&GdalBackend::new()), &dir);
+    for l in &r.log {
+        println!("{:?} {}", l.level, l.msg);
+    }
+    assert_eq!(r.errors, 0);
+    let rasters = r.output("each", "Raster").unwrap();
+    let series = rasters.series.clone().unwrap();
+    assert_eq!(series.len(), 3);
+    assert_eq!(series[2].meta.time.as_deref(), Some("2026-12-28T08:00"));
+    assert!(series.iter().all(|g| (g.width, g.height, g.geotransform) == (series[0].width, series[0].height, series[0].geotransform)));
+    let (lo, hi) = series[2].range().unwrap();
+    assert!((lo - 6.0).abs() < 0.2 && (hi - 11.0).abs() < 0.2, "{} {}", lo, hi);
+    let bands = r.output("bands", "Contours").unwrap();
+    let hours: std::collections::BTreeSet<String> = col(bands, "time").iter().map(|v| v.to_text()).collect();
+    assert_eq!(hours.into_iter().collect::<Vec<_>>(), ["2026-12-28T06:00", "2026-12-28T07:00", "2026-12-28T08:00"]);
+    // The warm hour has bands from 6 up, the others from 0.
+    let lowest = |hour: &str| {
+        let (ti, mi) = (bands.field_index("time").unwrap(), bands.field_index("temp_min").unwrap());
+        bands.features.iter().filter(|f| f.attrs[ti].to_text() == hour).filter_map(|f| f.attrs[mi].as_f64()).fold(f64::MAX, f64::min)
+    };
+    assert_eq!((lowest("2026-12-28T06:00"), lowest("2026-12-28T08:00")), (0.0, 6.0));
+    // The raster calculator counts each hour apart, and keeps the hours.
+    let cut = r.output("cut", "Raster").unwrap().series.clone().unwrap();
+    assert_eq!(cut.iter().map(|g| g.meta.time.clone().unwrap()).collect::<Vec<_>>(), ["2026-12-28T06:00", "2026-12-28T07:00", "2026-12-28T08:00"]);
+    let (lo, hi) = cut[2].range().unwrap();
+    assert!((lo - 61.0).abs() < 2.0 && hi <= 80.0, "{} {}", lo, hi);
+    // The warm hour loses its cells above 8; the cold one keeps them all.
+    assert!(cut[2].values.iter().any(|v| v.is_nan()) && !cut[0].values.iter().any(|v| v.is_nan()));
+    // Each area spans one interval, the lowest and the highest too.
+    let (mi, ma) = (bands.field_index("temp_min").unwrap(), bands.field_index("temp_max").unwrap());
+    assert!(bands.features.iter().all(|f| f.attrs[ma].as_f64().unwrap() - f.attrs[mi].as_f64().unwrap() == 2.0));
+}

@@ -559,6 +559,14 @@ impl App {
             });
             ui.add_space(6.0);
             if !parts {
+                if let Some(picture) = crate::brand::about_picture(ctx) {
+                    ui.add(
+                        egui::Image::new(&picture)
+                            .fit_to_exact_size(egui::vec2(380.0, 150.0))
+                            .alt_text("Hills in contour bands, a river, a village and a lighthouse by the sea, with a map"),
+                    );
+                    ui.add_space(8.0);
+                }
                 ui.label(RichText::new("Ographis").font(theme::strong(24.0)).color(pal.ink));
                 ui.label(RichText::new(format!("Version {}", App::version())).font(theme::strong(15.0)));
                 ui.label(RichText::new(format!("Built {}", env!("OGRAPHIS_BUILT"))).color(pal.muted));

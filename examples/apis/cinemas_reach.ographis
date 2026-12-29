@@ -1,0 +1,1656 @@
+{
+  "format": "ographis/1",
+  "description": "How long it takes to get to a cinema by public transport from where people live in Västra Götaland, on a Friday at 18:00 and a Sunday at 14:00, and how many inhabitants of each municipality reach one within 30, 60 and 90 minutes. The inhabitants come from the squares of 1 km of SCB, put together into cells of cell_m metres; each cell starts its journeys where its inhabitants live on average, and asks OpenTripPlanner 2.10 with planConnection about the nearest cinemas of OpenStreetMap. With cells of 2 km that is tens of thousands of trips, which take a while from an OpenTripPlanner of your own; the answers are kept in http-cache, so a second run is quick, and cinemas_transit_vs_car in the same folder uses the same answers. Set the variable otp to your OpenTripPlanner, and the dates to days its timetables cover.",
+  "variables": [
+    {
+      "name": "otp",
+      "value": "http://localhost:8080"
+    },
+    {
+      "name": "overpass",
+      "value": "https://overpass-api.de/api/interpreter"
+    },
+    {
+      "name": "population",
+      "value": "https://geodata.scb.se/geoserver/stat/wfs?service=WFS&typeName=stat:befolkning_1km_2025"
+    },
+    {
+      "name": "areas",
+      "value": "https://geodata.scb.se/geoserver/stat/wfs?service=WFS&typeName=stat:DeSO_2025"
+    },
+    {
+      "name": "county",
+      "value": "14"
+    },
+    {
+      "name": "xmin",
+      "value": "250000"
+    },
+    {
+      "name": "ymin",
+      "value": "6320000"
+    },
+    {
+      "name": "xmax",
+      "value": "500000"
+    },
+    {
+      "name": "ymax",
+      "value": "6590000"
+    },
+    {
+      "name": "cell_m",
+      "value": "2000"
+    },
+    {
+      "name": "nearest",
+      "value": "2"
+    },
+    {
+      "name": "friday",
+      "value": "2026-11-13T18:00:00+01:00"
+    },
+    {
+      "name": "sunday",
+      "value": "2026-11-15T14:00:00+01:00"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rectangle",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 60,
+      "params": {
+        "kind": "polygon",
+        "crs": "3006",
+        "name": "Area",
+        "coordinates": "$(xmin) $(ymin) $(xmax) $(ymin) $(xmax) $(ymax) $(xmin) $(ymax) $(xmin) $(ymin)"
+      },
+      "comment": "The rectangle around the county, in SWEREF 99 TM"
+    },
+    {
+      "id": "population",
+      "type": "Reader",
+      "x": 0,
+      "y": 300,
+      "params": {
+        "within": "rectangle",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "within_crs": "EPSG:3006",
+        "keep_download": "true",
+        "path": "$(population)"
+      },
+      "comment": "Inhabitants in squares of 1 km, from the open data of SCB"
+    },
+    {
+      "id": "areas",
+      "type": "Reader",
+      "x": 0,
+      "y": 615,
+      "params": {
+        "within": "rectangle",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "within_crs": "EPSG:3006",
+        "keep_download": "true",
+        "path": "$(areas)"
+      },
+      "comment": "DeSO of SCB: each knows its county and municipality"
+    },
+    {
+      "id": "people_points",
+      "type": "CenterPointReplacer",
+      "x": 275,
+      "y": 300,
+      "params": {
+        "mode": "centroid"
+      }
+    },
+    {
+      "id": "in_area",
+      "type": "SpatialJoiner",
+      "x": 550,
+      "y": 300,
+      "params": {
+        "relation": "within",
+        "mode": "first",
+        "attributes": "lanskod, kommunkod"
+      },
+      "comment": "The DeSO each square of 1 km lies in"
+    },
+    {
+      "id": "near_area",
+      "type": "SpatialJoiner",
+      "x": 550,
+      "y": 555,
+      "params": {
+        "relation": "near",
+        "distance": "1500",
+        "mode": "first",
+        "attributes": "lanskod, kommunkod"
+      },
+      "comment": "A square whose middle lies in the sea: the DeSO nearby"
+    },
+    {
+      "id": "in_county",
+      "type": "Tester",
+      "x": 825,
+      "y": 300,
+      "params": {
+        "test": "lanskod = '$(county)' AND beftotalt > 0"
+      },
+      "comment": "Inhabitants of the county"
+    },
+    {
+      "id": "cells",
+      "type": "GridAggregator",
+      "x": 1100,
+      "y": 300,
+      "params": {
+        "size": "$(cell_m)",
+        "group_by": "kommunkod",
+        "count": "",
+        "figures": "beftotalt: sum",
+        "weight": "beftotalt"
+      },
+      "comment": "Squares of cell_m metres, one for each municipality a square reaches into. Journeys start where its inhabitants live on average"
+    },
+    {
+      "id": "cell_values",
+      "type": "AttributeManager",
+      "x": 1375,
+      "y": 300,
+      "params": {
+        "create": [
+          {
+            "name": "people",
+            "value": "beftotalt_sum"
+          },
+          {
+            "name": "cell",
+            "value": "kommunkod || '_' || cell"
+          },
+          {
+            "name": "square",
+            "value": "'POLYGON((' || to_int(floor(middle_x / $(cell_m)) * $(cell_m)) || ' ' || to_int(floor(middle_y / $(cell_m)) * $(cell_m)) || ', ' || to_int(floor(middle_x / $(cell_m)) * $(cell_m) + $(cell_m)) || ' ' || to_int(floor(middle_y / $(cell_m)) * $(cell_m)) || ', ' || to_int(floor(middle_x / $(cell_m)) * $(cell_m) + $(cell_m)) || ' ' || to_int(floor(middle_y / $(cell_m)) * $(cell_m) + $(cell_m)) || ', ' || to_int(floor(middle_x / $(cell_m)) * $(cell_m)) || ' ' || to_int(floor(middle_y / $(cell_m)) * $(cell_m) + $(cell_m)) || ', ' || to_int(floor(middle_x / $(cell_m)) * $(cell_m)) || ' ' || to_int(floor(middle_y / $(cell_m)) * $(cell_m)) || '))'"
+          }
+        ]
+      },
+      "comment": "The square as text, for the maps: the middle lies within it"
+    },
+    {
+      "id": "municipality",
+      "type": "ValueMapper",
+      "x": 1650,
+      "y": 300,
+      "params": {
+        "attribute": "kommunkod",
+        "map": [
+          [
+            "1401",
+            "Härryda"
+          ],
+          [
+            "1402",
+            "Partille"
+          ],
+          [
+            "1407",
+            "Öckerö"
+          ],
+          [
+            "1415",
+            "Stenungsund"
+          ],
+          [
+            "1419",
+            "Tjörn"
+          ],
+          [
+            "1421",
+            "Orust"
+          ],
+          [
+            "1427",
+            "Sotenäs"
+          ],
+          [
+            "1430",
+            "Munkedal"
+          ],
+          [
+            "1435",
+            "Tanum"
+          ],
+          [
+            "1438",
+            "Dals-Ed"
+          ],
+          [
+            "1439",
+            "Färgelanda"
+          ],
+          [
+            "1440",
+            "Ale"
+          ],
+          [
+            "1441",
+            "Lerum"
+          ],
+          [
+            "1442",
+            "Vårgårda"
+          ],
+          [
+            "1443",
+            "Bollebygd"
+          ],
+          [
+            "1444",
+            "Grästorp"
+          ],
+          [
+            "1445",
+            "Essunga"
+          ],
+          [
+            "1446",
+            "Karlsborg"
+          ],
+          [
+            "1447",
+            "Gullspång"
+          ],
+          [
+            "1452",
+            "Tranemo"
+          ],
+          [
+            "1460",
+            "Bengtsfors"
+          ],
+          [
+            "1461",
+            "Mellerud"
+          ],
+          [
+            "1462",
+            "Lilla Edet"
+          ],
+          [
+            "1463",
+            "Mark"
+          ],
+          [
+            "1465",
+            "Svenljunga"
+          ],
+          [
+            "1466",
+            "Herrljunga"
+          ],
+          [
+            "1470",
+            "Vara"
+          ],
+          [
+            "1471",
+            "Götene"
+          ],
+          [
+            "1472",
+            "Tibro"
+          ],
+          [
+            "1473",
+            "Töreboda"
+          ],
+          [
+            "1480",
+            "Göteborg"
+          ],
+          [
+            "1481",
+            "Mölndal"
+          ],
+          [
+            "1482",
+            "Kungälv"
+          ],
+          [
+            "1484",
+            "Lysekil"
+          ],
+          [
+            "1485",
+            "Uddevalla"
+          ],
+          [
+            "1486",
+            "Strömstad"
+          ],
+          [
+            "1487",
+            "Vänersborg"
+          ],
+          [
+            "1488",
+            "Trollhättan"
+          ],
+          [
+            "1489",
+            "Alingsås"
+          ],
+          [
+            "1490",
+            "Borås"
+          ],
+          [
+            "1491",
+            "Ulricehamn"
+          ],
+          [
+            "1492",
+            "Åmål"
+          ],
+          [
+            "1493",
+            "Mariestad"
+          ],
+          [
+            "1494",
+            "Lidköping"
+          ],
+          [
+            "1495",
+            "Skara"
+          ],
+          [
+            "1496",
+            "Skövde"
+          ],
+          [
+            "1497",
+            "Hjo"
+          ],
+          [
+            "1498",
+            "Tidaholm"
+          ],
+          [
+            "1499",
+            "Falköping"
+          ]
+        ],
+        "result": "municipality",
+        "otherwise": "keep"
+      },
+      "comment": "The name of each municipality"
+    },
+    {
+      "id": "cells_4326",
+      "type": "Reprojector",
+      "x": 1925,
+      "y": 300,
+      "params": {
+        "crs": "EPSG:4326"
+      }
+    },
+    {
+      "id": "cell_coords",
+      "type": "AttributeManager",
+      "x": 2200,
+      "y": 300,
+      "params": {
+        "create": [
+          {
+            "name": "lat",
+            "value": "round($y, 6)"
+          },
+          {
+            "name": "lon",
+            "value": "round($x, 6)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cells_3006",
+      "type": "Reprojector",
+      "x": 2475,
+      "y": 300,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "cinemas",
+      "type": "OsmDownloader",
+      "x": 0,
+      "y": 1266,
+      "params": {
+        "what": "custom",
+        "filter": "[\"amenity\"=\"cinema\"]",
+        "max_km2": "90000",
+        "cut": "cut",
+        "crs": "EPSG:4326",
+        "server": "$(overpass)"
+      },
+      "comment": "Cinemas in OpenStreetMap within the rectangle, also just outside the county"
+    },
+    {
+      "id": "cinema_points",
+      "type": "CenterPointReplacer",
+      "x": 275,
+      "y": 1266,
+      "params": {
+        "mode": "inside"
+      },
+      "comment": "A cinema drawn as a building becomes a point"
+    },
+    {
+      "id": "cinema_coords",
+      "type": "AttributeManager",
+      "x": 550,
+      "y": 1266,
+      "params": {
+        "create": [
+          {
+            "name": "cinema",
+            "value": "coalesce(name, 'A cinema without a name')"
+          },
+          {
+            "name": "lat",
+            "value": "round($y, 6)"
+          },
+          {
+            "name": "lon",
+            "value": "round($x, 6)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "cinemas_3006",
+      "type": "Reprojector",
+      "x": 825,
+      "y": 1266,
+      "params": {
+        "crs": "EPSG:3006"
+      }
+    },
+    {
+      "id": "nearest",
+      "type": "NeighborFinder",
+      "x": 2750,
+      "y": 300,
+      "params": {
+        "count": "$(nearest)",
+        "attributes": "cinema, lat, lon",
+        "prefix": "to_",
+        "distance": "metres"
+      },
+      "comment": "The nearest cinemas as the crow flies: the quickest by public transport is nearly always one of them"
+    },
+    {
+      "id": "county_areas",
+      "type": "Tester",
+      "x": 275,
+      "y": 615,
+      "params": {
+        "test": "lanskod = '$(county)'"
+      }
+    },
+    {
+      "id": "municipalities",
+      "type": "Dissolver",
+      "x": 550,
+      "y": 826,
+      "params": {
+        "group_by": "kommunkod"
+      },
+      "comment": "The municipalities, for the borders on the maps"
+    },
+    {
+      "id": "twice",
+      "type": "Duplicator",
+      "x": 3470,
+      "y": 300,
+      "params": {
+        "count": "2",
+        "name": "occ"
+      },
+      "comment": "Each journey once for each occasion"
+    },
+    {
+      "id": "when",
+      "type": "AttributeManager",
+      "x": 3737,
+      "y": 300,
+      "params": {
+        "create": [
+          {
+            "name": "occasion",
+            "value": "CASE WHEN occ = 1 THEN 'Friday 18:00' ELSE 'Sunday 14:00' END"
+          },
+          {
+            "name": "when",
+            "value": "CASE WHEN occ = 1 THEN '$(friday)' ELSE '$(sunday)' END"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ask_transit",
+      "type": "HttpCaller",
+      "x": 4012,
+      "y": 300,
+      "params": {
+        "url": "'$(otp)/otp/gtfs/v1'",
+        "method": "POST",
+        "body": "'{\"query\": \"query($fromLat: CoordinateValue!, $fromLon: CoordinateValue!, $toLat: CoordinateValue!, $toLon: CoordinateValue!, $when: OffsetDateTime!) { planConnection(origin: {location: {coordinate: {latitude: $fromLat, longitude: $fromLon}}}, destination: {location: {coordinate: {latitude: $toLat, longitude: $toLon}}}, dateTime: {earliestDeparture: $when}, searchWindow: \\\"PT90M\\\", first: 1) { edges { node { start end } } } }\", \"variables\": {\"fromLat\": ' || lat || ', \"fromLon\": ' || lon || ', \"toLat\": ' || to_lat || ', \"toLon\": ' || to_lon || ', \"when\": \"' || \"when\" || '\"}}'",
+        "parallel": "8",
+        "cache": "disk",
+        "timeout": "60"
+      },
+      "comment": "The quickest trip by public transport and walking, with planConnection of OpenTripPlanner 2.10"
+    },
+    {
+      "id": "arrives",
+      "type": "JsonExtractor",
+      "x": 4282,
+      "y": 300,
+      "params": {
+        "attribute": "_response",
+        "paths": [
+          [
+            "data.planConnection.edges[0].node.end",
+            "arrives"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "transit_minutes",
+      "type": "AttributeManager",
+      "x": 4557,
+      "y": 300,
+      "params": {
+        "create": [
+          {
+            "name": "minutes",
+            "value": "round((epoch(arrives) - epoch(\"when\")) / 60, 1)"
+          }
+        ]
+      },
+      "comment": "From the time of leaving, waiting included. No trip: empty"
+    },
+    {
+      "id": "quickest",
+      "type": "DuplicateFilter",
+      "x": 4832,
+      "y": 300,
+      "params": {
+        "key": "cell, occasion",
+        "keep": "smallest",
+        "keep_by": "minutes"
+      },
+      "comment": "The cinema reached first, for each cell and occasion"
+    },
+    {
+      "id": "measures",
+      "type": "AttributeManager",
+      "x": 5107,
+      "y": 300,
+      "params": {
+        "create": [
+          {
+            "name": "in_30",
+            "value": "if(minutes <= 30, people, 0)"
+          },
+          {
+            "name": "in_60",
+            "value": "if(minutes <= 60, people, 0)"
+          },
+          {
+            "name": "in_90",
+            "value": "if(minutes <= 90, people, 0)"
+          },
+          {
+            "name": "capped",
+            "value": "min(coalesce(minutes, 120), 120)"
+          }
+        ]
+      },
+      "comment": "The inhabitants within 30, 60 and 90 minutes"
+    },
+    {
+      "id": "squares",
+      "type": "GeometryFromText",
+      "x": 5382,
+      "y": 300,
+      "params": {
+        "attribute": "square",
+        "kind": "wkt",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Each cell drawn as its square"
+    },
+    {
+      "id": "cells_by_occasion",
+      "type": "Tester",
+      "x": 5657,
+      "y": 300,
+      "params": {
+        "mode": "cases",
+        "cases": [
+          {
+            "name": "Friday",
+            "test": "occasion = 'Friday 18:00'"
+          },
+          {
+            "name": "Sunday",
+            "test": "occasion = 'Sunday 14:00'"
+          }
+        ]
+      }
+    },
+    {
+      "id": "per_municipality",
+      "type": "StatisticsCalculator",
+      "x": 5382,
+      "y": 695,
+      "params": {
+        "attributes": "people, in_30, in_60, in_90, capped",
+        "group_by": "municipality, occasion",
+        "more": "weighted_mean",
+        "weight": "people"
+      },
+      "comment": "Each municipality and occasion"
+    },
+    {
+      "id": "per_county",
+      "type": "StatisticsCalculator",
+      "x": 5382,
+      "y": 1006,
+      "params": {
+        "attributes": "people, in_30, in_60, in_90, capped",
+        "group_by": "occasion",
+        "more": "weighted_mean",
+        "weight": "people"
+      },
+      "comment": "The whole county"
+    },
+    {
+      "id": "municipality_shares",
+      "type": "AttributeManager",
+      "x": 5657,
+      "y": 695,
+      "params": {
+        "create": [
+          {
+            "name": "inhabitants",
+            "value": "people_sum"
+          },
+          {
+            "name": "share_within_30",
+            "value": "round(100.0 * in_30_sum / people_sum, 1)"
+          },
+          {
+            "name": "share_within_60",
+            "value": "round(100.0 * in_60_sum / people_sum, 1)"
+          },
+          {
+            "name": "share_within_90",
+            "value": "round(100.0 * in_90_sum / people_sum, 1)"
+          },
+          {
+            "name": "mean_minutes",
+            "value": "round(capped_weighted_mean, 1)"
+          }
+        ]
+      },
+      "comment": "Shares in %; the mean time counts no trip as 120 minutes"
+    },
+    {
+      "id": "county_shares",
+      "type": "AttributeManager",
+      "x": 5657,
+      "y": 1006,
+      "params": {
+        "create": [
+          {
+            "name": "municipality",
+            "value": "'Västra Götaland'"
+          },
+          {
+            "name": "inhabitants",
+            "value": "people_sum"
+          },
+          {
+            "name": "share_within_30",
+            "value": "round(100.0 * in_30_sum / people_sum, 1)"
+          },
+          {
+            "name": "share_within_60",
+            "value": "round(100.0 * in_60_sum / people_sum, 1)"
+          },
+          {
+            "name": "share_within_90",
+            "value": "round(100.0 * in_90_sum / people_sum, 1)"
+          },
+          {
+            "name": "mean_minutes",
+            "value": "round(capped_weighted_mean, 1)"
+          }
+        ]
+      }
+    },
+    {
+      "id": "table",
+      "type": "AttributeKeeper",
+      "x": 5932,
+      "y": 906,
+      "params": {
+        "keep": "municipality, occasion, inhabitants, share_within_30, share_within_60, share_within_90, mean_minutes"
+      }
+    },
+    {
+      "id": "table_sorted",
+      "type": "Sorter",
+      "x": 6207,
+      "y": 906,
+      "params": {
+        "sort_keys": [
+          [
+            "occasion",
+            "ascending"
+          ],
+          [
+            "share_within_30",
+            "descending"
+          ]
+        ]
+      }
+    },
+    {
+      "id": "chart",
+      "type": "ChartDrawer",
+      "x": 5932,
+      "y": 1166,
+      "params": {
+        "kind": "grouped",
+        "category": "municipality",
+        "value": "share_within_30",
+        "series": "occasion",
+        "sort": "down",
+        "title": "Inhabitants within 30 minutes of a cinema",
+        "subtitle": "Share of the inhabitants of each municipality in Västra Götaland, by public transport and walking",
+        "note": "Travel times: OpenTripPlanner · Cinemas: © OpenStreetMap contributors · Inhabitants: SCB",
+        "unit": "%",
+        "parts_colours": "own",
+        "own_colours": "#5b2a86, #f28a5b",
+        "format": "en",
+        "width": "1600",
+        "background": "#f6f3ee"
+      },
+      "comment": "Share within 30 minutes, municipality by municipality"
+    },
+    {
+      "id": "map_both",
+      "type": "MapRenderer",
+      "x": 6207,
+      "y": 60,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "35",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "layers": [
+          {
+            "from": "squares:Output",
+            "name": "Travel time to the nearest cinema",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffff00",
+            "width": 0,
+            "opacity": 92,
+            "color_by": "minutes",
+            "method": "breaks",
+            "breaks": "15, 30, 45, 60, 90",
+            "ramp": "#2d1e5e, #5b2a86, #9a3b8f, #d5546e, #f28a5b, #fbc97a",
+            "empty_label": "No trip",
+            "empty_colour": "#d8d2c8",
+            "unit": "min"
+          },
+          {
+            "from": "municipalities:Dissolved",
+            "name": "Municipalities",
+            "fill": "none",
+            "stroke": "#3a3440",
+            "width": 0.7,
+            "opacity": 80
+          },
+          {
+            "from": "cinemas_3006:Reprojected",
+            "name": "Cinemas",
+            "fill": "#ffffff",
+            "stroke": "#16131c",
+            "width": 1.8,
+            "size": 10
+          }
+        ],
+        "multiples_by": "occasion",
+        "multiples_columns": "2",
+        "multiples_order": "data",
+        "width": "3200",
+        "legend_columns": "3",
+        "legend_size": "130",
+        "source": "Travel times: OpenTripPlanner 2.10 · Cinemas: © OpenStreetMap contributors · Inhabitants: SCB",
+        "title": "How far is it to the cinema?",
+        "subtitle": "Travel time by public transport and walking from where people live to the nearest cinema, in cells of $(cell_m) m, on a Friday at 18:00 and a Sunday at 14:00"
+      },
+      "comment": "Both occasions side by side"
+    },
+    {
+      "id": "map_fri",
+      "type": "MapRenderer",
+      "x": 6482,
+      "y": 60,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "35",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "layers": [
+          {
+            "from": "cells_by_occasion:Friday",
+            "name": "Travel time to the nearest cinema",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffff00",
+            "width": 0,
+            "opacity": 92,
+            "color_by": "minutes",
+            "method": "breaks",
+            "breaks": "15, 30, 45, 60, 90",
+            "ramp": "#2d1e5e, #5b2a86, #9a3b8f, #d5546e, #f28a5b, #fbc97a",
+            "empty_label": "No trip",
+            "empty_colour": "#d8d2c8",
+            "unit": "min"
+          },
+          {
+            "from": "municipalities:Dissolved",
+            "name": "Municipalities",
+            "fill": "none",
+            "stroke": "#3a3440",
+            "width": 0.7,
+            "opacity": 80
+          },
+          {
+            "from": "cinemas_3006:Reprojected",
+            "name": "Cinemas",
+            "fill": "#ffffff",
+            "stroke": "#16131c",
+            "width": 1.8,
+            "size": 10
+          }
+        ],
+        "size_as": "print",
+        "print_mm": "400",
+        "print_dpi": "200",
+        "source": "Travel times: OpenTripPlanner 2.10 · Cinemas: © OpenStreetMap contributors · Inhabitants: SCB",
+        "title": "Travel time to the nearest cinema, Friday 18:00",
+        "subtitle": "By public transport and walking from where people live in Västra Götaland, leaving on a Friday at 18:00"
+      },
+      "comment": "Friday 18:00, for print on A3"
+    },
+    {
+      "id": "map_sun",
+      "type": "MapRenderer",
+      "x": 6735,
+      "y": 60,
+      "params": {
+        "crs": "EPSG:3006",
+        "background": "map",
+        "basemap": "openfreemap",
+        "background_fade": "35",
+        "margin": "3",
+        "legend": "bottom-right",
+        "scale_bar": "bottom-left",
+        "scale_unit": "km",
+        "title_fill": "#ffffffe6",
+        "title_line": "#8a8a8a",
+        "layers": [
+          {
+            "from": "cells_by_occasion:Sunday",
+            "name": "Travel time to the nearest cinema",
+            "fill": "#9a3b8f",
+            "stroke": "#ffffff00",
+            "width": 0,
+            "opacity": 92,
+            "color_by": "minutes",
+            "method": "breaks",
+            "breaks": "15, 30, 45, 60, 90",
+            "ramp": "#2d1e5e, #5b2a86, #9a3b8f, #d5546e, #f28a5b, #fbc97a",
+            "empty_label": "No trip",
+            "empty_colour": "#d8d2c8",
+            "unit": "min"
+          },
+          {
+            "from": "municipalities:Dissolved",
+            "name": "Municipalities",
+            "fill": "none",
+            "stroke": "#3a3440",
+            "width": 0.7,
+            "opacity": 80
+          },
+          {
+            "from": "cinemas_3006:Reprojected",
+            "name": "Cinemas",
+            "fill": "#ffffff",
+            "stroke": "#16131c",
+            "width": 1.8,
+            "size": 10
+          }
+        ],
+        "size_as": "print",
+        "print_mm": "400",
+        "print_dpi": "200",
+        "source": "Travel times: OpenTripPlanner 2.10 · Cinemas: © OpenStreetMap contributors · Inhabitants: SCB",
+        "title": "Travel time to the nearest cinema, Sunday 14:00",
+        "subtitle": "By public transport and walking from where people live in Västra Götaland, leaving on a Sunday at 14:00"
+      },
+      "comment": "Sunday 14:00, for print on A3"
+    },
+    {
+      "id": "gpkg_cells",
+      "type": "Writer",
+      "x": 6988,
+      "y": 60,
+      "params": {
+        "path": "out/cinemas_reach.gpkg",
+        "layer": "cells"
+      }
+    },
+    {
+      "id": "gpkg_cinemas",
+      "type": "Writer",
+      "x": 6988,
+      "y": 230,
+      "params": {
+        "path": "out/cinemas_reach.gpkg",
+        "layer": "cinemas"
+      }
+    },
+    {
+      "id": "table_xlsx",
+      "type": "Writer",
+      "x": 6988,
+      "y": 400,
+      "params": {
+        "path": "out/cinemas_reach.xlsx"
+      }
+    },
+    {
+      "id": "map_both_png",
+      "type": "Writer",
+      "x": 6988,
+      "y": 645,
+      "params": {
+        "path": "out/cinemas_reach_both.png"
+      }
+    },
+    {
+      "id": "map_fri_png",
+      "type": "Writer",
+      "x": 6988,
+      "y": 926,
+      "params": {
+        "path": "out/cinemas_reach_friday.png"
+      }
+    },
+    {
+      "id": "map_sun_png",
+      "type": "Writer",
+      "x": 6988,
+      "y": 1096,
+      "params": {
+        "path": "out/cinemas_reach_sunday.png"
+      }
+    },
+    {
+      "id": "chart_png",
+      "type": "Writer",
+      "x": 6988,
+      "y": 1286,
+      "params": {
+        "path": "out/cinemas_reach_within_30.png"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "population",
+        "Output"
+      ],
+      "to": [
+        "people_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "people_points",
+        "Point"
+      ],
+      "to": [
+        "in_area",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Output"
+      ],
+      "to": [
+        "in_area",
+        "Join"
+      ]
+    },
+    {
+      "from": [
+        "in_area",
+        "Unjoined"
+      ],
+      "to": [
+        "near_area",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Output"
+      ],
+      "to": [
+        "near_area",
+        "Join"
+      ]
+    },
+    {
+      "from": [
+        "in_area",
+        "Joined"
+      ],
+      "to": [
+        "in_county",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "near_area",
+        "Joined"
+      ],
+      "to": [
+        "in_county",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "in_county",
+        "Passed"
+      ],
+      "to": [
+        "cells",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cells",
+        "Middles"
+      ],
+      "to": [
+        "cell_values",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cell_values",
+        "Output"
+      ],
+      "to": [
+        "municipality",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "municipality",
+        "Output"
+      ],
+      "to": [
+        "cells_4326",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cells_4326",
+        "Reprojected"
+      ],
+      "to": [
+        "cell_coords",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cell_coords",
+        "Output"
+      ],
+      "to": [
+        "cells_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rectangle",
+        "Output"
+      ],
+      "to": [
+        "cinemas",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "cinemas",
+        "Output"
+      ],
+      "to": [
+        "cinema_points",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cinema_points",
+        "Point"
+      ],
+      "to": [
+        "cinema_coords",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cinema_coords",
+        "Output"
+      ],
+      "to": [
+        "cinemas_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cells_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "nearest",
+        "Base"
+      ]
+    },
+    {
+      "from": [
+        "cinemas_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "nearest",
+        "Candidates"
+      ]
+    },
+    {
+      "from": [
+        "areas",
+        "Output"
+      ],
+      "to": [
+        "county_areas",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "county_areas",
+        "Passed"
+      ],
+      "to": [
+        "municipalities",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "nearest",
+        "Matched"
+      ],
+      "to": [
+        "twice",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "twice",
+        "Output"
+      ],
+      "to": [
+        "when",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "when",
+        "Output"
+      ],
+      "to": [
+        "ask_transit",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ask_transit",
+        "Output"
+      ],
+      "to": [
+        "arrives",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "arrives",
+        "Output"
+      ],
+      "to": [
+        "transit_minutes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "transit_minutes",
+        "Output"
+      ],
+      "to": [
+        "quickest",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "quickest",
+        "Unique"
+      ],
+      "to": [
+        "measures",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "measures",
+        "Output"
+      ],
+      "to": [
+        "squares",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "squares",
+        "Output"
+      ],
+      "to": [
+        "cells_by_occasion",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "measures",
+        "Output"
+      ],
+      "to": [
+        "per_municipality",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "measures",
+        "Output"
+      ],
+      "to": [
+        "per_county",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "per_municipality",
+        "Summary"
+      ],
+      "to": [
+        "municipality_shares",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "per_county",
+        "Summary"
+      ],
+      "to": [
+        "county_shares",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "municipality_shares",
+        "Output"
+      ],
+      "to": [
+        "table",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "county_shares",
+        "Output"
+      ],
+      "to": [
+        "table",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "table",
+        "Output"
+      ],
+      "to": [
+        "table_sorted",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "municipality_shares",
+        "Output"
+      ],
+      "to": [
+        "chart",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "squares",
+        "Output"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "municipalities",
+        "Dissolved"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cinemas_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_both",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cells_by_occasion",
+        "Friday"
+      ],
+      "to": [
+        "map_fri",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "municipalities",
+        "Dissolved"
+      ],
+      "to": [
+        "map_fri",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cinemas_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_fri",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cells_by_occasion",
+        "Sunday"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "municipalities",
+        "Dissolved"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cinemas_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "map_sun",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "squares",
+        "Output"
+      ],
+      "to": [
+        "gpkg_cells",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cinemas_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "gpkg_cinemas",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "table_sorted",
+        "Sorted"
+      ],
+      "to": [
+        "table_xlsx",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_both",
+        "Map"
+      ],
+      "to": [
+        "map_both_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_fri",
+        "Map"
+      ],
+      "to": [
+        "map_fri_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map_sun",
+        "Map"
+      ],
+      "to": [
+        "map_sun_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Chart"
+      ],
+      "to": [
+        "chart_png",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The county, its inhabitants and municipalities",
+      "x": -20,
+      "y": -46,
+      "w": 1072,
+      "h": 1016,
+      "color": "yellow",
+      "locked": true
+    },
+    {
+      "name": "Cells of cell_m metres",
+      "x": 1080,
+      "y": 149,
+      "w": 1622,
+      "h": 295,
+      "color": "blue",
+      "locked": true
+    },
+    {
+      "name": "Cinemas",
+      "x": -20,
+      "y": 1145,
+      "w": 1072,
+      "h": 265,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Travel times to the nearest cinemas",
+      "x": 2730,
+      "y": 164,
+      "w": 3147,
+      "h": 301,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Municipalities and the county",
+      "x": 5362,
+      "y": 589,
+      "w": 1072,
+      "h": 717,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Maps",
+      "x": 6187,
+      "y": -31,
+      "w": 768,
+      "h": 235,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 6968,
+      "y": 0,
+      "w": 247,
+      "h": 1426,
+      "color": "pink",
+      "locked": true
+    }
+  ]
+}

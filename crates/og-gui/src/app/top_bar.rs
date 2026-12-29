@@ -228,6 +228,14 @@ impl App {
                     self.touch();
                 }
                 ui.separator();
+                if ui
+                    .button("Tidy the layout")
+                    .on_hover_text("Moves nodes, comments, notes and groups apart so that nothing lies over anything else, in the same order. Ctrl+Z puts them back")
+                    .clicked()
+                {
+                    self.tidy_layout();
+                    ui.close();
+                }
                 if ui.button("Description…").on_hover_text("What the model does, in a few lines: shown when it is opened, and in the picture of the model").clicked() {
                     self.description_open = true;
                     ui.close();

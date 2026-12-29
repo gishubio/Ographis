@@ -1,0 +1,1050 @@
+{
+  "format": "ographis/1",
+  "name": "kinnekulle_soils",
+  "description": "A poster of the soils of Kinnekulle, the table mountain by Lake Vänern, and the plains around it: Jordarter 1:25 000–1:100 000 of SGU from its OGC API, its soils put together into the groups and colours of SGU's own legend with English names, over a relief from the Copernicus heights, with patterns for peat, scree, limestone and wind-blown sand, a section from the lake over the mountain coloured by the soils, and notes on how the mountain came to be. The rectangle, the section and the places of the notes are variables in SWEREF 99 TM.",
+  "nodes": [
+    {
+      "id": "dem",
+      "type": "Reader",
+      "name": "Input",
+      "x": -344.0,
+      "y": 597.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(heights)",
+        "raster_as": "grid",
+        "within": "rectangle",
+        "within_crs": "EPSG:3006"
+      },
+      "comment": "Copernicus GLO-30: heights every 30 m, as a COG read only within the rectangle"
+    },
+    {
+      "id": "dem_3006",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": -128.0,
+      "y": 597.0,
+      "params": {
+        "cell": "10",
+        "crs": "EPSG:3006"
+      },
+      "comment": "Cells of 10 m, so that the relief is smooth on paper",
+      "comment_box": [
+        13.0,
+        -60.0,
+        151.0,
+        42.0
+      ]
+    },
+    {
+      "id": "area",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": -42.0,
+      "y": 71.0,
+      "params": {
+        "coordinates": "$(xmin) $(ymin), $(xmax) $(ymin), $(xmax) $(ymax), $(xmin) $(ymax), $(xmin) $(ymin)",
+        "crs": "3006",
+        "kind": "polygon",
+        "name": "Map"
+      },
+      "comment": "Area of interest\n\nThe rectangle of the map, in SWEREF 99 TM",
+      "comment_box": [
+        -18.0,
+        -91.0,
+        168.0,
+        75.0
+      ]
+    },
+    {
+      "id": "heights_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 119.0,
+      "y": 590.0,
+      "params": {
+        "crop": "yes"
+      },
+      "comment": "Clip heights with area of interest",
+      "comment_box": [
+        0.0,
+        -60.0,
+        107.0,
+        42.0
+      ]
+    },
+    {
+      "id": "section",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 466.0,
+      "y": 1045.0,
+      "params": {
+        "coordinates": "$(section)",
+        "crs": "3006",
+        "kind": "line",
+        "name": "Section"
+      },
+      "comment": "The line of the section through the mountain"
+    },
+    {
+      "id": "soils",
+      "type": "Reader",
+      "name": "Input",
+      "x": 474.0,
+      "y": 30.0,
+      "params": {
+        "keep_download": "true",
+        "max_x": "$(xmax)",
+        "max_y": "$(ymax)",
+        "min_x": "$(xmin)",
+        "min_y": "$(ymin)",
+        "path": "$(soils)",
+        "within": "rectangle",
+        "within_crs": "EPSG:3006"
+      },
+      "comment": "Jordarter 1:25 000–1:100 000 of SGU, the ground layer: the soil about half a metre down, from SGU's OGC API",
+      "comment_box": [
+        -53.0,
+        -71.0,
+        233.0,
+        60.0
+      ]
+    },
+    {
+      "id": "places",
+      "type": "OsmDownloader",
+      "name": "OpenStreetMap download",
+      "x": 541.0,
+      "y": -356.0,
+      "params": {
+        "crs": "EPSG:3006",
+        "cut": "cut",
+        "filter": "[\"place\"~\"^(town|village|hamlet)$\"]",
+        "max_km2": "1500",
+        "server": "$(overpass)",
+        "what": "custom"
+      },
+      "comment": "Towns and villages of OpenStreetMap, for their names"
+    },
+    {
+      "id": "soils_3006",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 805.0,
+      "y": 48.0,
+      "params": {
+        "crs": "EPSG:3006"
+      },
+      "comment": "EPSG 4326 -> 3006",
+      "comment_box": [
+        26.0,
+        -44.0,
+        119.0,
+        26.0
+      ]
+    },
+    {
+      "id": "rank",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 816.0,
+      "y": -356.0,
+      "params": {
+        "expression": "CASE WHEN place = 'town' THEN 3 WHEN place = 'village' THEN 2 ELSE 1 END",
+        "name": "rank"
+      }
+    },
+    {
+      "id": "soils_cut",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1095.0,
+      "y": 54.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        },
+        "crop": "yes"
+      },
+      "comment": "Clip soil data with area of interest",
+      "comment_box": [
+        0.0,
+        -60.0,
+        118.0,
+        42.0
+      ]
+    },
+    {
+      "id": "group",
+      "type": "AttributeCreator",
+      "name": "Create attribute",
+      "x": 1301.0,
+      "y": 66.0,
+      "params": {
+        "expression": "CASE WHEN symbol IN (1, 2, 3, 100, 114, 924) THEN 'Peat: fen and bog' WHEN symbol IN (23, 95, 116, 217, 218) THEN 'Alluvium: sand, silt and clay of rivers' WHEN symbol IN (4, 134, 221, 222, 916, 923) THEN 'Postglacial clay, silt and gyttja clay' WHEN symbol IN (9, 10, 11, 35, 96, 214, 912, 913, 914) THEN 'Postglacial sand, gravel and shingle' WHEN symbol IN (99) THEN 'Boulders washed out by the waves' WHEN symbol IN (901) THEN 'Wind-blown sand' WHEN symbol IN (136, 212, 215, 227) THEN 'Glacial clay and silt' WHEN symbol IN (16, 18, 19, 125, 211) THEN 'Glaciofluvial sand and gravel' WHEN symbol IN (38) THEN 'Till mixed with sorted sediments' WHEN symbol IN (30, 31, 132, 229, 232, 904, 917, 918) THEN 'Till' WHEN symbol IN (210, 224, 915, 926) THEN 'Clayey till' WHEN symbol IN (109, 908, 909) THEN 'Weathered soil' WHEN symbol IN (231) THEN 'Talus: scree below the cliffs' WHEN symbol IN (33, 906, 907) THEN 'Sedimentary rock: sandstone, alum shale, limestone' WHEN symbol IN (124) THEN 'Diabase: the hard cap of the mountain' WHEN symbol IN (32, 98, 121) THEN 'Crystalline bedrock at or near the surface' WHEN symbol IN (921, 922) THEN 'Made ground' WHEN symbol IN (910) THEN 'Made ground of burnt alum shale' WHEN symbol IN (925) THEN 'Unclassified, at times under water' WHEN symbol IN (26) THEN 'Water' ELSE 'Other' END",
+        "name": "soil"
+      },
+      "comment": "Each of SGU's soils into a group of their legend",
+      "collapsed": true
+    },
+    {
+      "id": "as_one",
+      "type": "Dissolver",
+      "name": "Dissolve",
+      "x": 1575.0,
+      "y": 60.0,
+      "params": {
+        "group_by": "soil",
+        "parts": "apart"
+      },
+      "comment": "One area where the same group touches, so that only the borders between groups are drawn"
+    },
+    {
+      "id": "peat",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1893.0,
+      "y": 95.0,
+      "params": {
+        "test": "soil = 'Peat: fen and bog'"
+      },
+      "comment": "For the tufts of a marsh"
+    },
+    {
+      "id": "scree",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1893.0,
+      "y": 314.0,
+      "params": {
+        "test": "soil = 'Talus: scree below the cliffs'"
+      },
+      "comment": "For the stones of scree"
+    },
+    {
+      "id": "strata",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1893.0,
+      "y": 511.0,
+      "params": {
+        "test": "soil = 'Sedimentary rock: sandstone, alum shale, limestone'"
+      },
+      "comment": "For the bricks of limestone"
+    },
+    {
+      "id": "open_water",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1901.0,
+      "y": 778.0,
+      "params": {
+        "crop": "yes"
+      },
+      "comment": "What no soil covers: the open water of Lake Vänern, over the relief too"
+    },
+    {
+      "id": "wind",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1906.0,
+      "y": 1016.0,
+      "params": {
+        "test": "soil = 'Wind-blown sand'"
+      },
+      "comment": "For the dots of sand"
+    },
+    {
+      "id": "land",
+      "type": "Tester",
+      "name": "Test",
+      "x": 1906.0,
+      "y": 1250.0,
+      "params": {
+        "test": "soil = 'Water'"
+      },
+      "comment": "Water over the relief, so that the lake lies flat; the rest under it"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2348.0,
+      "y": 730.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#B9D3E3",
+        "crs": "EPSG:3006",
+        "knockout": "yes",
+        "layers": [
+          {
+            "from": "section:Output",
+            "name": "Section",
+            "stroke": "#2b2620",
+            "width": 1.6,
+            "dash": "dash",
+            "legend": false
+          },
+          {
+            "from": "rank:Output",
+            "name": "Places",
+            "size": 3.5,
+            "fill": "#ffffff",
+            "stroke": "#2b2620",
+            "width": 1,
+            "label": "name",
+            "label_size": 15,
+            "label_bold": true,
+            "label_colour": "#2b2620",
+            "label_halo": "#ffffffd8",
+            "label_halo_width": 2.4,
+            "label_priority": "rank",
+            "label_rank": 3,
+            "legend": false
+          },
+          {
+            "from": "peat:Passed",
+            "name": "Peat pattern",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "marsh",
+            "pattern_colour": "#6b5233a0",
+            "legend": false
+          },
+          {
+            "from": "scree:Passed",
+            "name": "Scree pattern",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "scree",
+            "pattern_colour": "#4a1a16b0",
+            "legend": false
+          },
+          {
+            "from": "strata:Passed",
+            "name": "Limestone pattern",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "limestone",
+            "pattern_colour": "#ffffff70",
+            "legend": false
+          },
+          {
+            "from": "wind:Passed",
+            "name": "Sand pattern",
+            "fill": "none",
+            "stroke": "none",
+            "pattern": "sand",
+            "pattern_colour": "#7a3a0aa0",
+            "legend": false
+          },
+          {
+            "from": "open_water:Outside",
+            "name": "Open water",
+            "fill": "#B9D3E3",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "land:Passed",
+            "name": "Lakes",
+            "fill": "#B9D3E3",
+            "stroke": "none",
+            "legend": false
+          },
+          {
+            "from": "heights_cut:Inside",
+            "name": "Relief",
+            "raster": "soft",
+            "raster_above": 0,
+            "opacity": 70,
+            "blend": "multiply",
+            "legend": false
+          },
+          {
+            "from": "land:Failed",
+            "name": "Soils",
+            "stroke": "#2b262040",
+            "width": 0.45,
+            "color_by": "soil",
+            "ramp": "own",
+            "color_values": [
+              [
+                "",
+                "none",
+                "ORGANIC SOILS"
+              ],
+              [
+                "Peat: fen and bog",
+                "#D8B78F",
+                "Peat: fen and bog"
+              ],
+              [
+                "",
+                "none",
+                "LAID DOWN AFTER THE ICE"
+              ],
+              [
+                "Alluvium: sand, silt and clay of rivers",
+                "#E99CBA",
+                "Alluvium: sand, silt and clay of rivers"
+              ],
+              [
+                "Postglacial clay, silt and gyttja clay",
+                "#FFDD62",
+                "Postglacial clay, silt and gyttja clay"
+              ],
+              [
+                "Postglacial sand, gravel and shingle",
+                "#F3943E",
+                "Postglacial sand, gravel and shingle"
+              ],
+              [
+                "Boulders washed out by the waves",
+                "#F9B760",
+                "Boulders washed out by the waves"
+              ],
+              [
+                "Wind-blown sand",
+                "#F7C08F",
+                "Wind-blown sand"
+              ],
+              [
+                "",
+                "none",
+                "LEFT BY THE ICE"
+              ],
+              [
+                "Glacial clay and silt",
+                "#FFD500",
+                "Glacial clay and silt"
+              ],
+              [
+                "Glaciofluvial sand and gravel",
+                "#96C147",
+                "Glaciofluvial sand and gravel"
+              ],
+              [
+                "Till mixed with sorted sediments",
+                "#B6D1AA",
+                "Till mixed with sorted sediments"
+              ],
+              [
+                "Till",
+                "#CFE4F3",
+                "Till"
+              ],
+              [
+                "Clayey till",
+                "#E7E2F1",
+                "Clayey till"
+              ],
+              [
+                "",
+                "none",
+                "BEDROCK AND WHAT IT BREAKS INTO"
+              ],
+              [
+                "Weathered soil",
+                "#E68060",
+                "Weathered soil"
+              ],
+              [
+                "Talus: scree below the cliffs",
+                "#C0504D",
+                "Talus: scree below the cliffs"
+              ],
+              [
+                "Sedimentary rock: sandstone, alum shale, limestone",
+                "#0B88C5",
+                "Sedimentary rock: sandstone, alum shale, limestone"
+              ],
+              [
+                "Diabase: the hard cap of the mountain",
+                "#B84E94",
+                "Diabase: the hard cap of the mountain"
+              ],
+              [
+                "Crystalline bedrock at or near the surface",
+                "#DE3534",
+                "Crystalline bedrock at or near the surface"
+              ],
+              [
+                "",
+                "none",
+                "OTHER"
+              ],
+              [
+                "Made ground",
+                "#D9D5CC",
+                "Made ground"
+              ],
+              [
+                "Made ground of burnt alum shale",
+                "#B5604B",
+                "Made ground of burnt alum shale"
+              ],
+              [
+                "Unclassified, at times under water",
+                "#E1EBEE",
+                "Unclassified, at times under water"
+              ],
+              [
+                "Water",
+                "#B9D3E3",
+                "Water"
+              ]
+            ]
+          }
+        ],
+        "legend": "bottom-left",
+        "legend_columns": "1",
+        "legend_fill": "#fbf8f1ee",
+        "legend_line": "#2b2620",
+        "legend_size": "128",
+        "legend_title": "Key",
+        "map_font": "../fonts/SourceSans3-VF.ttf",
+        "margin": "0",
+        "north_arrow": "bottom-right",
+        "north_style": "rose",
+        "notes": "$(note_cap) The diabase cap: molten rock that set hard 300 million years ago and kept the softer layers under it from the ice\n$(note_steps) Steps of sandstone, alum shale and limestone, laid down in a shallow sea 540–420 million years ago\n$(note_clay) Clay plains: the floor of the sea that covered the land as the ice melted\n$(note_shore) Old shores: sand and shingle that the waves washed as the land rose",
+        "notes_size": "115",
+        "print_dpi": "200",
+        "print_mm": "420",
+        "profile_corner": "top-right",
+        "profile_from": "Section",
+        "profile_places": "Places",
+        "profile_rocks": "Soils",
+        "profile_size": "40",
+        "profile_title": "Section from Lake Vänern over the mountain to the plain",
+        "scale_bar": "bottom-right",
+        "scale_number": "both",
+        "scale_style": "line",
+        "scale_unit": "km",
+        "size_as": "print",
+        "source": "Soils: Jordarter 1:25 000–1:100 000 © SGU, CC0 · Heights: Copernicus GLO-30 © DLR e.V., © Airbus DS, provided under COPERNICUS by the EU and ESA · Places © OpenStreetMap contributors",
+        "subtitle": "What lies half a metre under the ground on the table mountain by Lake Vänern, and on the plains around it",
+        "subtitle_size": "20",
+        "title": "The Soils of Kinnekulle",
+        "title_border": "double",
+        "title_colour": "#2b2620",
+        "title_fill": "#fbf8f1ee",
+        "title_font": "../fonts/EBGaramond-VF.ttf",
+        "title_line": "#2b2620",
+        "title_place": "top-left",
+        "title_size": "60"
+      },
+      "comment": "A poster on A3 landscape",
+      "comment_box": [
+        -7.0,
+        -44.0,
+        152.0,
+        26.0
+      ]
+    },
+    {
+      "id": "gpkg",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2621.0,
+      "y": 488.0,
+      "params": {
+        "layer": "soils",
+        "path": "out/kinnekulle_soils.gpkg"
+      },
+      "comment": "GeoPackage",
+      "comment_box": [
+        33.0,
+        -45.0,
+        81.0,
+        26.0
+      ]
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2621.0,
+      "y": 661.0,
+      "params": {
+        "path": "out/kinnekulle_soils.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        47.0,
+        -42.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2628.0,
+      "y": 829.0,
+      "params": {
+        "path": "out/kinnekulle_soils.pdf",
+        "pdf_orientation": "landscape",
+        "pdf_size": "a3",
+        "pdf_title": "The Soils of Kinnekulle"
+      },
+      "comment": "PDF",
+      "comment_box": [
+        47.0,
+        -43.0,
+        37.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "heights_cut",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "open_water",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "places",
+        "Extent"
+      ]
+    },
+    {
+      "from": [
+        "area",
+        "Output"
+      ],
+      "to": [
+        "soils_cut",
+        "Clipper"
+      ],
+      "points": [
+        [
+          946.0,
+          217.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "gpkg",
+        "Input"
+      ],
+      "points": [
+        [
+          2045.0,
+          -21.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "land",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "open_water",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "peat",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "scree",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "strata",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "as_one",
+        "Dissolved"
+      ],
+      "to": [
+        "wind",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem",
+        "Output"
+      ],
+      "to": [
+        "dem_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "dem_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "heights_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "group",
+        "Output"
+      ],
+      "to": [
+        "as_one",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "heights_cut",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          462.0,
+          1426.0
+        ],
+        [
+          2167.0,
+          1424.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Failed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "open_water",
+        "Outside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "peat",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "places",
+        "Output"
+      ],
+      "to": [
+        "rank",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rank",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          2142.0,
+          -188.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "scree",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "section",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          1990.0,
+          1434.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "soils",
+        "Output"
+      ],
+      "to": [
+        "soils_3006",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "soils_3006",
+        "Reprojected"
+      ],
+      "to": [
+        "soils_cut",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "soils_cut",
+        "Inside"
+      ],
+      "to": [
+        "group",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "strata",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "wind",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The map and its section",
+      "x": 399.0,
+      "y": -80.0,
+      "w": 276.0,
+      "h": 1265.0,
+      "color": "yellow",
+      "locked": true
+    },
+    {
+      "name": "Soils of SGU",
+      "x": 747.0,
+      "y": -74.0,
+      "w": 1381.0,
+      "h": 1473.0,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "Heights",
+      "x": -368.0,
+      "y": 476.0,
+      "w": 638.0,
+      "h": 239.0,
+      "locked": true
+    },
+    {
+      "name": "Places",
+      "x": 521.0,
+      "y": -462.0,
+      "w": 522.0,
+      "h": 260.0,
+      "color": "green",
+      "locked": true
+    },
+    {
+      "name": "Poster",
+      "x": 2313.0,
+      "y": 650.0,
+      "w": 196.0,
+      "h": 200.0,
+      "color": "purple",
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 2601.0,
+      "y": 396.0,
+      "w": 184.0,
+      "h": 526.0,
+      "color": "pink",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "xmin",
+      "value": "390000"
+    },
+    {
+      "name": "ymin",
+      "value": "6484000"
+    },
+    {
+      "name": "xmax",
+      "value": "421000"
+    },
+    {
+      "name": "ymax",
+      "value": "6506000"
+    },
+    {
+      "name": "soils",
+      "value": "https://api.sgu.se/oppnadata/jordarter25k-100k/ogc/features/v1/collections/grundlager/items"
+    },
+    {
+      "name": "heights",
+      "value": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N58_00_E013_00_DEM/Copernicus_DSM_COG_10_N58_00_E013_00_DEM.tif"
+    },
+    {
+      "name": "overpass",
+      "value": "https://overpass-api.de/api/interpreter"
+    },
+    {
+      "name": "section",
+      "value": "403370 6499610, 414990 6491470"
+    },
+    {
+      "name": "note_cap",
+      "value": "407530 6496700"
+    },
+    {
+      "name": "note_steps",
+      "value": "409920 6493600"
+    },
+    {
+      "name": "note_clay",
+      "value": "410540 6489340"
+    },
+    {
+      "name": "note_shore",
+      "value": "401820 6486720"
+    }
+  ]
+}

@@ -561,8 +561,10 @@ fn check_value(id: &str, t: &NodeType, spec: &ParamSpec, value: &Value, ws: &Wor
             };
             let code = takes_colour_code(list) && crate::mapdraw::parse_color(&v).is_ok_and(|c| c.is_some());
             if !v.contains("$(") && !code && !list.iter().any(|c| c.0 == v) {
-                let values: Vec<&str> = list.iter().map(|c| c.0).collect();
-                out.push(bad(format!("is \"{}\", which is not one of its choices: {}.{}", v, values.join(", "), nearest(&v, values.iter().copied()))));
+                // The empty choice is named as such, and is no suggestion of a near name.
+                let values: Vec<&str> = list.iter().map(|c| if c.0.is_empty() { "empty" } else { c.0 }).collect();
+                let near = nearest(&v, list.iter().map(|c| c.0).filter(|c| !c.is_empty()));
+                out.push(bad(format!("is \"{}\", which is not one of its choices: {}.{}", v, values.join(", "), near)));
             }
         }
         ParamKind::Picks(list) => {
@@ -783,6 +785,10 @@ mod tests {
         has("The node \"json\" (JsonExploder) has no output port \"Output\"; it has Exploded and Other.");
         has("A connection comes from \"nobody\", which is not in the model.");
         assert!(!found.iter().any(|f| f.message.contains("$(min)")), "min is defined");
+        // An empty choice is named, and is not suggested as the nearest.
+        let empty = check(r#"{"nodes": [{"id": "m", "type": "MapRenderer", "params": {"grid_degrees_as": "dms"}}]}"#);
+        let said = empty.iter().map(|f| f.message.clone()).collect::<Vec<_>>().join("\n");
+        assert!(said.contains("its choices: empty, minutes.") && !said.contains("Did you mean ?"), "{}", said);
         // The order of the ports, kept by the window after they are moved, is no error.
         let moved = check(r#"{"nodes": [{"id": "c", "type": "Clipper", "params": {"_port_order": {"in": ["Clipper", "Clippee"]}}}]}"#);
         assert!(moved.iter().all(|f| !f.message.contains("_port_order")), "{:?}", moved);

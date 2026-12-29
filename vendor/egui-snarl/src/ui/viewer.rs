@@ -101,6 +101,16 @@ pub trait SnarlViewer<T> {
         default
     }
 
+    /// Ographis: whether the node has the button that folds it in, when the style gives
+    /// nodes one.
+    ///
+    /// Returns `true` by default.
+    #[inline]
+    fn collapsible(&mut self, node: NodeId, snarl: &Snarl<T>) -> bool {
+        let _ = (node, snarl);
+        true
+    }
+
     /// Renders elements inside the node's header frame.
     ///
     /// This is the good place to show the node's title and controls related to the whole node.

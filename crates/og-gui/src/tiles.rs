@@ -1,5 +1,5 @@
-//! Background maps: OpenStreetMap, or a map of one's own from the settings, as tiles, WMS or
-//! WMTS. Tiles are fetched in the background and cached on disk. If the server cannot be
+//! Background maps: OpenStreetMap, OpenFreeMap, or a map of one's own from the settings, as
+//! tiles, WMS, WMTS or vector tiles. Tiles are fetched in the background and cached on disk. If the server cannot be
 //! reached this is noticed, and the map falls back to a grid.
 
 use eframe::egui::{self, ColorImage, TextureHandle, TextureOptions};
@@ -97,6 +97,14 @@ fn cache_dir() -> Option<PathBuf> {
     Some(base.join("Ographis").join("tiles"))
 }
 
+/// The picture of a tile from what the server gave: drawn from a vector tile, or read.
+fn picture(source: &Source, bytes: &[u8], key: Key) -> Option<image::RgbaImage> {
+    match source {
+        Source::Map(m) => og_engine::basemap::tile_picture(m, bytes, key.0, key.1, key.2).ok(),
+        Source::Url(_) => image::load_from_memory(bytes).ok().map(|i| i.to_rgba8()),
+    }
+}
+
 fn fetch(agent: &ureq::Agent, source: &Source, dir: Option<&PathBuf>, key: Key) -> Option<ColorImage> {
     let file = dir.map(|d| d.join(key.0.to_string()).join(key.1.to_string()).join(format!("{}.png", key.2)));
     let cached = file.as_ref().and_then(|f| std::fs::read(f).ok());
@@ -105,6 +113,15 @@ fn fetch(agent: &ureq::Agent, source: &Source, dir: Option<&PathBuf>, key: Key) 
         // Running offline, the map shows only the tiles it has kept.
         None if og_engine::web::offline() => return None,
         None => {
+            // Vector tiles: where they are is read from the description of the service first.
+            if let Source::Map(m) = source {
+                if m.kind == "vector" {
+                    let read = |u: &str| -> Result<Vec<u8>, String> {
+                        agent.get(u).call().map_err(|e| e.to_string())?.body_mut().with_config().limit(8_000_000).read_to_vec().map_err(|e| e.to_string())
+                    };
+                    og_engine::basemap::prepare_vector(m, &read).ok()?;
+                }
+            }
             let (u, headers) = source.request(key);
             let mut req = agent.get(&u);
             for (k, v) in &headers {
@@ -112,7 +129,7 @@ fn fetch(agent: &ureq::Agent, source: &Source, dir: Option<&PathBuf>, key: Key) 
             }
             let b = req.call().ok()?.body_mut().with_config().limit(8_000_000).read_to_vec().ok()?;
             // A service that answers with an error, as WMS does in XML, is no picture.
-            image::load_from_memory(&b).ok()?;
+            picture(source, &b, key)?;
             if let Some(f) = &file {
                 if let Some(parent) = f.parent() {
                     let _ = std::fs::create_dir_all(parent);
@@ -122,7 +139,7 @@ fn fetch(agent: &ureq::Agent, source: &Source, dir: Option<&PathBuf>, key: Key) 
             b
         }
     };
-    let img = image::load_from_memory(&bytes).ok()?.to_rgba8();
+    let img = picture(source, &bytes, key)?;
     Some(ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw()))
 }
 
