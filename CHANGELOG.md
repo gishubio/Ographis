@@ -3,6 +3,12 @@
 What changed in each version, the newest first. Models from earlier versions open and run
 in later ones; where a tool changed what it does, it says so here.
 
+## 0.97.7
+
+- Libraries brought up to date within their versions: arrow and parquet 60.3, which read and
+  write GeoParquet, flate2 1.2, ureq 3.6.1 and p12-keystore 0.4.4. The SBOM and
+  THIRD-PARTY-LICENSES.md follow them.
+
 ## 0.97.6
 
 - **Six posters among the examples**, in `examples/landscapes` and `examples/apis`, all

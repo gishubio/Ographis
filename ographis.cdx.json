@@ -242,6 +242,31 @@
     },
     {
       "type": "library",
+      "bom-ref": "adler32furious@0.1.2",
+      "name": "adler32furious",
+      "version": "0.1.2",
+      "description": "Fast Adler-32 checksums with SIMD for x86 and AArch64",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/adler32furious@0.1.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5a7de6b57eacbfc41e2b56113b8ddc1e884ec7f65c10f8613d90923444f195bc"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/srijs/adler32furious"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "aead@0.6.1",
       "name": "aead",
       "version": "0.6.1",
@@ -842,20 +867,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-array@60.2.0",
+      "bom-ref": "arrow-array@60.3.0",
       "name": "arrow-array",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Array abstractions for Apache Arrow",
       "licenses": [
         {
-          "expression": "Apache-2.0 AND MIT"
+          "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-array@60.2.0",
+      "purl": "pkg:cargo/arrow-array@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a7a75080e8066219ed2d1e3b8fd2eb0b1a4b35d03b6fa87fb1035e93bd8dac95"
+          "content": "617229e31cd7297c2f2f3a978cf065abbae894b879f8cadaf510dac6446e38c3"
         }
       ],
       "externalReferences": [
@@ -867,20 +892,45 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-buffer@60.2.0",
+      "bom-ref": "arrow-bit-utils@60.3.0",
+      "name": "arrow-bit-utils",
+      "version": "60.3.0",
+      "description": "Bit and byte manipulation primitives shared by Apache Arrow and Apache Parquet",
+      "licenses": [
+        {
+          "expression": "Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/arrow-bit-utils@60.3.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "91a5c54f45d166a778c736babd16f39200d0a738ac62c6dc301e0fef15e1ee5c"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/apache/arrow-rs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "arrow-buffer@60.3.0",
       "name": "arrow-buffer",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Buffer abstractions for Apache Arrow",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-buffer@60.2.0",
+      "purl": "pkg:cargo/arrow-buffer@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6c6bf2edf52662586214410c6030204215453eb86b8715037e8951326e173b19"
+          "content": "0b86a4f24df7717062ac93e35d08fa1c05abeab3e36c4b19212466ef223a37ea"
         }
       ],
       "externalReferences": [
@@ -892,20 +942,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-cast@60.2.0",
+      "bom-ref": "arrow-cast@60.3.0",
       "name": "arrow-cast",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Cast kernel and utilities for Apache Arrow",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-cast@60.2.0",
+      "purl": "pkg:cargo/arrow-cast@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "fcad6713dda348c245cd6ef36a578b4362c143c3a9dd829aa19e89f407c3e48b"
+          "content": "d593e15b74a28c3ee33cd9db441b563bc117388e81bd1d96d4fb1afbc664baef"
         }
       ],
       "externalReferences": [
@@ -917,20 +967,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-cmp@60.2.0",
+      "bom-ref": "arrow-cmp@60.3.0",
       "name": "arrow-cmp",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Basic comparator/ordering building blocks for Apache Arrow, shared by crates that need slot-wise comparison without pulling in the full arrow-ord kernels",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-cmp@60.2.0",
+      "purl": "pkg:cargo/arrow-cmp@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "c7e23e1092a61d7addfe57a69bf5cde7628b7b6685adea11731c19acdfd86695"
+          "content": "0a1e79782d1f6549e80a63ff41967d6d16bc6b0449b0f3ee8f59b3f9aeeae77c"
         }
       ],
       "externalReferences": [
@@ -942,20 +992,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-data@60.2.0",
+      "bom-ref": "arrow-data@60.3.0",
       "name": "arrow-data",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Array data abstractions for Apache Arrow",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-data@60.2.0",
+      "purl": "pkg:cargo/arrow-data@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d0a7becabdb9bf3fa058b55845c52e0f792bedc88fd0e28d6580c9730a902b60"
+          "content": "d2b355948b7f221eb92baa7e13e16b1735434fccf3abde7e59dad0c313818129"
         }
       ],
       "externalReferences": [
@@ -967,20 +1017,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-ipc@60.2.0",
+      "bom-ref": "arrow-ipc@60.3.0",
       "name": "arrow-ipc",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Support for the Arrow IPC format",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-ipc@60.2.0",
+      "purl": "pkg:cargo/arrow-ipc@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3d6fe9198046b67abf4e3e3ef70de2d705099975bdc2a7d9f0661675a978a083"
+          "content": "2a7217218ea4024f263eda3a276ec53a752ee3a9ba5f99014ff1c42f4bd77568"
         }
       ],
       "externalReferences": [
@@ -992,20 +1042,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-ord@60.2.0",
+      "bom-ref": "arrow-ord@60.3.0",
       "name": "arrow-ord",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Ordering kernels for arrow arrays",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-ord@60.2.0",
+      "purl": "pkg:cargo/arrow-ord@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "a3935eb956aeb858ab67685e167e230facd7bf4b294cf003a72d85a80edac1d2"
+          "content": "b0a82540ec9a64212d0f1998add9046230f0f64331936e842d863c3e647e05af"
         }
       ],
       "externalReferences": [
@@ -1042,20 +1092,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-schema@60.2.0",
+      "bom-ref": "arrow-schema@60.3.0",
       "name": "arrow-schema",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Defines the logical types for arrow arrays",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-schema@60.2.0",
+      "purl": "pkg:cargo/arrow-schema@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3e7574c4175cc731e0d26a8384bc25d455c5e220250988a772c1af843592444b"
+          "content": "b82b7b940f16b6ff80919f5c029847a4cb2b42fbceddf1cc121563e300509b63"
         }
       ],
       "externalReferences": [
@@ -1067,20 +1117,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "arrow-select@60.2.0",
+      "bom-ref": "arrow-select@60.3.0",
       "name": "arrow-select",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Selection kernels for arrow arrays",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/arrow-select@60.2.0",
+      "purl": "pkg:cargo/arrow-select@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "8d6a571e56e54b485b9f2d1dac4c3c34edcaffaa2668a23a7204108b66ef163d"
+          "content": "429c215c4d78816600f01f7eb3418fe4ed5b210df6a55a20a83a3789236de818"
         }
       ],
       "externalReferences": [
@@ -4468,20 +4518,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "flatbuffers@25.12.19",
+      "bom-ref": "flatbuffers@26.12.11",
       "name": "flatbuffers",
-      "version": "25.12.19",
+      "version": "26.12.11",
       "description": "Official FlatBuffers Rust runtime library.",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/flatbuffers@25.12.19",
+      "purl": "pkg:cargo/flatbuffers@26.12.11",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "35f6839d7b3b98adde531effaf34f0c2badc6f4735d26fe74709d8e513a96ef3"
+          "content": "2b0b29c95a6f9bbe80ede8bc6954f7d58185a9efa2b6de5d37f5fc4234c52a60"
         }
       ],
       "externalReferences": [
@@ -4497,20 +4547,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "flate2@1.1.11",
+      "bom-ref": "flate2@1.2.0",
       "name": "flate2",
-      "version": "1.1.11",
+      "version": "1.2.0",
       "description": "DEFLATE compression and decompression exposed as Read/BufRead/Write streams. Supports miniz_oxide and multiple zlib implementations. Supports zlib, gzip, and raw deflate streams.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/flate2@1.1.11",
+      "purl": "pkg:cargo/flate2@1.2.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+          "content": "975a0ab832310b6b56696e262b2e54af2f39ef6bdf51a5b82a2f559d5e3986c7"
         }
       ],
       "externalReferences": [
@@ -8311,20 +8361,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "p12-keystore@0.4.3",
+      "bom-ref": "p12-keystore@0.4.4",
       "name": "p12-keystore",
-      "version": "0.4.3",
+      "version": "0.4.4",
       "description": "Convenient API to work with PKCS#12 files",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/p12-keystore@0.4.3",
+      "purl": "pkg:cargo/p12-keystore@0.4.4",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "3e3deca284d37ac9cda576fccec53919f8d7932c58af3f81ae4632e922c9bff7"
+          "content": "4c91f1fa51e9cd40afad7ff85909d028f6b34a50549404a7ece1acb692087a42"
         }
       ],
       "externalReferences": [
@@ -8386,20 +8436,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "parquet@60.2.0",
+      "bom-ref": "parquet@60.3.0",
       "name": "parquet",
-      "version": "60.2.0",
+      "version": "60.3.0",
       "description": "Apache Parquet implementation in Rust",
       "licenses": [
         {
           "expression": "Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/parquet@60.2.0",
+      "purl": "pkg:cargo/parquet@60.3.0",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "6701f0dd63f5ee23a0f1f2865ff76825c301759d6ab649e3e5686cc32d066957"
+          "content": "fe4ce4d87b2083aa44267f17c3256bc447de565459f2676d7d2d2755f794c9f2"
         }
       ],
       "externalReferences": [
@@ -11174,6 +11224,31 @@
     },
     {
       "type": "library",
+      "bom-ref": "sirocco@0.4.3",
+      "name": "sirocco",
+      "version": "0.4.3",
+      "description": "Fast DEFLATE, zlib and gzip compression and decompression in pure Rust",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/sirocco@0.4.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/srijs/sirocco"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "skrifa@0.44.0",
       "name": "skrifa",
       "version": "0.44.0",
@@ -12703,20 +12778,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "ureq@3.6.0",
+      "bom-ref": "ureq@3.6.1",
       "name": "ureq",
-      "version": "3.6.0",
+      "version": "3.6.1",
       "description": "Simple, safe HTTP client",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/ureq@3.6.0",
+      "purl": "pkg:cargo/ureq@3.6.1",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "d14ef2a0a9a4a8ae4425f87bf7e33a29dcbb7ccfa382d5becaae62dca7e588a4"
+          "content": "b019e091c7f0b7d69ff216293c10bfaffc2073516b55ee4bb38e897fbed17559"
         }
       ],
       "externalReferences": [
@@ -12728,20 +12803,20 @@
     },
     {
       "type": "library",
-      "bom-ref": "ureq-proto@0.7.2",
+      "bom-ref": "ureq-proto@0.7.3",
       "name": "ureq-proto",
-      "version": "0.7.2",
+      "version": "0.7.3",
       "description": "ureq support crate",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/ureq-proto@0.7.2",
+      "purl": "pkg:cargo/ureq-proto@0.7.3",
       "hashes": [
         {
           "alg": "SHA-256",
-          "content": "cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57"
+          "content": "c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704"
         }
       ],
       "externalReferences": [
@@ -13700,6 +13775,31 @@
         {
           "alg": "SHA-256",
           "content": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
+        }
+      ],
+      "externalReferences": [
+        {
+          "type": "vcs",
+          "url": "https://github.com/microsoft/windows-rs"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "windows-sys@0.59.0",
+      "name": "windows-sys",
+      "version": "0.59.0",
+      "description": "Rust for Windows",
+      "licenses": [
+        {
+          "expression": "MIT OR Apache-2.0"
+        }
+      ],
+      "purl": "pkg:cargo/windows-sys@0.59.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
         }
       ],
       "externalReferences": [
@@ -15013,7 +15113,7 @@
         "bitflags@2.13.2",
         "byteorder@1.5.1",
         "encoding_rs@0.8.44",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "foldhash@0.2.0",
         "indexmap@2.14.2",
         "itoa@1.0.19",
@@ -15067,6 +15167,10 @@
       "dependsOn": []
     },
     {
+      "ref": "adler32furious@0.1.2",
+      "dependsOn": []
+    },
+    {
       "ref": "aead@0.6.1",
       "dependsOn": [
         "crypto-common@0.2.2",
@@ -15097,7 +15201,7 @@
       "dependsOn": [
         "cfg-if@1.0.5",
         "const-random@0.1.20",
-        "getrandom@0.4.4",
+        "getrandom@0.3.4",
         "once_cell@1.21.4",
         "serde@1.0.230",
         "version_check@0.9.5",
@@ -15196,7 +15300,7 @@
         "clipboard-win@5.5.0",
         "image@0.25.10",
         "log@0.4.35",
-        "windows-sys@0.61.2"
+        "windows-sys@0.59.0"
       ]
     },
     {
@@ -15218,21 +15322,21 @@
     {
       "ref": "arrow-arith@60.2.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
         "chrono@0.4.46",
         "num-traits@0.2.19"
       ]
     },
     {
-      "ref": "arrow-array@60.2.0",
+      "ref": "arrow-array@60.3.0",
       "dependsOn": [
         "ahash@0.8.16",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
         "chrono@0.4.46",
         "half@2.7.1",
         "hashbrown@0.17.2",
@@ -15243,8 +15347,13 @@
       ]
     },
     {
-      "ref": "arrow-buffer@60.2.0",
+      "ref": "arrow-bit-utils@60.3.0",
+      "dependsOn": []
+    },
+    {
+      "ref": "arrow-buffer@60.3.0",
       "dependsOn": [
+        "arrow-bit-utils@60.3.0",
         "bytes@1.12.2",
         "half@2.7.1",
         "num-bigint@0.5.1",
@@ -15252,14 +15361,14 @@
       ]
     },
     {
-      "ref": "arrow-cast@60.2.0",
+      "ref": "arrow-cast@60.3.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-ord@60.2.0",
-        "arrow-schema@60.2.0",
-        "arrow-select@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-ord@60.3.0",
+        "arrow-schema@60.3.0",
+        "arrow-select@60.3.0",
         "atoi@3.1.1",
         "base64@0.23.1",
         "chrono@0.4.46",
@@ -15271,83 +15380,83 @@
       ]
     },
     {
-      "ref": "arrow-cmp@60.2.0",
+      "ref": "arrow-cmp@60.3.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-schema@60.2.0"
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-schema@60.3.0"
       ]
     },
     {
-      "ref": "arrow-data@60.2.0",
+      "ref": "arrow-data@60.3.0",
       "dependsOn": [
-        "arrow-buffer@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-buffer@60.3.0",
+        "arrow-schema@60.3.0",
         "half@2.7.1",
         "num-integer@0.1.47",
         "num-traits@0.2.19"
       ]
     },
     {
-      "ref": "arrow-ipc@60.2.0",
+      "ref": "arrow-ipc@60.3.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
-        "arrow-select@60.2.0",
-        "flatbuffers@25.12.19",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
+        "arrow-select@60.3.0",
+        "flatbuffers@26.12.11",
         "lz4_flex@0.14.2",
         "zstd@0.14.5"
       ]
     },
     {
-      "ref": "arrow-ord@60.2.0",
+      "ref": "arrow-ord@60.3.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-cmp@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
-        "arrow-select@60.2.0"
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-cmp@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
+        "arrow-select@60.3.0"
       ]
     },
     {
       "ref": "arrow-row@60.2.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
         "half@2.7.1"
       ]
     },
     {
-      "ref": "arrow-schema@60.2.0",
+      "ref": "arrow-schema@60.3.0",
       "dependsOn": [
         "bitflags@2.13.2"
       ]
     },
     {
-      "ref": "arrow-select@60.2.0",
+      "ref": "arrow-select@60.3.0",
       "dependsOn": [
         "ahash@0.8.16",
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-cmp@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-cmp@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
         "num-traits@0.2.19"
       ]
     },
     {
       "ref": "arrow-string@60.2.0",
       "dependsOn": [
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-schema@60.2.0",
-        "arrow-select@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-schema@60.3.0",
+        "arrow-select@60.3.0",
         "memchr@2.8.4",
         "num-traits@0.2.19",
         "regex-syntax@0.8.12",
@@ -15358,14 +15467,14 @@
       "ref": "arrow@60.2.0",
       "dependsOn": [
         "arrow-arith@60.2.0",
-        "arrow-array@60.2.0",
-        "arrow-buffer@60.2.0",
-        "arrow-cast@60.2.0",
-        "arrow-data@60.2.0",
-        "arrow-ord@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-buffer@60.3.0",
+        "arrow-cast@60.3.0",
+        "arrow-data@60.3.0",
+        "arrow-ord@60.3.0",
         "arrow-row@60.2.0",
-        "arrow-schema@60.2.0",
-        "arrow-select@60.2.0",
+        "arrow-schema@60.3.0",
+        "arrow-select@60.3.0",
         "arrow-string@60.2.0"
       ]
     },
@@ -16271,17 +16380,18 @@
       "dependsOn": []
     },
     {
-      "ref": "flatbuffers@25.12.19",
+      "ref": "flatbuffers@26.12.11",
       "dependsOn": [
         "bitflags@2.13.2",
         "rustc_version@0.4.1"
       ]
     },
     {
-      "ref": "flate2@1.1.11",
+      "ref": "flate2@1.2.0",
       "dependsOn": [
         "crc32fast@1.5.6",
         "miniz_oxide@0.9.1",
+        "sirocco@0.4.3",
         "zlib-rs@0.6.9"
       ]
     },
@@ -16941,7 +17051,7 @@
       "ref": "libduckdb-sys@1.20001.0",
       "dependsOn": [
         "cc@1.13.0",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "serde@1.0.230",
         "serde_json@1.0.157",
         "sha2@0.11.3",
@@ -17251,17 +17361,17 @@
       "dependsOn": [
         "ab_glyph@0.2.33",
         "acadrust@0.6.9",
-        "arrow-array@60.2.0",
-        "arrow-cast@60.2.0",
-        "arrow-ipc@60.2.0",
-        "arrow-schema@60.2.0",
+        "arrow-array@60.3.0",
+        "arrow-cast@60.3.0",
+        "arrow-ipc@60.3.0",
+        "arrow-schema@60.3.0",
         "base64@0.23.1",
         "bytes@1.12.2",
         "chrono@0.4.46",
         "duckdb@1.20001.0",
         "e57@0.11.15",
         "encoding_rs@0.8.44",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "geo@0.34.0",
         "h3o@0.12.0",
         "i_overlay@9.5.0",
@@ -17271,7 +17381,7 @@
         "las@0.11.3",
         "meshopt@0.7.0",
         "openusd@0.9.0",
-        "parquet@60.2.0",
+        "parquet@60.3.0",
         "qrcodegen@1.8.0",
         "quick-xml@0.43.0",
         "rav1e@0.8.1",
@@ -17300,14 +17410,14 @@
         "geo@0.34.0",
         "icu_locale_core@2.4.0",
         "og-engine@0.97.6",
-        "p12-keystore@0.4.3",
+        "p12-keystore@0.4.4",
         "rayon@1.12.0",
         "rustls-platform-verifier@0.7.1",
         "rustls@0.23.49",
         "serde_json@1.0.157",
         "spreadsheet-ods@1.0.4",
         "umya-spreadsheet@3.1.1",
-        "ureq@3.6.0"
+        "ureq@3.6.1"
       ]
     },
     {
@@ -17325,7 +17435,7 @@
         "rayon@1.12.0",
         "rfd@0.18.0",
         "serde_json@1.0.157",
-        "ureq@3.6.0",
+        "ureq@3.6.1",
         "winresource@0.1.34"
       ]
     },
@@ -17375,7 +17485,7 @@
       ]
     },
     {
-      "ref": "p12-keystore@0.4.3",
+      "ref": "p12-keystore@0.4.4",
       "dependsOn": [
         "cbc@0.2.1",
         "cms@0.3.0-rc.2",
@@ -17410,13 +17520,13 @@
       ]
     },
     {
-      "ref": "parquet@60.2.0",
+      "ref": "parquet@60.3.0",
       "dependsOn": [
         "ahash@0.8.16",
+        "arrow-bit-utils@60.3.0",
         "brotli@9.1.5",
         "bytes@1.12.2",
-        "chrono@0.4.46",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "half@2.7.1",
         "hashbrown@0.17.2",
         "lz4_flex@0.14.2",
@@ -17584,7 +17694,7 @@
         "bitflags@2.13.2",
         "crc32fast@1.5.6",
         "fdeflate@0.3.7",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "miniz_oxide@0.8.9"
       ]
     },
@@ -17978,7 +18088,7 @@
       "dependsOn": [
         "log@0.4.35",
         "rustls@0.23.49",
-        "windows-sys@0.61.2"
+        "windows-sys@0.59.0"
       ]
     },
     {
@@ -18014,7 +18124,7 @@
         "clap@4.6.10",
         "earcut@0.4.12",
         "encoding_rs@0.8.44",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "md-5@0.11.0",
         "memchr@2.8.4",
         "quick-xml@0.42.0",
@@ -18146,6 +18256,13 @@
     {
       "ref": "siphasher@1.0.4",
       "dependsOn": []
+    },
+    {
+      "ref": "sirocco@0.4.3",
+      "dependsOn": [
+        "adler32furious@0.1.2",
+        "crc32fast@1.5.6"
+      ]
     },
     {
       "ref": "skrifa@0.44.0",
@@ -18362,7 +18479,7 @@
       "ref": "tiff@0.11.3",
       "dependsOn": [
         "fax@0.2.7",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "half@2.7.1",
         "quick-error@2.0.1",
         "weezl@0.1.12",
@@ -18556,7 +18673,7 @@
       "dependsOn": []
     },
     {
-      "ref": "ureq-proto@0.7.2",
+      "ref": "ureq-proto@0.7.3",
       "dependsOn": [
         "base64@0.23.1",
         "http@1.6.0",
@@ -18565,16 +18682,16 @@
       ]
     },
     {
-      "ref": "ureq@3.6.0",
+      "ref": "ureq@3.6.1",
       "dependsOn": [
         "base64@0.23.1",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "log@0.4.35",
         "percent-encoding@2.3.2",
         "rustls-pki-types@1.16.0",
         "rustls-platform-verifier@0.7.1",
         "rustls@0.23.49",
-        "ureq-proto@0.7.2",
+        "ureq-proto@0.7.3",
         "utf8-zero@0.8.1",
         "webpki-roots@1.0.12",
         "winreg@0.56.0"
@@ -18810,7 +18927,7 @@
     {
       "ref": "winapi-util@0.1.11",
       "dependsOn": [
-        "windows-sys@0.61.2"
+        "windows-sys@0.59.0"
       ]
     },
     {
@@ -18893,6 +19010,12 @@
       ]
     },
     {
+      "ref": "windows-sys@0.59.0",
+      "dependsOn": [
+        "windows-targets@0.52.6"
+      ]
+    },
+    {
       "ref": "windows-sys@0.60.2",
       "dependsOn": [
         "windows-targets@0.53.5"
@@ -18963,7 +19086,7 @@
       "ref": "winreg@0.56.0",
       "dependsOn": [
         "cfg-if@1.0.5",
-        "windows-sys@0.61.2"
+        "windows-sys@0.59.0"
       ]
     },
     {
@@ -19104,7 +19227,7 @@
       "ref": "zip@6.0.0",
       "dependsOn": [
         "crc32fast@1.5.6",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "indexmap@2.14.2",
         "memchr@2.8.4",
         "time@0.3.55",
@@ -19115,7 +19238,7 @@
       "ref": "zip@8.6.0",
       "dependsOn": [
         "crc32fast@1.5.6",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "indexmap@2.14.2",
         "memchr@2.8.4",
         "typed-path@0.12.4",
@@ -19127,7 +19250,7 @@
       "dependsOn": [
         "constant_time_eq@0.6.2",
         "crc32fast@1.5.6",
-        "flate2@1.1.11",
+        "flate2@1.2.0",
         "getrandom@0.4.4",
         "indexmap@2.14.2",
         "memchr@2.8.4",
