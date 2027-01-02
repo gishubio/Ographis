@@ -439,12 +439,25 @@ const P_SHAPE: ParamSpec = ParamSpec {
     hint: "The outline fills the blocks and fields that the roads reached go round",
 };
 
+const P_ROADS_OUT: ParamSpec = ParamSpec {
+    key: "roads",
+    label: "Roads out",
+    kind: ParamKind::Choice(&[
+        ("limits", "The roads within each limit, a copy for each"),
+        ("first", "Each piece once, with the limit it is first reached within"),
+        ("none", "None: only the areas, for a network as large as a country"),
+    ]),
+    default: "limits",
+    hint: "Within each limit, a road near the facility comes out once for every limit. Once, each piece has the limit it lies in, to draw the roads coloured by it. None saves the memory of millions of pieces",
+};
+
 const SERVICE_PARAMS: &[ParamSpec] = &[
     P_BREAKS,
     P_DIRECTION,
     P_EACH,
     P_SHAPE,
     P_WIDTH,
+    P_ROADS_OUT,
     P_RULES,
     P_MODE,
     P_AVOID,
@@ -597,6 +610,114 @@ fn area_around(lines: &[LineString<f64>], width: f64) -> Option<Geometry<f64>> {
     }
 }
 
+/// An area as parts, polygons or not.
+fn parts_of(g: Geometry<f64>) -> geo::MultiPolygon<f64> {
+    match g {
+        Geometry::Polygon(p) => geo::MultiPolygon::new(vec![p]),
+        Geometry::MultiPolygon(m) => m,
+        _ => geo::MultiPolygon::new(vec![]),
+    }
+}
+
+/// The area around many lines: buffered some at a time on every core, then put together,
+/// halves with halves, so that no single step has to take all of them at once.
+fn area_around_many(lines: &[LineString<f64>], width: f64) -> geo::MultiPolygon<f64> {
+    use geo::BooleanOps;
+    use rayon::prelude::*;
+    let mut pieces: Vec<geo::MultiPolygon<f64>> =
+        lines.par_chunks(512).map(|chunk| area_around(chunk, width).map(parts_of).unwrap_or_else(|| geo::MultiPolygon::new(vec![]))).collect();
+    while pieces.len() > 1 {
+        pieces = pieces.par_chunks(2).map(|two| if two.len() == 2 { two[0].union(&two[1]) } else { two[0].clone() }).collect();
+    }
+    pieces.pop().unwrap_or_else(|| geo::MultiPolygon::new(vec![]))
+}
+
+/// What of the parts of an edge reached now was not reached before, as distances along it.
+fn new_parts(now: &[(f64, f64)], before: Option<&Vec<(f64, f64)>>) -> Vec<(f64, f64)> {
+    let Some(before) = before else { return now.to_vec() };
+    let mut out = Vec::new();
+    for &(a, b) in now {
+        let mut from = a;
+        for &(c, d) in before {
+            if d <= from || c >= b {
+                continue;
+            }
+            if c > from {
+                out.push((from, c));
+            }
+            from = from.max(d);
+        }
+        if b - from > 1e-6 {
+            out.push((from, b));
+        }
+    }
+    out.retain(|(a, b)| b - a > 1e-6);
+    out
+}
+
+/// A limit, the roads within it and the area around them.
+type Limit = (f64, Vec<LineString<f64>>, Option<Geometry<f64>>);
+
+/// What a search reaches within each limit, the smallest first: the roads, and the area
+/// around them. The area of a limit is that of the one before with the area around what is
+/// new within it, so that each piece of road is buffered once however many limits there
+/// are, which is what lets a network as large as a country have an area every half hour.
+#[allow(clippy::too_many_arguments)]
+fn within_limits(
+    net: &Network,
+    s: &Search,
+    group: &[(Place, usize)],
+    backwards: bool,
+    breaks: &[f64],
+    width: f64,
+    outline: bool,
+    roads: &str,
+    going: &dyn Fn() -> bool,
+) -> Result<(Vec<Limit>, f64)> {
+    use geo::{BooleanOps, Simplify};
+    let mut length = 0.0;
+    let mut before: HashMap<usize, Vec<(f64, f64)>> = HashMap::new();
+    let mut area: Option<geo::MultiPolygon<f64>> = None;
+    let mut out = Vec::new();
+    // Bends far smaller than the area around the road change nothing that can be seen in it.
+    let fine = width / 20.0;
+    for &b in breaks {
+        if !going() {
+            return err(crate::model::STOPPED);
+        }
+        let mut now: HashMap<usize, Vec<(f64, f64)>> = HashMap::new();
+        for (e, a, c) in reached(net, s, group, backwards, b) {
+            now.entry(e).or_default().push((a, c));
+        }
+        let line = |e: usize, a: f64, c: f64| Some(LineString::new(cut(&net.edges[e].line, a, c))).filter(|l| l.0.len() >= 2);
+        let fresh: Vec<LineString<f64>> =
+            now.iter().flat_map(|(e, iv)| new_parts(iv, before.get(e)).into_iter().filter_map(move |(a, c)| line(*e, a, c))).collect();
+        length += fresh.iter().map(|l| geo::Euclidean.length(l)).sum::<f64>();
+        let roads_here: Vec<LineString<f64>> = match roads {
+            "none" => Vec::new(),
+            "first" => fresh.clone(),
+            _ => now.iter().flat_map(|(e, iv)| iv.iter().filter_map(move |(a, c)| line(*e, *a, *c))).collect(),
+        };
+        if !fresh.is_empty() {
+            let simple: Vec<LineString<f64>> = fresh.iter().map(|l| l.simplify(fine)).collect();
+            let band = area_around_many(&simple, width);
+            let mut grown = match area.take() {
+                Some(a) => a.union(&band),
+                None => band,
+            };
+            if outline {
+                grown = parts_of(without_holes(Geometry::MultiPolygon(grown)));
+            }
+            area = Some(grown);
+        }
+        let shape =
+            area.clone().filter(|a| !a.0.is_empty()).map(|mut a| if a.0.len() == 1 { Geometry::Polygon(a.0.remove(0)) } else { Geometry::MultiPolygon(a) });
+        out.push((b, roads_here, shape));
+        before = now;
+    }
+    Ok((out, length))
+}
+
 fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let net_t = input(inp, "Network");
     if net_t.is_empty() {
@@ -620,6 +741,7 @@ fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
     let backwards = p.get("direction").as_deref() != Some("from");
     let each = p.get("each").as_deref() == Some("each");
     let outline = p.get("shape").as_deref() == Some("outline");
+    let roads = p.get("roads").unwrap_or_else(|| "limits".into());
     let (starts, far) = places_of(&net, &fac, snap);
     if far > 0 {
         ctx.notes.warn(format!("{} facilities are more than {} m from the network and were left out.", fmt_count(far as u64), fmt_real(snap)));
@@ -659,30 +781,19 @@ fn run_service(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             if !gate.going() {
                 return err(crate::model::STOPPED);
             }
-            use rayon::prelude::*;
+            let (mut limits, length) = within_limits(&net, &s, group, backwards, &breaks, width, outline, &roads, &|| gate.going())?;
             // The largest first, so that the smaller lie on top when drawn.
-            Ok(breaks
-                .par_iter()
-                .rev()
-                .map(|b| {
-                    let parts = reached(&net, &s, group, backwards, *b);
-                    let ls: Vec<LineString<f64>> =
-                        parts.iter().map(|(e, a, c)| LineString::new(cut(&net.edges[*e].line, *a, *c))).filter(|l| l.0.len() >= 2).collect();
-                    let area = area_around(&ls, width).map(|a| if outline { without_holes(a) } else { a });
-                    (*b, ls, area)
-                })
-                .collect::<Vec<_>>())
+            limits.reverse();
+            Ok((limits, length))
         })?;
-        for (group, limits) in chunk.iter().zip(made) {
+        for (group, (limits, length)) in chunk.iter().zip(made) {
+            road_reached += length;
             for (b, ls, area) in limits {
                 let mut attrs = vec![Value::Real(b)];
                 if each {
                     attrs.extend(fac.features[group[0].1].attrs.iter().cloned());
                 }
                 for l in ls {
-                    if Some(&b) == breaks.last() {
-                        road_reached += geo::Euclidean.length(&l);
-                    }
                     lines.features.push(Feature::new(attrs.clone(), Some(Geometry::LineString(l))));
                 }
                 if let Some(a) = area {
@@ -944,9 +1055,47 @@ mod tests {
         let near = within(300.0);
         assert!((near - 2.0 * 1200.0).abs() < 1.0, "{}", near);
         assert_eq!(out[0].1.len(), 2);
+        // Each piece once: what is new within 600 m, beside what was within 300, comes to all
+        // that is within 600, and nothing lies twice.
+        let length = |t: &Table, limit: f64| {
+            t.features
+                .iter()
+                .filter(|f| f.attrs[0] == Value::Real(limit))
+                .map(|f| match f.geom.as_ref().unwrap() {
+                    Geometry::LineString(l) => geo::Euclidean.length(l),
+                    _ => unreachable!(),
+                })
+                .sum::<f64>()
+        };
+        let (once, _) = run_for_test(
+            "ServiceAreas",
+            &[("breaks", "300, 600"), ("width", "20"), ("roads", "first")],
+            vec![("Network", net.clone()), ("Facilities", shops.clone())],
+        )
+        .unwrap();
+        assert!((length(&once[1].1, 300.0) - near).abs() < 1.0);
+        let far = within(600.0);
+        assert!(
+            (length(&once[1].1, 300.0) + length(&once[1].1, 600.0) - far).abs() < 1.0,
+            "{} + {} against {}",
+            length(&once[1].1, 300.0),
+            length(&once[1].1, 600.0),
+            far
+        );
+        // The areas are the same whatever comes out on Roads, and None leaves the roads out.
+        let (none, _) = run_for_test(
+            "ServiceAreas",
+            &[("breaks", "300, 600"), ("width", "20"), ("roads", "none")],
+            vec![("Network", net.clone()), ("Facilities", shops.clone())],
+        )
+        .unwrap();
+        assert!(none[1].1.is_empty());
+        use geo::Area;
+        let sizes = |t: &Table| t.features.iter().map(|f| (f.geom.as_ref().unwrap().unsigned_area() / 100.0).round()).collect::<Vec<_>>();
+        assert_eq!(sizes(&none[0].1), sizes(&out[0].1));
+        assert_eq!(sizes(&once[0].1), sizes(&out[0].1));
         // As an outline, the blocks between the roads reached are within too: more area, and
         // no holes.
-        use geo::Area;
         let area_of = |t: &Table| t.features.iter().map(|f| f.geom.as_ref().unwrap().unsigned_area()).sum::<f64>();
         let holes = |t: &Table| {
             t.features

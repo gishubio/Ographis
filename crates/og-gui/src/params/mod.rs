@@ -284,7 +284,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
             ("MapRenderer", "globe_lat" | "globe_lon" | "globe_grid" | "globe_sea" | "globe_shade") => param("projection").as_deref() == Some("globe"),
             ("MapRenderer", "inset_corner" | "inset_size") => param("inset").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "focus_fade" | "focus_colour") => ["focus", "atlas_by"].iter().any(|k| param(k).is_some_and(|v| !v.trim().is_empty())),
-            ("MapRenderer", "notes_size") => param("notes").is_some_and(|v| !v.trim().is_empty()),
+            ("MapRenderer", "notes_size" | "notes_fill" | "notes_line") => param("notes").is_some_and(|v| !v.trim().is_empty()),
             ("MapRenderer", "legend_columns" | "legend_fill" | "legend_line" | "legend_size") => param("legend").is_some_and(|v| v != "none"),
             ("MapRenderer", "scale_style" | "scale_parts" | "scale_unit" | "scale_number") => param("scale_bar").is_some_and(|v| !v.is_empty() && v != "none"),
             ("MapRenderer", "north_style") => param("north_arrow").is_some_and(|v| !v.is_empty() && v != "none"),
@@ -538,6 +538,7 @@ fn relevant(node: &GNode, spec: &ParamSpec, folder: Option<&Sources>, has_layers
         "key_name" => writer && ext == "gpkg" && node.params.get("key").and_then(|v| v.as_str()) != Some("attribute"),
         "key_attribute" => writer && ext == "gpkg" && node.params.get("key").and_then(|v| v.as_str()) == Some("attribute"),
         "pdf_title_align" => writer && ext == "pdf" && filled("pdf_title"),
+        "pdf_proof" => writer && ext == "pdf" && filled("pdf_icc"),
         "pdf_bleed" | "pdf_marks" | "pdf_colours" | "pdf_icc" | "pdf_sheets" | "pdf_folds" => writer && ext == "pdf",
         "x" | "y" | "wkt" | "delimiter" | "decimal_comma" => text,
         "decimals" | "skip_lines" | "quote" | "date_format" => reader && text,
@@ -1674,6 +1675,8 @@ fn is_colour(spec: &ParamSpec) -> bool {
                 | "title_line"
                 | "legend_fill"
                 | "legend_line"
+                | "notes_fill"
+                | "notes_line"
         )
         || (spec.default.starts_with('#') && og_engine::mapdraw::parse_color(spec.default).is_ok_and(|c| c.is_some()))
 }
@@ -1711,7 +1714,7 @@ fn sections_of(kind: &str) -> Option<&'static [(&'static str, &'static [&'static
                     "footer",
                 ],
             ),
-            ("Template, font and notes", &["template", "map_font", "notes", "notes_size"]),
+            ("Template, font and notes", &["template", "map_font", "notes", "notes_size", "notes_fill", "notes_line"]),
             (
                 "Legend, scale bar and north arrow",
                 &[

@@ -1,0 +1,566 @@
+{
+  "format": "ographis/1",
+  "description": "Forest loss in Rondônia, Brazil, where the forest has been cleared along roads cut into it, in the shape of fishbones: the forest that fell 2001–2025 by when it fell, and the hectares lost each year, from Global Forest Change. Another place is the rectangle in degrees, the tile of Global Forest Change it lies in, and the UTM zone, for the hectares. The map is drawn in degrees, near enough to true so near the equator, so that each year keeps its cells.",
+  "variables": [
+    {
+      "name": "place",
+      "value": "Rondônia"
+    },
+    {
+      "name": "west",
+      "value": "-63.4"
+    },
+    {
+      "name": "south",
+      "value": "-10"
+    },
+    {
+      "name": "east",
+      "value": "-61.6"
+    },
+    {
+      "name": "north",
+      "value": "-8.8"
+    },
+    {
+      "name": "tile",
+      "value": "00N_070W"
+    },
+    {
+      "name": "crs",
+      "value": "EPSG:32720"
+    },
+    {
+      "name": "canopy",
+      "value": "30"
+    },
+    {
+      "name": "out",
+      "value": "../out/apis/forest_loss_rondonia"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "loss",
+      "type": "Reader",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "path": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2025-v1.13/Hansen_GFC-2025-v1.13_lossyear_$(tile).tif",
+        "within": "rectangle",
+        "min_x": "$(west)",
+        "min_y": "$(south)",
+        "max_x": "$(east)",
+        "max_y": "$(north)",
+        "within_crs": "EPSG:4326",
+        "raster_as": "grid",
+        "web_as": "cog"
+      },
+      "comment": "The year the forest of each cell was lost, 1 for 2001 to 25 for 2025, 0 where it was not. Global Forest Change of Hansen and others, read over the web only within the rectangle"
+    },
+    {
+      "id": "cover",
+      "type": "Reader",
+      "x": 20,
+      "y": 620,
+      "params": {
+        "path": "https://storage.googleapis.com/earthenginepartners-hansen/GFC-2025-v1.13/Hansen_GFC-2025-v1.13_treecover2000_$(tile).tif",
+        "within": "rectangle",
+        "min_x": "$(west)",
+        "min_y": "$(south)",
+        "max_x": "$(east)",
+        "max_y": "$(north)",
+        "within_crs": "EPSG:4326",
+        "raster_as": "grid",
+        "web_as": "cog"
+      },
+      "comment": "How much of each cell the crowns of trees covered in 2000, in per cent"
+    },
+    {
+      "id": "classes",
+      "type": "RasterCalculator",
+      "x": 340,
+      "y": 20,
+      "params": {
+        "expression": "if(A > 0, A, if(B >= $(canopy), 0, -1))"
+      },
+      "comment": "The year the forest fell; 0 forest still standing; −1 not forest in 2000, where the crowns covered less than the canopy of the variables"
+    },
+    {
+      "id": "save_raster",
+      "type": "Writer",
+      "x": 660,
+      "y": 20,
+      "params": {
+        "path": "$(out)/forest_loss.tif"
+      },
+      "comment": "The classes as a GeoTIFF"
+    },
+    {
+      "id": "rect",
+      "type": "FeatureCreator",
+      "x": 20,
+      "y": 1220,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(west) $(south), $(east) $(south), $(east) $(north), $(west) $(north), $(west) $(south)",
+        "crs": "4326",
+        "name": "$(place)"
+      },
+      "comment": "The area"
+    },
+    {
+      "id": "rect_utm",
+      "type": "Reprojector",
+      "x": 340,
+      "y": 1220,
+      "params": {
+        "crs": "$(crs)"
+      },
+      "comment": "In the UTM zone, for its area in metres"
+    },
+    {
+      "id": "rect_ha",
+      "type": "AttributeCreator",
+      "x": 660,
+      "y": 1220,
+      "params": {
+        "name": "area_ha",
+        "expression": "$area / 10000"
+      },
+      "comment": "The hectares of the area"
+    },
+    {
+      "id": "rect_back",
+      "type": "Reprojector",
+      "x": 1184,
+      "y": 1220,
+      "params": {
+        "crs": "EPSG:4326"
+      },
+      "comment": "Back to degrees, as the raster"
+    },
+    {
+      "id": "stats",
+      "type": "RasterSampler",
+      "x": 1504,
+      "y": 1220,
+      "params": {
+        "areas": "stats",
+        "stats": "count",
+        "classes": "share",
+        "_port_order": {
+          "in": [
+            "Raster",
+            "Features"
+          ]
+        }
+      },
+      "comment": "The share of each class in per cent: share_0 forest still standing, share_1 to share_25 the forest lost each year. In degrees every cell of the area is nearly as large"
+    },
+    {
+      "id": "years",
+      "type": "Unpivoter",
+      "x": 1824,
+      "y": 1220,
+      "params": {
+        "attributes": "share_1, share_2, share_3, share_4, share_5, share_6, share_7, share_8, share_9, share_10, share_11, share_12, share_13, share_14, share_15, share_16, share_17, share_18, share_19, share_20, share_21, share_22, share_23, share_24, share_25",
+        "name": "n",
+        "value": "share",
+        "strip": "share_"
+      },
+      "comment": "A row for each year"
+    },
+    {
+      "id": "year",
+      "type": "AttributeCreator",
+      "x": 2144,
+      "y": 1220,
+      "params": {
+        "name": "year",
+        "expression": "2000 + to_int(n)"
+      }
+    },
+    {
+      "id": "ha",
+      "type": "AttributeCreator",
+      "x": 2464,
+      "y": 1220,
+      "params": {
+        "name": "hectares",
+        "expression": "round(coalesce(share, 0) / 100 * area_ha)"
+      }
+    },
+    {
+      "id": "keep",
+      "type": "AttributeKeeper",
+      "x": 2784,
+      "y": 1220,
+      "params": {
+        "keep": "year, hectares"
+      }
+    },
+    {
+      "id": "csv",
+      "type": "Writer",
+      "x": 3104,
+      "y": 1220,
+      "params": {
+        "path": "$(out)/forest_loss_by_year.csv"
+      },
+      "comment": "Hectares lost each year"
+    },
+    {
+      "id": "chart",
+      "type": "ChartDrawer",
+      "x": 3104,
+      "y": 1820,
+      "params": {
+        "kind": "bars",
+        "category": "year",
+        "value": "hectares",
+        "sort": "none",
+        "orientation": "columns",
+        "label_angle": "90",
+        "labels": "none",
+        "colour": "red",
+        "title": "Forest lost each year in the area of the map",
+        "subtitle": "Hectares, 2001–2025",
+        "unit": "ha",
+        "format": "en",
+        "width": "1600",
+        "height": "700",
+        "background": "white",
+        "note": "Global Forest Change 2025 v1.13, Hansen/UMD/Google/USGS/NASA"
+      },
+      "comment": "A bar for each year"
+    },
+    {
+      "id": "chart_png",
+      "type": "Writer",
+      "x": 3424,
+      "y": 1820,
+      "params": {
+        "path": "$(out)/forest_loss_by_year.png"
+      },
+      "comment": "The chart as PNG"
+    },
+    {
+      "id": "towns",
+      "type": "Reader",
+      "x": 935,
+      "y": 300,
+      "params": {
+        "path": "forest_loss_rondonia/towns.csv",
+        "x": "lon",
+        "y": "lat",
+        "crs": "4326"
+      },
+      "comment": "Towns in the area"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 1184,
+      "y": 620,
+      "params": {
+        "crs": "EPSG:4326",
+        "width": "3200",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#0e110f",
+        "title": "The fishbones of $(place)",
+        "subtitle": "The forest that fell 2001–2025, by when it fell, a cell every 30 m",
+        "title_place": "top-left",
+        "title_size": "60",
+        "subtitle_size": "28",
+        "title_colour": "#f1ede4",
+        "subtitle_colour": "#b9bdb2",
+        "title_bold": "yes",
+        "title_fill": "#0e110fd9",
+        "legend": "under",
+        "legend_columns": "8",
+        "legend_title": "",
+        "legend_fill": "#0e110f",
+        "legend_line": "none",
+        "legend_size": "130",
+        "scale_bar": "bottom-right",
+        "simplify": "yes",
+        "source": "Forest: Global Forest Change 2025 v1.13, Hansen/UMD/Google/USGS/NASA · Towns: © OpenStreetMap contributors",
+        "layers": [
+          {
+            "from": "towns:Output",
+            "name": "Towns",
+            "fill": "#ffffff",
+            "stroke": "#0e110f",
+            "width": 3,
+            "size": 18,
+            "legend": false,
+            "label": "name",
+            "label_size": 34,
+            "label_bold": true,
+            "label_colour": "#ffffff",
+            "label_halo": "#0e110fe6",
+            "label_halo_width": 5
+          },
+          {
+            "from": "classes:Raster",
+            "name": "Forest",
+            "size": 4,
+            "raster": "bands",
+            "raster_colors": [
+              [
+                "-1",
+                "#2b2924",
+                "not forest in 2000"
+              ],
+              [
+                "0",
+                "#194b2c",
+                "forest still standing"
+              ],
+              [
+                "1",
+                "#ffe08a",
+                "lost 2001–2005"
+              ],
+              [
+                "6",
+                "#fdae4b",
+                "2006–2010"
+              ],
+              [
+                "11",
+                "#f26b38",
+                "2011–2015"
+              ],
+              [
+                "16",
+                "#d42f4f",
+                "2016–2020"
+              ],
+              [
+                "21",
+                "#a3177a",
+                "2021–2025"
+              ]
+            ]
+          }
+        ]
+      },
+      "comment": "Map"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 1504,
+      "y": 620,
+      "params": {
+        "path": "$(out)/forest_loss.png"
+      },
+      "comment": "The map as PNG"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "loss",
+        "Output"
+      ],
+      "to": [
+        "classes",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "cover",
+        "Output"
+      ],
+      "to": [
+        "classes",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "classes",
+        "Raster"
+      ],
+      "to": [
+        "save_raster",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rect",
+        "Output"
+      ],
+      "to": [
+        "rect_utm",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rect_utm",
+        "Reprojected"
+      ],
+      "to": [
+        "rect_ha",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rect_ha",
+        "Output"
+      ],
+      "to": [
+        "rect_back",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "rect_back",
+        "Reprojected"
+      ],
+      "to": [
+        "stats",
+        "Features"
+      ]
+    },
+    {
+      "from": [
+        "classes",
+        "Raster"
+      ],
+      "to": [
+        "stats",
+        "Raster"
+      ]
+    },
+    {
+      "from": [
+        "stats",
+        "Output"
+      ],
+      "to": [
+        "years",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "years",
+        "Output"
+      ],
+      "to": [
+        "year",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "year",
+        "Output"
+      ],
+      "to": [
+        "ha",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "ha",
+        "Output"
+      ],
+      "to": [
+        "keep",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "keep",
+        "Output"
+      ],
+      "to": [
+        "csv",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "keep",
+        "Output"
+      ],
+      "to": [
+        "chart",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "chart",
+        "Chart"
+      ],
+      "to": [
+        "chart_png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "towns",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "classes",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Global Forest Change",
+      "x": 0,
+      "y": -146,
+      "w": 1136,
+      "h": 920,
+      "color": "#2f7a45",
+      "locked": true
+    },
+    {
+      "name": "Hectares lost each year",
+      "x": 0,
+      "y": 1054,
+      "w": 3651,
+      "h": 906,
+      "color": "#b5452f",
+      "locked": true
+    }
+  ]
+}

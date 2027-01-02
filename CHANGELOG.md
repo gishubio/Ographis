@@ -5,11 +5,84 @@ in later ones; where a tool changed what it does, it says so here.
 
 ## 0.97.7
 
+- **Service areas for a whole country.** The area of each limit is now the one before with
+  the area around what is new within it, so that each piece of road is buffered once
+  however many limits there are, rather than once for each. An area every half hour for a
+  day, 48 of them, over 175 000 roads took a minute and a half and 750 MB, where it filled the
+  memory before. The areas are as before, to within a few metres.
+- **Roads out in Service areas**: the roads within each limit as before, a copy for each;
+  each piece once, with the limit it is first reached within, to draw the roads coloured by
+  the time; or none, for a network as large as a country.
+- **Up to 12 columns in a legend**, where there were 6: a legend of 48 classes under the map
+  is then five rows high.
+- **Regular expressions are made ready once.** regexp_match, regexp_substr and
+  regexp_replace made their pattern ready again for every feature, which costs far more
+  than using it; on the tags of OpenStreetMap in other_tags they are now some hundred times
+  quicker.
+- **`og tidy` tells which connections cross.** After laying out a model it lists the
+  connections that cross each other, and those drawn under a node they do not belong to,
+  so that nodes can be moved or the ports of a node turned around to part them.
+- **The picture of a model shows the ports in the order they were moved to.** Ports turned
+  around on the canvas were drawn in their first order in `og picture` and in the pictures
+  of models.
+- **Rasters on a world map no longer fill the corners beyond the Earth.** A grid or a
+  picture reprojected to a projection of the whole world, such as Equal Earth, got values
+  from elsewhere on the Earth in the corners outside it. Each cell is now checked by going
+  back and forth, and those beyond the edge are left empty.
+- **A new example, the fishbones of Rondônia**: forest loss in Brazil 2001–2025 from Global
+  Forest Change, by the year it fell, with the hectares lost each year.
+- **A new example, the strongest El Niño on record**: the sea temperature anomaly of a day in
+  December 2026 from NOAA, on a world map with the Pacific in the middle.
+- **Overture Maps asks again when it is busy.** The catalog and the lists of files answered
+  429, too many requests, when several downloads ran at once, and the download failed. It now
+  waits and asks again, up to seven times, as long as the answer says or longer each time,
+  and fetches the lists of files four at a time rather than twelve.
+- **A new example, drive times across Africa**: `apis/africa_drive_times.ographis` draws how
+  far one drives from the capital of each of the ten most populous countries of Africa, an
+  area every half hour up to a day, on the roads of OpenStreetMap from Geofabrik, a dark map
+  of each country.
 - **Two more examples in 3D**: `diorama_vastra_gotaland.ographis`, Västra Götaland as a diorama
   from Lantmäteriet's Topografi 250, and `apis/stockholm_population_3d.ographis`, the people of
   Greater Stockholm in squares of 1 km from SCB's WFS, raised as high as the number living in each.
 - **Six more pictures in the gallery of the README**: the heat of the West Coast, the North by
   night, the ice around Antarctica, Gothenburg within its moat and the two above.
+- **Icons of your own, from SVG files and pictures.** An icon in Draw map can be a drawing
+  beside the model, in an SVG file or a picture in PNG, JPEG or WebP, such as
+  `art/leviathan.png`, named in *Icon* or in the attribute of *or by*. It is drawn as the
+  icons of Maki are, in the fill colour of the layer. A picture covers as much as it is dark
+  and opaque, so a scan of an old print, black ink on white paper, can be used as it is. A
+  file that cannot be read is told of by name.
+- **Notes in colours of their own**: *Box behind the notes* and *Ink of the notes* in Draw
+  map, such as parchment and brown ink on an old map; before, they were always white.
+- **An old sea chart of the search for Atlantis** among the examples,
+  `apis/the_search_for_atlantis.ographis`: fifteen places, from Thera to Old Uppsala, each
+  with the odds that it is Plato's island, on Natural Earth, with the horrors of the sea after
+  the Carta Marina of Olaus Magnus, printed worn and coloured by hand, as it were: the whale
+  with two spouts rising at a ship, the serpent coiled about another, a harpooned sea unicorn,
+  the sea swine of 1537, a ship going down, and the whirlpool where the sea goes down to the
+  underworld.
+  Each colour is a picture of its own laid under the ink with *Multiply*. Stains, foxing,
+  worn edges and folds are made of noise from *Make up terrain*.
+- **No warning of colours hard to tell apart on a layer left out of the legend.** Its colours
+  tell nothing, as the hand colouring of a picture; before, Draw map warned of them all the same.
+- **Colours for the press through its ICC profile.** With *Printing profile (ICC)*, a PDF from
+  Draw map gets the inks that press needs for each colour, worked out through the profile, as
+  a printer's software does, rather than by a simple rule that knew nothing of the press;
+  pictures in the map too. Greys and black stay in black ink only, so text and thin lines keep
+  sharp edges, and black can still be printed over. A profile that is not of a press in CMYK,
+  such as one of a screen, is refused with why: it made a PDF/X that was not valid.
+- **A proof of how the map will look in print.** *Proof picture* in the PDF writer writes a
+  PNG beside the PDF, `…_proof.png`, with the colours as the press will give them, and the
+  writer warns of the colours of lines and areas that will look plainly otherwise, such as a
+  bright cyan of a screen, with what each prints as.
+- **The SBOM and THIRD-PARTY-LICENSES.md list only what is built.** They took the crates from
+  cargo metadata, which also names optional dependencies that no feature turns on, such as
+  sirocco and adler32furious through flate2; they now keep only what cargo tree says is built
+  for Windows, 28 crates fewer.
+- zbus 5.19.3 and zvariant 5.15.2, for RUSTSEC-2026-0740 and RUSTSEC-2026-0741 (a message to
+  D-Bus that cuts a program off or uses up memory) and RUSTSEC-2026-0752 (a D-Bus service
+  that stops answering). They are only in the program for Linux, through the accessibility
+  of the window.
 - Libraries brought up to date within their versions: arrow and parquet 60.3, which read and
   write GeoParquet, flate2 1.2, ureq 3.6.1 and p12-keystore 0.4.4. The SBOM and
   THIRD-PARTY-LICENSES.md follow them.

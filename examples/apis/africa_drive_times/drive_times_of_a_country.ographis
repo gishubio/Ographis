@@ -1,0 +1,1140 @@
+{
+  "format": "ographis/1",
+  "name": "drive_times_of_a_country",
+  "description": "Drive times by car from the middle of the capital of one country of Africa, half an hour at a time up to a day, along the roads of OpenStreetMap, on a dark map. Needs the roads from roads_of_a_country.ographis. Run by africa_drive_times.ographis for each country, or alone for the country in its variables.",
+  "nodes": [
+    {
+      "id": "world",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_admin_0_countries.geojson"
+      },
+      "comment": "Countries. Natural Earth, 1:10 million"
+    },
+    {
+      "id": "lakes",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 249.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_lakes.geojson"
+      },
+      "comment": "Lakes"
+    },
+    {
+      "id": "rivers",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 463.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_10m_rivers_lake_centerlines.geojson"
+      },
+      "comment": "Rivers"
+    },
+    {
+      "id": "rect",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 20.0,
+      "y": 737.0,
+      "params": {
+        "coordinates": "$(west) $(south), $(east) $(south), $(east) $(north), $(west) $(north), $(west) $(south)",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "Around"
+      },
+      "comment": "Around the country. The rectangle in degrees from the table, with room for the neighbours"
+    },
+    {
+      "id": "roads",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 1277.0,
+      "params": {
+        "path": "$(out)/roads_$(iso).gpkg"
+      },
+      "comment": "Roads of the country. Made by roads_of_a_country.ographis"
+    },
+    {
+      "id": "capital",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 20.0,
+      "y": 1587.0,
+      "params": {
+        "coordinates": "$(lon) $(lat)",
+        "crs": "4326",
+        "kind": "point",
+        "name": "$(capital)"
+      },
+      "comment": "The middle of the capital"
+    },
+    {
+      "id": "cut_world",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 300.0,
+      "y": 20.0,
+      "params": {}
+    },
+    {
+      "id": "cut_lakes",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 300.0,
+      "y": 249.0,
+      "params": {}
+    },
+    {
+      "id": "cut_rivers",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 300.0,
+      "y": 463.0,
+      "params": {}
+    },
+    {
+      "id": "proj_roads",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 300.0,
+      "y": 1277.0,
+      "params": {
+        "crs": "$(crs)"
+      }
+    },
+    {
+      "id": "proj_capital",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 300.0,
+      "y": 1587.0,
+      "params": {
+        "crs": "$(crs)"
+      }
+    },
+    {
+      "id": "proj_world",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 580.0,
+      "y": 20.0,
+      "params": {
+        "crs": "$(crs)"
+      },
+      "comment": "In the UTM zone of the country"
+    },
+    {
+      "id": "proj_lakes",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 580.0,
+      "y": 249.0,
+      "params": {
+        "crs": "$(crs)"
+      }
+    },
+    {
+      "id": "proj_rivers",
+      "type": "Reprojector",
+      "name": "Reproject",
+      "x": 580.0,
+      "y": 463.0,
+      "params": {
+        "crs": "$(crs)"
+      }
+    },
+    {
+      "id": "net",
+      "type": "NetworkBuilder",
+      "name": "Build network",
+      "x": 580.0,
+      "y": 1277.0,
+      "params": {
+        "level": "level",
+        "tolerance": "1"
+      },
+      "comment": "Roads as a network. Split where they cross, joined at junctions, bridges kept apart by their level"
+    },
+    {
+      "id": "country",
+      "type": "Tester",
+      "name": "Test",
+      "x": 860.0,
+      "y": 20.0,
+      "params": {
+        "test": "ADM0_A3 = '$(iso)'"
+      },
+      "comment": "The country"
+    },
+    {
+      "id": "main",
+      "type": "Tester",
+      "name": "Test",
+      "x": 860.0,
+      "y": 1177.0,
+      "params": {
+        "test": "highway in ('motorway', 'trunk', 'primary')"
+      },
+      "comment": "The main roads, to draw"
+    },
+    {
+      "id": "areas",
+      "type": "ServiceAreas",
+      "name": "Service areas",
+      "x": 860.0,
+      "y": 1487.0,
+      "params": {
+        "against": "(oneway is null or oneway not in ('yes', 'true', '1')) and roundabout = 0 and highway <> 'motorway'",
+        "along": "oneway is null or oneway not in ('-1', 'reverse')",
+        "breaks": "30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330, 360, 390, 420, 450, 480, 510, 540, 570, 600, 630, 660, 690, 720, 750, 780, 810, 840, 870, 900, 930, 960, 990, 1020, 1050, 1080, 1110, 1140, 1170, 1200, 1230, 1260, 1290, 1320, 1350, 1380, 1410, 1440",
+        "cost": "time",
+        "default_speed": "30",
+        "direction": "from",
+        "extra": "wait",
+        "roads": "none",
+        "rules": "own",
+        "shape": "outline",
+        "snap": "5000",
+        "speed": "kmh",
+        "width": "2500"
+      },
+      "comment": "Every half hour by car, up to a day. From the middle of the capital, at the speed of each road, one-way streets and roundabouts kept, as outlines that fill what lies between the roads reached"
+    },
+    {
+      "id": "box",
+      "type": "BoundingBoxReplacer",
+      "name": "Replace with bounding box",
+      "x": 1140.0,
+      "y": 20.0,
+      "params": {}
+    },
+    {
+      "id": "bands",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1140.0,
+      "y": 1487.0,
+      "params": {
+        "attributes": "NAME"
+      },
+      "comment": "Within the borders"
+    },
+    {
+      "id": "grow",
+      "type": "Bufferer",
+      "name": "Buffer",
+      "x": 1420.0,
+      "y": 20.0,
+      "params": {
+        "distance": "sqrt($area) * 0.06"
+      },
+      "comment": "Room around it"
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "name": "Output",
+      "x": 1420.0,
+      "y": 1587.0,
+      "params": {
+        "path": "$(out)/drive_times_$(iso).gpkg"
+      },
+      "comment": "Drive times"
+    },
+    {
+      "id": "frame",
+      "type": "BoundingBoxReplacer",
+      "name": "Replace with bounding box",
+      "x": 1700.0,
+      "y": 20.0,
+      "params": {},
+      "comment": "The frame of the map"
+    },
+    {
+      "id": "in_world",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1980.0,
+      "y": 20.0,
+      "params": {}
+    },
+    {
+      "id": "in_lakes",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1980.0,
+      "y": 249.0,
+      "params": {}
+    },
+    {
+      "id": "in_rivers",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 1980.0,
+      "y": 463.0,
+      "params": {}
+    },
+    {
+      "id": "neighbours",
+      "type": "Tester",
+      "name": "Test",
+      "x": 2260.0,
+      "y": 20.0,
+      "params": {
+        "test": "ADM0_A3 <> '$(iso)'"
+      },
+      "comment": "The neighbours. Named on the map; the country is not"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 2651.0,
+      "y": 1252.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#0b1220",
+        "layers": [
+          {
+            "from": "proj_capital:Reprojected",
+            "name": "$(capital)",
+            "fill": "#ffffff",
+            "stroke": "#0b1220",
+            "width": 3,
+            "size": 22,
+            "legend": false,
+            "label": "name",
+            "label_size": 40,
+            "label_bold": true,
+            "label_colour": "#ffffff",
+            "label_halo": "#0b1220dd",
+            "label_halo_width": 3
+          },
+          {
+            "from": "country:Passed",
+            "name": "Border",
+            "fill": "none",
+            "stroke": "#f3ead8",
+            "width": 1.6,
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "main:Passed",
+            "name": "Main roads",
+            "fill": "none",
+            "stroke": "#ffffff",
+            "width": 1.0,
+            "size": 4,
+            "legend": false,
+            "opacity": 40
+          },
+          {
+            "from": "in_rivers:Inside",
+            "name": "Rivers",
+            "fill": "none",
+            "stroke": "#5b8cc9",
+            "width": 0.8,
+            "size": 4,
+            "legend": false,
+            "opacity": 55
+          },
+          {
+            "from": "in_lakes:Inside",
+            "name": "Lakes",
+            "fill": "#0b1220",
+            "stroke": "#3a5a86",
+            "width": 0.6,
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "bands:Inside",
+            "name": "Hours by car from $(capital)",
+            "stroke": "#0b122040",
+            "width": 0.4,
+            "size": 4,
+            "color_by": "minutes",
+            "ramp": "own",
+            "color_values": [
+              [
+                "30",
+                "#fcfdbf",
+                "½"
+              ],
+              [
+                "60",
+                "#fcf2b4",
+                "1"
+              ],
+              [
+                "90",
+                "#fde7aa",
+                "1½"
+              ],
+              [
+                "120",
+                "#fddc9f",
+                "2"
+              ],
+              [
+                "150",
+                "#fed194",
+                "2½"
+              ],
+              [
+                "180",
+                "#fec68a",
+                "3"
+              ],
+              [
+                "210",
+                "#febb82",
+                "3½"
+              ],
+              [
+                "240",
+                "#fdaf7a",
+                "4"
+              ],
+              [
+                "270",
+                "#fda473",
+                "4½"
+              ],
+              [
+                "300",
+                "#fd986b",
+                "5"
+              ],
+              [
+                "330",
+                "#fc8d64",
+                "5½"
+              ],
+              [
+                "360",
+                "#fb8460",
+                "6"
+              ],
+              [
+                "390",
+                "#f87c60",
+                "6½"
+              ],
+              [
+                "420",
+                "#f6745f",
+                "7"
+              ],
+              [
+                "450",
+                "#f46c5e",
+                "7½"
+              ],
+              [
+                "480",
+                "#f2645d",
+                "8"
+              ],
+              [
+                "510",
+                "#ef5e5e",
+                "8½"
+              ],
+              [
+                "540",
+                "#ec5960",
+                "9"
+              ],
+              [
+                "570",
+                "#e85562",
+                "9½"
+              ],
+              [
+                "600",
+                "#e45064",
+                "10"
+              ],
+              [
+                "630",
+                "#e04c67",
+                "10½"
+              ],
+              [
+                "660",
+                "#dc4869",
+                "11"
+              ],
+              [
+                "690",
+                "#d5456c",
+                "11½"
+              ],
+              [
+                "720",
+                "#ce426f",
+                "12"
+              ],
+              [
+                "750",
+                "#c73e72",
+                "12½"
+              ],
+              [
+                "780",
+                "#c03b75",
+                "13"
+              ],
+              [
+                "810",
+                "#b93878",
+                "13½"
+              ],
+              [
+                "840",
+                "#b1357a",
+                "14"
+              ],
+              [
+                "870",
+                "#a9327c",
+                "14½"
+              ],
+              [
+                "900",
+                "#a1307d",
+                "15"
+              ],
+              [
+                "930",
+                "#982d7f",
+                "15½"
+              ],
+              [
+                "960",
+                "#902a80",
+                "16"
+              ],
+              [
+                "990",
+                "#882881",
+                "16½"
+              ],
+              [
+                "1020",
+                "#802581",
+                "17"
+              ],
+              [
+                "1050",
+                "#792281",
+                "17½"
+              ],
+              [
+                "1080",
+                "#711f80",
+                "18"
+              ],
+              [
+                "1110",
+                "#691c80",
+                "18½"
+              ],
+              [
+                "1140",
+                "#621a7f",
+                "19"
+              ],
+              [
+                "1170",
+                "#5d187e",
+                "19½"
+              ],
+              [
+                "1200",
+                "#57177c",
+                "20"
+              ],
+              [
+                "1230",
+                "#52167b",
+                "20½"
+              ],
+              [
+                "1260",
+                "#4c1579",
+                "21"
+              ],
+              [
+                "1290",
+                "#471477",
+                "21½"
+              ],
+              [
+                "1320",
+                "#431374",
+                "22"
+              ],
+              [
+                "1350",
+                "#3e1271",
+                "22½"
+              ],
+              [
+                "1380",
+                "#39126e",
+                "23"
+              ],
+              [
+                "1410",
+                "#35116b",
+                "23½"
+              ],
+              [
+                "1440",
+                "#301068",
+                "24"
+              ]
+            ],
+            "order": "large_below",
+            "order_by": "minutes"
+          },
+          {
+            "from": "country:Passed",
+            "name": "More than a day, or no road",
+            "fill": "#222b3d",
+            "stroke": "none",
+            "width": 0,
+            "size": 4
+          },
+          {
+            "from": "neighbours:Passed",
+            "name": "Neighbours",
+            "fill": "#161d2c",
+            "stroke": "#2c3750",
+            "width": 0.8,
+            "size": 4,
+            "legend": false,
+            "label": "NAME",
+            "label_size": 30,
+            "label_italic": true,
+            "label_tracking": 0.15,
+            "label_colour": "#66728a",
+            "label_halo": "none"
+          }
+        ],
+        "legend": "under",
+        "legend_columns": "12",
+        "legend_fill": "#0b1220",
+        "legend_line": "none",
+        "legend_title": "",
+        "margin": "0",
+        "scale_bar": "bottom-right",
+        "simplify": "yes",
+        "source": "Roads © OpenStreetMap contributors, ODbL · Borders, lakes and rivers: Natural Earth",
+        "subtitle": "By car from the middle of $(capital), half an hour at a time",
+        "subtitle_colour": "#aab3c5",
+        "subtitle_size": "26",
+        "title": "$(country)",
+        "title_bold": "yes",
+        "title_colour": "#f3ead8",
+        "title_fill": "#0b1220d9",
+        "title_place": "top-left",
+        "title_size": "56",
+        "width": "3000"
+      },
+      "comment": "Map"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 2931.0,
+      "y": 1252.0,
+      "params": {
+        "path": "$(out)/drive_times_$(iso).png"
+      },
+      "comment": "Map as PNG",
+      "comment_box": [
+        29.0,
+        -40.0,
+        82.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "areas",
+        "Areas"
+      ],
+      "to": [
+        "bands",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "bands",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "bands",
+        "Inside"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "box",
+        "Output"
+      ],
+      "to": [
+        "grow",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "capital",
+        "Output"
+      ],
+      "to": [
+        "proj_capital",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "country",
+        "Passed"
+      ],
+      "to": [
+        "bands",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "country",
+        "Passed"
+      ],
+      "to": [
+        "box",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "country",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "cut_lakes",
+        "Inside"
+      ],
+      "to": [
+        "proj_lakes",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cut_rivers",
+        "Inside"
+      ],
+      "to": [
+        "proj_rivers",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "cut_world",
+        "Inside"
+      ],
+      "to": [
+        "proj_world",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "frame",
+        "Output"
+      ],
+      "to": [
+        "in_lakes",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "frame",
+        "Output"
+      ],
+      "to": [
+        "in_rivers",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "frame",
+        "Output"
+      ],
+      "to": [
+        "in_world",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "grow",
+        "Buffered"
+      ],
+      "to": [
+        "frame",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "in_lakes",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "in_rivers",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "in_world",
+        "Inside"
+      ],
+      "to": [
+        "neighbours",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Output"
+      ],
+      "to": [
+        "cut_lakes",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "main",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "neighbours",
+        "Passed"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "net",
+        "Network"
+      ],
+      "to": [
+        "areas",
+        "Network"
+      ]
+    },
+    {
+      "from": [
+        "net",
+        "Network"
+      ],
+      "to": [
+        "main",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "proj_capital",
+        "Reprojected"
+      ],
+      "to": [
+        "areas",
+        "Facilities"
+      ]
+    },
+    {
+      "from": [
+        "proj_capital",
+        "Reprojected"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ],
+      "points": [
+        [
+          1028.0,
+          1846.0
+        ],
+        [
+          2398.0,
+          1797.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "proj_lakes",
+        "Reprojected"
+      ],
+      "to": [
+        "in_lakes",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "proj_rivers",
+        "Reprojected"
+      ],
+      "to": [
+        "in_rivers",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "proj_roads",
+        "Reprojected"
+      ],
+      "to": [
+        "net",
+        "Lines"
+      ]
+    },
+    {
+      "from": [
+        "proj_world",
+        "Reprojected"
+      ],
+      "to": [
+        "country",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "proj_world",
+        "Reprojected"
+      ],
+      "to": [
+        "in_world",
+        "Clippee"
+      ],
+      "points": [
+        [
+          900.0,
+          -46.0
+        ],
+        [
+          1866.0,
+          -43.0
+        ]
+      ]
+    },
+    {
+      "from": [
+        "rect",
+        "Output"
+      ],
+      "to": [
+        "cut_lakes",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "rect",
+        "Output"
+      ],
+      "to": [
+        "cut_rivers",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "rect",
+        "Output"
+      ],
+      "to": [
+        "cut_world",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Output"
+      ],
+      "to": [
+        "cut_rivers",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Output"
+      ],
+      "to": [
+        "proj_roads",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "world",
+        "Output"
+      ],
+      "to": [
+        "cut_world",
+        "Clippee"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "Natural Earth, about the country",
+      "x": 0.0,
+      "y": -86.0,
+      "w": 2500.0,
+      "h": 963.0,
+      "color": "#3a6ea5",
+      "locked": true
+    },
+    {
+      "name": "Drive times",
+      "x": 0.0,
+      "y": 1086.0,
+      "w": 1647.0,
+      "h": 713.0,
+      "color": "#c0582a",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "iso",
+      "value": "UGA"
+    },
+    {
+      "name": "country",
+      "value": "Uganda"
+    },
+    {
+      "name": "capital",
+      "value": "Kampala"
+    },
+    {
+      "name": "lon",
+      "value": "32.5811"
+    },
+    {
+      "name": "lat",
+      "value": "0.3136"
+    },
+    {
+      "name": "crs",
+      "value": "EPSG:32636"
+    },
+    {
+      "name": "pbf",
+      "value": "https://download.geofabrik.de/africa/uganda/uganda-latest.osm.pbf"
+    },
+    {
+      "name": "west",
+      "value": "25.55"
+    },
+    {
+      "name": "south",
+      "value": "-5.48"
+    },
+    {
+      "name": "east",
+      "value": "39.01"
+    },
+    {
+      "name": "north",
+      "value": "8.22"
+    },
+    {
+      "name": "out",
+      "value": "../out/apis/africa_drive_times"
+    }
+  ]
+}

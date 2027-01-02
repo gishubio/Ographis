@@ -371,6 +371,29 @@ pub fn initcap(s: &str) -> String {
     out
 }
 
+thread_local! {
+    // The patterns of the regular expressions, made ready once: the same pattern is used on
+    // every feature, and making it ready costs far more than using it.
+    static REGEXES: std::cell::RefCell<std::collections::HashMap<String, regex::Regex>> = std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+/// A regular expression ready to use, made the first time its pattern is seen.
+fn regex_of(pattern: &str) -> std::result::Result<regex::Regex, regex::Error> {
+    REGEXES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(re) = cache.get(pattern) {
+            return Ok(re.clone());
+        }
+        let re = regex::Regex::new(pattern)?;
+        // Patterns made from the attributes of each feature would fill it without end.
+        if cache.len() >= 256 {
+            cache.clear();
+        }
+        cache.insert(pattern.to_string(), re.clone());
+        Ok(re)
+    })
+}
+
 /// The functions with one line of help each, for the user interface and the documentation.
 /// The functions of expressions: name, fewest and most arguments, and help.
 pub fn functions() -> Vec<(&'static str, usize, usize, &'static str)> {
@@ -1439,7 +1462,7 @@ fn call(f: Func, args: &[Expr], row: &Row) -> Result<Value> {
         }
         Func::RegexpReplace | Func::RegexpMatch | Func::RegexpSubstr => {
             let name = FUNCS.iter().find(|x| x.1 == f).map(|x| x.0).unwrap_or("regexp");
-            let re = regex::Regex::new(&text(1)).map_err(|e| GbError(format!("{}: the pattern '{}' cannot be read: {}", name, text(1), e)))?;
+            let re = regex_of(&text(1)).map_err(|e| GbError(format!("{}: the pattern '{}' cannot be read: {}", name, text(1), e)))?;
             let t = text(0);
             match f {
                 // \1 as in QGIS, and $1 as the regex crate writes it.

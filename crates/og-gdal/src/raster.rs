@@ -628,6 +628,10 @@ pub fn warp_grid(g: &og_engine::model::Grid, to: u32) -> Result<og_engine::model
     } else {
         gdal_sys::GDALResampleAlg::GRA_Bilinear
     };
+    // Cells beyond the edge of the Earth in the new system, such as the corners of a world map
+    // in Equal Earth, are found by going back and forth; without it they get values from
+    // elsewhere on the Earth.
+    let _check = ThreadConfig::set("CHECK_WITH_INVERT_PROJ", "YES");
     // SAFETY: both datasets are open for the call, and the null arguments mean their own
     // coordinate systems and no options.
     let rv = unsafe {
@@ -678,6 +682,10 @@ pub fn read_onto(source: &str, gt: [f64; 6], w: usize, h: usize, crs: u32, neare
     let dst = mem_dataset::<f32>(w, h, &[vec![f32::NAN; w * h]], gt, crs)?;
     dst.rasterband(1).and_then(|mut b| b.set_no_data_value(Some(f64::NAN))).map_err(|e| GbError(format!("Cannot mark the cells without a value: {}", e)))?;
     let alg = if nearest { gdal_sys::GDALResampleAlg::GRA_NearestNeighbour } else { gdal_sys::GDALResampleAlg::GRA_Bilinear };
+    // Cells beyond the edge of the Earth in the new system, such as the corners of a world map
+    // in Equal Earth, are found by going back and forth; without it they get values from
+    // elsewhere on the Earth.
+    let _check = ThreadConfig::set("CHECK_WITH_INVERT_PROJ", "YES");
     // SAFETY: both datasets are open for the call, and the null arguments mean their own
     // coordinate systems and no options.
     let rv = unsafe {
@@ -789,6 +797,10 @@ pub fn read_bands_onto(source: &str, gt: [f64; 6], w: usize, h: usize, crs: u32,
             .map_err(|e| GbError(format!("Cannot mark the cells without a value: {}", e)))?;
     }
     let alg = if nearest { gdal_sys::GDALResampleAlg::GRA_NearestNeighbour } else { gdal_sys::GDALResampleAlg::GRA_Bilinear };
+    // Cells beyond the edge of the Earth in the new system, such as the corners of a world map
+    // in Equal Earth, are found by going back and forth; without it they get values from
+    // elsewhere on the Earth.
+    let _check = ThreadConfig::set("CHECK_WITH_INVERT_PROJ", "YES");
     // SAFETY: both datasets are open for the call, and the null arguments mean their own
     // coordinate systems and no options.
     let rv = unsafe {
@@ -1063,6 +1075,30 @@ mod tests {
         let out = super::warp_grid(&heights, 3006).unwrap();
         assert!(out.values.iter().any(|v| v.is_finite() && (v / 1.37).fract().abs() > 0.05));
     }
+    /// A world grid with longitudes from 0 to 360, as sea temperatures are given, on a world
+    /// map in Equal Earth with the Pacific in the middle: the corners beyond the edge of the
+    /// Earth stay empty, and the middle of the Pacific is where it should be.
+    #[test]
+    fn the_corners_beyond_the_earth_stay_empty() {
+        let (w, h) = (360usize, 180usize);
+        let values: Vec<f32> = (0..w * h).map(|i| (i % w) as f32).collect();
+        let g = og_engine::model::Grid {
+            bands: Vec::new(),
+            meta: Default::default(),
+            width: w,
+            height: h,
+            values,
+            geotransform: [0.0, 1.0, 0.0, 90.0, 0.0, -1.0],
+            crs: Some(4326),
+        };
+        let out = super::warp_grid(&g, 8859).unwrap();
+        let at = |col: usize, row: usize| out.values[row * out.width + col];
+        assert!(at(2, 2).is_nan() && at(out.width - 3, 2).is_nan() && at(2, out.height - 3).is_nan());
+        // The middle of the map is 150° east: the cell there holds the value of its column.
+        let mid = at(out.width / 2, out.height / 2);
+        assert!((mid - 150.0).abs() < 1.5, "{}", mid);
+    }
+
     use super::*;
 
     #[test]

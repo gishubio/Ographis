@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://raw.githubusercontent.com/gishubio/Ographis/main/docs/model.schema.json",
   "title": "Ographis model",
-  "description": "A model of Ographis 0.97.6. Written by og schema.",
+  "description": "A model of Ographis 0.97.7. Written by og schema.",
   "type": "object",
   "required": [
     "nodes"
@@ -1966,7 +1966,24 @@
                   },
                   "pdf_icc": {
                     "title": "Printing profile (ICC)",
-                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The ICC profile the printer names, such as PSO Coated v3 or ISO Coated v2: with it the PDF is a PDF/X-4, in CMYK"
+                    "description": "a file, a folder, a pattern with * or a web address; relative paths start at the folder of the model. The ICC profile the printer names, such as PSO Coated v3 or ISO Coated v2: with it the PDF is a PDF/X-4, its colours turned into the inks of that press, greys and black in black ink only"
+                  },
+                  "pdf_proof": {
+                    "title": "Proof picture",
+                    "description": "one of the values in choices, as a string. With a printing profile: a PNG beside the PDF, named as it with _proof, that shows the map as it will look in print",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "no",
+                          "yes"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "no"
                   },
                   "pdf_marks": {
                     "title": "Crop marks",
@@ -7428,7 +7445,7 @@
                   },
                   "legend_columns": {
                     "title": "Legend columns",
-                    "description": "a string. Its rows in this many columns, for a long legend",
+                    "description": "a string. Its rows in this many columns, up to 12, for a long legend; under the map, many columns make it low",
                     "default": "1"
                   },
                   "legend_size": {
@@ -8026,6 +8043,14 @@
                     "title": "Notes size in %",
                     "description": "a string. The text of the notes larger or smaller than it is of itself, such as 150 on a poster",
                     "default": "100"
+                  },
+                  "notes_fill": {
+                    "title": "Box behind the notes",
+                    "description": "a string. A colour for the boxes of the notes, such as #f3e8cd for parchment. Empty: white, or dark on a dark map"
+                  },
+                  "notes_line": {
+                    "title": "Ink of the notes",
+                    "description": "a string. A colour for the words, the frame and the line of each note, such as #3b2a1a. Empty: black, or light on a dark map"
                   },
                   "map_font": {
                     "title": "Font of the map",
@@ -10444,6 +10469,24 @@
                     "title": "Area around the roads",
                     "description": "a string. In metres: how far from the roads reached the area reaches, for the houses and land along them",
                     "default": "100"
+                  },
+                  "roads": {
+                    "title": "Roads out",
+                    "description": "one of the values in choices, as a string. Within each limit, a road near the facility comes out once for every limit. Once, each piece has the limit it lies in, to draw the roads coloured by it. None saves the memory of millions of pieces",
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "limits",
+                          "first",
+                          "none"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "\\$\\("
+                      }
+                    ],
+                    "default": "limits"
                   },
                   "rules": {
                     "title": "Rules of the road",

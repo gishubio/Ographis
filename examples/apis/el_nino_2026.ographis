@@ -1,0 +1,577 @@
+{
+  "format": "ographis/1",
+  "name": "el_nino_2026",
+  "description": "The strongest El Niño on record, at its peak: how much warmer or colder than normal the sea was on a day of December 2026, from the daily sea temperatures of NOAA, on a world map with the Pacific in the middle, with Niño 3.4, where the strength of El Niño is measured. Choose another day with the variables file and date.",
+  "nodes": [
+    {
+      "id": "sst",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 20.0,
+      "params": {
+        "crs": "EPSG:4326",
+        "keep_download": "true",
+        "layer": "anom",
+        "path": "https://noaa-cdr-sea-surface-temp-optimum-interpolation-pds.s3.amazonaws.com/data/v2.1/avhrr/$(file)",
+        "raster_as": "grid"
+      },
+      "comment": "How much warmer or colder than normal the sea is, a day at a time, a cell every quarter of a degree. NOAA OISST v2.1, from the open data of NOAA on AWS"
+    },
+    {
+      "id": "land",
+      "type": "Reader",
+      "name": "Input",
+      "x": 20.0,
+      "y": 318.0,
+      "params": {
+        "keep_download": "true",
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson"
+      },
+      "comment": "Land. Natural Earth, 1:50 million"
+    },
+    {
+      "id": "east",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 31.0,
+      "y": 502.0,
+      "params": {
+        "coordinates": "-29.99 -90, 180 -90, 180 90, -29.99 90, -29.99 -90",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "East of 30° W"
+      }
+    },
+    {
+      "id": "west",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 34.0,
+      "y": 658.0,
+      "params": {
+        "coordinates": "-180 -90, -30.01 -90, -30.01 90, -180 90, -180 -90",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "West of 30° W"
+      }
+    },
+    {
+      "id": "globe",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 36.0,
+      "y": 897.0,
+      "params": {
+        "coordinates": "-29.99 -90, -29.99 -88, -29.99 -86, -29.99 -84, -29.99 -82, -29.99 -80, -29.99 -78, -29.99 -76, -29.99 -74, -29.99 -72, -29.99 -70, -29.99 -68, -29.99 -66, -29.99 -64, -29.99 -62, -29.99 -60, -29.99 -58, -29.99 -56, -29.99 -54, -29.99 -52, -29.99 -50, -29.99 -48, -29.99 -46, -29.99 -44, -29.99 -42, -29.99 -40, -29.99 -38, -29.99 -36, -29.99 -34, -29.99 -32, -29.99 -30, -29.99 -28, -29.99 -26, -29.99 -24, -29.99 -22, -29.99 -20, -29.99 -18, -29.99 -16, -29.99 -14, -29.99 -12, -29.99 -10, -29.99 -8, -29.99 -6, -29.99 -4, -29.99 -2, -29.99 0, -29.99 2, -29.99 4, -29.99 6, -29.99 8, -29.99 10, -29.99 12, -29.99 14, -29.99 16, -29.99 18, -29.99 20, -29.99 22, -29.99 24, -29.99 26, -29.99 28, -29.99 30, -29.99 32, -29.99 34, -29.99 36, -29.99 38, -29.99 40, -29.99 42, -29.99 44, -29.99 46, -29.99 48, -29.99 50, -29.99 52, -29.99 54, -29.99 56, -29.99 58, -29.99 60, -29.99 62, -29.99 64, -29.99 66, -29.99 68, -29.99 70, -29.99 72, -29.99 74, -29.99 76, -29.99 78, -29.99 80, -29.99 82, -29.99 84, -29.99 86, -29.99 88, -29.99 90, 329.99 90, 329.99 88, 329.99 86, 329.99 84, 329.99 82, 329.99 80, 329.99 78, 329.99 76, 329.99 74, 329.99 72, 329.99 70, 329.99 68, 329.99 66, 329.99 64, 329.99 62, 329.99 60, 329.99 58, 329.99 56, 329.99 54, 329.99 52, 329.99 50, 329.99 48, 329.99 46, 329.99 44, 329.99 42, 329.99 40, 329.99 38, 329.99 36, 329.99 34, 329.99 32, 329.99 30, 329.99 28, 329.99 26, 329.99 24, 329.99 22, 329.99 20, 329.99 18, 329.99 16, 329.99 14, 329.99 12, 329.99 10, 329.99 8, 329.99 6, 329.99 4, 329.99 2, 329.99 0, 329.99 -2, 329.99 -4, 329.99 -6, 329.99 -8, 329.99 -10, 329.99 -12, 329.99 -14, 329.99 -16, 329.99 -18, 329.99 -20, 329.99 -22, 329.99 -24, 329.99 -26, 329.99 -28, 329.99 -30, 329.99 -32, 329.99 -34, 329.99 -36, 329.99 -38, 329.99 -40, 329.99 -42, 329.99 -44, 329.99 -46, 329.99 -48, 329.99 -50, 329.99 -52, 329.99 -54, 329.99 -56, 329.99 -58, 329.99 -60, 329.99 -62, 329.99 -64, 329.99 -66, 329.99 -68, 329.99 -70, 329.99 -72, 329.99 -74, 329.99 -76, 329.99 -78, 329.99 -80, 329.99 -82, 329.99 -84, 329.99 -86, 329.99 -88, 329.99 -90, -29.99 -90",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "The Earth"
+      },
+      "comment": "The edge of the Earth on the map",
+      "comment_box": [
+        -19.0,
+        -60.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "nino",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 42.0,
+      "y": 1083.0,
+      "params": {
+        "coordinates": "-170 -5, -165 -5, -160 -5, -155 -5, -150 -5, -145 -5, -140 -5, -135 -5, -130 -5, -125 -5, -120 -5, -120 5, -125 5, -130 5, -135 5, -140 5, -145 5, -150 5, -155 5, -160 5, -165 5, -170 5, -170 -5",
+        "crs": "4326",
+        "kind": "polygon",
+        "name": "Niño 3.4"
+      },
+      "comment": "Niño 3.4, where the strength of El Niño is measured",
+      "comment_box": [
+        -17.0,
+        -59.0,
+        170.0,
+        42.0
+      ]
+    },
+    {
+      "id": "nino_name",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 45.0,
+      "y": 1223.0,
+      "params": {
+        "coordinates": "-145 8.5",
+        "crs": "4326",
+        "kind": "point",
+        "name": "Niño 3.4"
+      }
+    },
+    {
+      "id": "frame",
+      "type": "FeatureCreator",
+      "name": "Create features",
+      "x": 46.0,
+      "y": 1411.0,
+      "params": {
+        "coordinates": "-17300000 -8450000, 17300000 -8450000, 17300000 11900000, -17300000 11900000, -17300000 -8450000",
+        "crs": "8859",
+        "kind": "polygon",
+        "name": "Frame"
+      },
+      "comment": "Room above the Earth for the title"
+    },
+    {
+      "id": "degrees",
+      "type": "RasterCalculator",
+      "name": "Raster calculator",
+      "x": 320.0,
+      "y": 20.0,
+      "params": {
+        "expression": "A * 0.01"
+      },
+      "comment": "In degrees: the file keeps hundredths"
+    },
+    {
+      "id": "land_east",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 320.0,
+      "y": 318.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      },
+      "comment": "Cut at 30° west, the edge of the map, so that no land reaches across it",
+      "comment_box": [
+        -22.0,
+        -76.0,
+        167.0,
+        58.0
+      ]
+    },
+    {
+      "id": "land_west",
+      "type": "Clipper",
+      "name": "Clip",
+      "x": 321.0,
+      "y": 498.0,
+      "params": {
+        "_port_order": {
+          "in": [
+            "Clippee",
+            "Clipper"
+          ]
+        }
+      }
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "name": "Draw map",
+      "x": 602.0,
+      "y": 764.0,
+      "params": {
+        "background": "colour",
+        "background_colour": "#0f1218",
+        "crs": "EPSG:8859",
+        "layers": [
+          {
+            "from": "nino_name:Output",
+            "name": "Niño 3.4 name",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "size": 1,
+            "legend": false,
+            "label": "name",
+            "label_size": 34,
+            "label_bold": true,
+            "label_colour": "#ffffff",
+            "label_halo": "#0f1218cc",
+            "label_halo_width": 5
+          },
+          {
+            "from": "nino:Output",
+            "name": "Niño 3.4",
+            "fill": "none",
+            "stroke": "#ffffff",
+            "width": 2.5,
+            "dash": "dash",
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "land_east:Inside",
+            "name": "Land",
+            "fill": "#2a2e36",
+            "stroke": "none",
+            "width": 0,
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "land_west:Inside",
+            "name": "Land west",
+            "fill": "#2a2e36",
+            "stroke": "none",
+            "width": 0,
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "degrees:Raster",
+            "name": "Degrees warmer or colder than normal",
+            "size": 4,
+            "raster": "bands",
+            "raster_smooth": true,
+            "raster_colors": [
+              [
+                "-99",
+                "#2c5d9e",
+                "below −2"
+              ],
+              [
+                "-2",
+                "#5b8ec8",
+                "−2 to −1"
+              ],
+              [
+                "-1",
+                "#a9c9e6",
+                "−1 to −½"
+              ],
+              [
+                "-0.5",
+                "#ece8df",
+                "normal"
+              ],
+              [
+                "0.5",
+                "#f7c9a1",
+                "½ to 1"
+              ],
+              [
+                "1",
+                "#f19663",
+                "1 to 2"
+              ],
+              [
+                "2",
+                "#de5c3c",
+                "2 to 3"
+              ],
+              [
+                "3",
+                "#bb2d2d",
+                "3 to 4"
+              ],
+              [
+                "4",
+                "#8c1331",
+                "4 to 5"
+              ],
+              [
+                "5",
+                "#520a2c",
+                "5 and more"
+              ]
+            ]
+          },
+          {
+            "from": "frame:Output",
+            "name": "Frame",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "size": 4,
+            "legend": false
+          },
+          {
+            "from": "globe:Output",
+            "name": "Sea ice and no data",
+            "fill": "#1c2230",
+            "stroke": "#4a5263",
+            "width": 1.5,
+            "size": 4,
+            "legend": false
+          }
+        ],
+        "legend": "under",
+        "legend_columns": "11",
+        "legend_fill": "#0f1218",
+        "legend_line": "none",
+        "legend_size": "130",
+        "legend_title": "",
+        "margin": "0",
+        "simplify": "yes",
+        "source": "Sea temperature: NOAA OISST v2.1 · Land: Natural Earth",
+        "subtitle": "How much warmer or colder than normal the sea was on $(date), in °C",
+        "subtitle_colour": "#a9b0bc",
+        "subtitle_size": "26",
+        "title": "The strongest El Niño on record",
+        "title_bold": "yes",
+        "title_colour": "#f2ede4",
+        "title_place": "top-left",
+        "title_size": "58",
+        "width": "3600"
+      },
+      "comment": "Map"
+    },
+    {
+      "id": "save",
+      "type": "Writer",
+      "name": "Output",
+      "x": 789.0,
+      "y": 588.0,
+      "params": {
+        "path": "$(out)/sea_temperature_anomaly.tif"
+      },
+      "comment": "The anomaly as a GeoTIFF"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "name": "Output",
+      "x": 791.0,
+      "y": 757.0,
+      "params": {
+        "path": "$(out)/el_nino_2026.png"
+      },
+      "comment": "PNG",
+      "comment_box": [
+        36.0,
+        -44.0,
+        40.0,
+        26.0
+      ]
+    },
+    {
+      "id": "writer_1",
+      "type": "Writer",
+      "name": "Output 2",
+      "x": 793.0,
+      "y": 935.0,
+      "params": {
+        "format": "webp",
+        "path": "$(out)/el_nino_2026.webp"
+      },
+      "comment": "WebP",
+      "comment_box": [
+        37.0,
+        -45.0,
+        47.0,
+        26.0
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "degrees",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "degrees",
+        "Raster"
+      ],
+      "to": [
+        "save",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "east",
+        "Output"
+      ],
+      "to": [
+        "land_east",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "frame",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "globe",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Output"
+      ],
+      "to": [
+        "land_east",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Output"
+      ],
+      "to": [
+        "land_west",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "land_east",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land_west",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "writer_1",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "nino",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "nino_name",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sst",
+        "Output"
+      ],
+      "to": [
+        "degrees",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "west",
+        "Output"
+      ],
+      "to": [
+        "land_west",
+        "Clipper"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The sea",
+      "x": 0.0,
+      "y": -131.0,
+      "w": 506.0,
+      "h": 297.0,
+      "color": "#b5452f",
+      "locked": true
+    },
+    {
+      "name": "Natural Earth, cut at the edge of the map",
+      "x": 0.0,
+      "y": 197.0,
+      "w": 500.0,
+      "h": 570.0,
+      "color": "#6a6a7a",
+      "locked": true
+    },
+    {
+      "name": "Additional features for the map",
+      "x": -4.0,
+      "y": 793.0,
+      "w": 222.0,
+      "h": 712.0,
+      "locked": true
+    },
+    {
+      "name": "Output",
+      "x": 769.0,
+      "y": 500.0,
+      "w": 219.0,
+      "h": 529.0,
+      "color": "pink",
+      "locked": true
+    }
+  ],
+  "variables": [
+    {
+      "name": "file",
+      "value": "202612/oisst-avhrr-v02r01.20261221_preliminary.nc"
+    },
+    {
+      "name": "date",
+      "value": "21 December 2026"
+    },
+    {
+      "name": "out",
+      "value": "../out/apis"
+    }
+  ]
+}

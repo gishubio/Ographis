@@ -1445,6 +1445,21 @@ fn a_grid_of_degrees_curves_over_a_map_in_metres() {
     let r = run(&ws, Some(&b), &dir);
     assert_eq!(r.errors, 0, "{:?}", r.log);
     assert!(r.nodes["map"].warnings.iter().any(|w| w.contains("hard to tell apart")), "{:?}", r.nodes["map"].warnings);
+    // A layer left out of the legend tells nothing by its colours: no word of them.
+    let ws = Workspace::from_json(
+        r##"{
+      "nodes": [
+        {"id": "kinds", "type": "Reader", "params": {"path": "kinds.csv", "crs": "EPSG:3006"}},
+        {"id": "map", "type": "MapRenderer", "params": {"width": "300", "background": "none",
+          "layers": [{"from": "kinds:Output", "color_by": "colour", "ramp": "as_written", "size": 10, "legend": false}]}}
+      ],
+      "edges": [{"from": ["kinds", "Output"], "to": ["map", "Layers"]}]
+    }"##,
+    )
+    .unwrap();
+    let r = run(&ws, Some(&b), &dir);
+    assert_eq!(r.errors, 0, "{:?}", r.log);
+    assert!(!r.nodes["map"].warnings.iter().any(|w| w.contains("hard to tell apart")), "{:?}", r.nodes["map"].warnings);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -1522,6 +1537,53 @@ fn a_map_is_written_as_png_jpg_and_geotiff_with_its_coordinates() {
     assert_eq!(&img.rgba[0..4], &[0, 0, 0, 255], "the lowest is black");
     assert_eq!(&img.rgba[11 * 4..12 * 4], &[255, 255, 255, 255], "the highest is white");
     assert_eq!(img.rgba[5 * 4 + 3], 0, "a cell without a value is see-through");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A map for a press: with the profile of the printing, a PDF/X-4 whose colours are its inks,
+/// a proof of how the map will look in print, and a warning of a colour of a screen that a
+/// press cannot give.
+#[test]
+fn a_map_for_a_press_gets_its_inks_a_proof_and_a_warning() {
+    let dir = tmp("press");
+    let b = GdalBackend::new();
+    std::fs::write(dir.join("areas.csv"), "name;wkt\nA;POLYGON ((400000 6400000, 402000 6400000, 402000 6401000, 400000 6401000, 400000 6400000))\n").unwrap();
+    let icc = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../og-engine/tests/fixtures/FOGRA39L_coated.icc");
+    let model = r##"{
+      "nodes": [
+        {"id": "areas", "type": "Reader", "params": {"path": "areas.csv", "crs": "EPSG:3006"}},
+        {"id": "map", "type": "MapRenderer", "params": {"width": "400", "layers": [{"from": "areas:Output", "fill": "#00e1ff"}]}},
+        {"id": "print", "type": "Writer", "params": {"path": "out/print.pdf", "pdf_icc": "ICC", "pdf_proof": "yes", "pdf_bleed": "3", "pdf_marks": "yes"}},
+        {"id": "plain", "type": "Writer", "params": {"path": "out/plain.pdf", "pdf_proof": "yes"}}
+      ],
+      "edges": [
+        {"from": ["areas", "Output"], "to": ["map", "Layers"]},
+        {"from": ["map", "Map"], "to": ["print", "Input"]},
+        {"from": ["map", "Map"], "to": ["plain", "Input"]}
+      ]
+    }"##
+    .replace("ICC", &icc.to_string_lossy().replace('\\', "/"));
+    let ws = Workspace::from_json(&model).unwrap();
+    let r = run(&ws, Some(&b), &dir);
+    for l in &r.log {
+        println!("{:?} {}", l.level, l.msg);
+    }
+    assert_eq!(r.errors, 0);
+    let out = dir.join("out");
+    let pdf = String::from_utf8_lossy(&std::fs::read(out.join("print.pdf")).unwrap()).into_owned();
+    assert!(pdf.contains("/GTS_PDFX") && pdf.contains("/TrimBox") && pdf.contains("/BleedBox"));
+    // The proof: the bright cyan as the press gives it, duller.
+    let proof = image::open(out.join("print_proof.png")).unwrap().to_rgba8();
+    let mid = proof.get_pixel(proof.width() / 2, proof.height() / 2).0;
+    assert_ne!(&mid[..3], &[0, 225, 255], "the proof shows the cyan as printed");
+    assert!(mid[0] > 40, "duller than the screen: {:?}", mid);
+    assert!(r.nodes["print"].files.contains(&out.join("print_proof.png")));
+    // The warning names the colour and what it prints as.
+    let warned = r.log.iter().any(|l| l.msg.contains("#00e1ff") && l.msg.contains("prints as"));
+    assert!(warned, "a warning of the cyan");
+    // Without a profile there is no proof, and it says why.
+    assert!(!out.join("plain_proof.png").exists());
+    assert!(r.log.iter().any(|l| l.msg.contains("A proof picture needs a printing profile")));
     let _ = std::fs::remove_dir_all(&dir);
 }
 

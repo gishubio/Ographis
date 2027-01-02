@@ -9,7 +9,7 @@
         {
           "type": "application",
           "name": "tools/sbom.py",
-          "description": "Made from cargo metadata and Cargo.lock"
+          "description": "Made from cargo metadata, cargo tree and Cargo.lock"
         }
       ]
     },
@@ -17,14 +17,14 @@
       "type": "application",
       "bom-ref": "ographis",
       "name": "Ographis",
-      "version": "0.97.6",
+      "version": "0.97.7",
       "description": "Spatial ETL for the desktop: inputs, tools and outputs that you connect on a canvas",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:github/gishubio/Ographis@0.97.6",
+      "purl": "pkg:github/gishubio/Ographis@0.97.7",
       "externalReferences": [
         {
           "type": "vcs",
@@ -237,31 +237,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/oyvindln/adler2"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "adler32furious@0.1.2",
-      "name": "adler32furious",
-      "version": "0.1.2",
-      "description": "Fast Adler-32 checksums with SIMD for x86 and AArch64",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/adler32furious@0.1.2",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "5a7de6b57eacbfc41e2b56113b8ddc1e884ec7f65c10f8613d90923444f195bc"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/srijs/adler32furious"
         }
       ]
     },
@@ -1779,64 +1754,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/RustCrypto/utils"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "borsh@1.9.0",
-      "name": "borsh",
-      "version": "1.9.0",
-      "description": "Binary Object Representation Serializer for Hashing",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/borsh@1.9.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "8a1f4a482976d8fcdf7c3077aace5d52caadd1a736cd79dbceeb339a934c6706"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/near/borsh-rs"
-        },
-        {
-          "type": "website",
-          "url": "https://borsh.io"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "borsh-derive@1.9.0",
-      "name": "borsh-derive",
-      "version": "1.9.0",
-      "description": "Binary Object Representation Serializer for Hashing",
-      "licenses": [
-        {
-          "expression": "Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/borsh-derive@1.9.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "b1a69e8200f49ed7aa75b19107fae0a78aaf87356cb2383f959e4933a22f44c5"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/near/borsh-rs"
-        },
-        {
-          "type": "website",
-          "url": "https://borsh.io"
         }
       ]
     },
@@ -3812,31 +3729,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "egui_glow@0.36.2",
-      "name": "egui_glow",
-      "version": "0.36.2",
-      "description": "Bindings for using egui natively using the glow library",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/egui_glow@0.36.2",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "606ed4167daf341e5753d703285c4c1d562324b2c07aa8f405cd7d066fe58f3b"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/emilk/egui/tree/main/crates/egui_glow"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "either@1.19.0",
       "name": "either",
       "version": "1.19.0",
@@ -4236,31 +4128,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/smol-rs/fastrand"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "fax@0.2.7",
-      "name": "fax",
-      "version": "0.2.7",
-      "description": "Decoder and Encoder for CCITT Group 3 and 4 bi-level image encodings used by fax machines TIFF and PDF.",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/fax@0.2.7",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "caf1079563223d5d59d83c85886a56e586cfd5c1a26292e971a0fa266531ac5a"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/pdf-rs/fax"
         }
       ]
     },
@@ -5178,31 +5045,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "glifo@0.2.0",
-      "name": "glifo",
-      "version": "0.2.0",
-      "description": "Glifo provides APIs for efficiently rendering text.",
-      "licenses": [
-        {
-          "expression": "Apache-2.0 OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/glifo@0.2.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "ed4a1bb24121291d27230c1b1b44e07d6a9b28cefdb32fe1581dfb84e14f940a"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/linebender/vello"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "glow@0.17.0",
       "name": "glow",
       "version": "0.17.0",
@@ -5227,81 +5069,6 @@
         {
           "type": "website",
           "url": "https://github.com/grovesNL/glow.git"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "glutin@0.32.3",
-      "name": "glutin",
-      "version": "0.32.3",
-      "description": "Cross-platform OpenGL context provider.",
-      "licenses": [
-        {
-          "expression": "Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/glutin@0.32.3",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "12124de845cacfebedff80e877bb37b5b75c34c5a4c89e47e1cdd67fb6041325"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-windowing/glutin"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "glutin-winit@0.5.0",
-      "name": "glutin-winit",
-      "version": "0.5.0",
-      "description": "Glutin bootstrapping helpers with winit",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/glutin-winit@0.5.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "85edca7075f8fc728f28cb8fbb111a96c3b89e930574369e3e9c27eb75d3788f"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-windowing/glutin"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "glutin_egl_sys@0.7.1",
-      "name": "glutin_egl_sys",
-      "version": "0.7.1",
-      "description": "The egl bindings for glutin",
-      "licenses": [
-        {
-          "expression": "Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/glutin_egl_sys@0.7.1",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "4c4680ba6195f424febdc3ba46e7a42a0e58743f2edb115297b86d7f8ecc02d2"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-windowing/glutin"
         }
       ]
     },
@@ -8131,16 +7898,16 @@
     },
     {
       "type": "application",
-      "bom-ref": "og-cli@0.97.6",
+      "bom-ref": "og-cli@0.97.7",
       "name": "og-cli",
-      "version": "0.97.6",
+      "version": "0.97.7",
       "description": "Ographis – command line.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-cli@0.97.6?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-cli@0.97.7?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8150,16 +7917,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "og-engine@0.97.6",
+      "bom-ref": "og-engine@0.97.7",
       "name": "og-engine",
-      "version": "0.97.6",
+      "version": "0.97.7",
       "description": "Ographis – the engine: data model, expressions, transformers and execution. No GDAL here.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-engine@0.97.6?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-engine@0.97.7?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8169,16 +7936,16 @@
     },
     {
       "type": "library",
-      "bom-ref": "og-gdal@0.97.6",
+      "bom-ref": "og-gdal@0.97.7",
       "name": "og-gdal",
-      "version": "0.97.6",
+      "version": "0.97.7",
       "description": "Ographis – GDAL backend: GeoPackage, Shapefile, GeoJSON, Excel, LibreOffice, GeoTIFF, files from the web, and coordinate system reprojection.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-gdal@0.97.6?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-gdal@0.97.7?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8188,16 +7955,16 @@
     },
     {
       "type": "application",
-      "bom-ref": "og-gui@0.97.6",
+      "bom-ref": "og-gui@0.97.7",
       "name": "og-gui",
-      "version": "0.97.6",
+      "version": "0.97.7",
       "description": "Ographis – graphical user interface.",
       "licenses": [
         {
           "expression": "MIT OR Apache-2.0"
         }
       ],
-      "purl": "pkg:cargo/og-gui@0.97.6?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
+      "purl": "pkg:cargo/og-gui@0.97.7?vcs_url=git%2Bhttps%3A//github.com/gishubio/Ographis",
       "externalReferences": [
         {
           "type": "vcs",
@@ -8669,31 +8436,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "phf_generator@0.11.3",
-      "name": "phf_generator",
-      "version": "0.11.3",
-      "description": "PHF generation logic",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/phf_generator@0.11.3",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "3c80231409c20246a13fddb31776fb942c38553c51e871f8cbd687a4cfb5843d"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-phf/rust-phf"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "phf_generator@0.14.0",
       "name": "phf_generator",
       "version": "0.14.0",
@@ -8708,31 +8450,6 @@
         {
           "alg": "SHA-256",
           "content": "aeb62e0959d5a1bebc965f4d15d9e2b7cea002b6b0f5ba8cde6cc26738467100"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-phf/rust-phf"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "phf_macros@0.11.3",
-      "name": "phf_macros",
-      "version": "0.11.3",
-      "description": "Macros to generate types in the phf crate",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/phf_macros@0.11.3",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f84ac04429c13a7ff43785d75ad27569f2951ce0ffd30a3321230db2fc727216"
         }
       ],
       "externalReferences": [
@@ -9161,31 +8878,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "ppv-lite86@0.2.21",
-      "name": "ppv-lite86",
-      "version": "0.2.21",
-      "description": "Cross-platform cryptography-oriented low-level SIMD library.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/ppv-lite86@0.2.21",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/cryptocorrosion/cryptocorrosion"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "precomputed-hash@0.1.1",
       "name": "precomputed-hash",
       "version": "0.1.1",
@@ -9231,31 +8923,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/EmbarkStudios/presser"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "proc-macro-crate@3.5.0",
-      "name": "proc-macro-crate",
-      "version": "3.5.0",
-      "description": "Replacement for crate (macro_rules keyword) in proc-macros",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/proc-macro-crate@3.5.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "e67ba7e9b2b56446f1d419b1d807906278ffa1a658a8a5d8a39dcb1f5a78614f"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/bkchr/proc-macro-crate"
         }
       ]
     },
@@ -9644,122 +9311,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "rand@0.8.8",
-      "name": "rand",
-      "version": "0.8.8",
-      "description": "Random number generators and other randomness functionality.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand@0.8.8",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "e058c7de0b26af77780c769414d6257830bb240f3c38477dbc2c16e5f54d6d4c"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "rand@0.9.5",
-      "name": "rand",
-      "version": "0.9.5",
-      "description": "Random number generators and other randomness functionality.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand@0.9.5",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "b9ef1d0d795eb7d84685bca4f72f3649f064e6641543d3a8c415898726a57b41"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "rand_chacha@0.3.1",
-      "name": "rand_chacha",
-      "version": "0.3.1",
-      "description": "ChaCha random number generator",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_chacha@0.3.1",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "e6c10a63a0fa32252be49d21e7709d4d4baf8d231c2dbce1eaa8141b9b127d88"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "rand_chacha@0.9.0",
-      "name": "rand_chacha",
-      "version": "0.9.0",
-      "description": "ChaCha random number generator",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_chacha@0.9.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "rand_core@0.10.1",
       "name": "rand_core",
       "version": "0.10.1",
@@ -9780,64 +9331,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/rust-random/rand_core"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "rand_core@0.6.4",
-      "name": "rand_core",
-      "version": "0.6.4",
-      "description": "Core random number generator traits and tools for implementation.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_core@0.6.4",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
-        },
-        {
-          "type": "website",
-          "url": "https://rust-random.github.io/book"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "rand_core@0.9.5",
-      "name": "rand_core",
-      "version": "0.9.5",
-      "description": "Core random number generator traits and tools for implementation.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/rand_core@0.9.5",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "76afc826de14238e6e8c374ddcc1fa19e374fd8dd986b0d2af0d02377261d83c"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/rust-random/rand"
         },
         {
           "type": "website",
@@ -11224,31 +10717,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "sirocco@0.4.3",
-      "name": "sirocco",
-      "version": "0.4.3",
-      "description": "Fast DEFLATE, zlib and gzip compression and decompression in pure Rust",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/sirocco@0.4.3",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "fe0bb60b4d32f2b470fe03345e9595395ea33f6ae1e41d2b2d83a8d7efe03fab"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/srijs/sirocco"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "skrifa@0.44.0",
       "name": "skrifa",
       "version": "0.44.0",
@@ -11887,31 +11355,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "termcolor@1.4.1",
-      "name": "termcolor",
-      "version": "1.4.1",
-      "description": "A simple cross platform library for writing colored text to a terminal.",
-      "licenses": [
-        {
-          "expression": "Unlicense OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/termcolor@1.4.1",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/BurntSushi/termcolor"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "thiserror@1.0.69",
       "name": "thiserror",
       "version": "1.0.69",
@@ -12032,31 +11475,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/tov/thousands-rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "tiff@0.11.3",
-      "name": "tiff",
-      "version": "0.11.3",
-      "description": "TIFF decoding and encoding library in pure Rust",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/tiff@0.11.3",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "b63feaf3343d35b6ca4d50483f94843803b0f51634937cc2ec519fc32232bc52"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/image-rs/image-tiff"
         }
       ]
     },
@@ -12241,81 +11659,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "toml_datetime@1.1.3+spec-1.1.0",
-      "name": "toml_datetime",
-      "version": "1.1.3+spec-1.1.0",
-      "description": "A TOML-compatible datetime type",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/toml_datetime@1.1.3+spec-1.1.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "173f25c883cd2176a2d8212155638c0a60d484a9d84546d270866f40f56b6e49"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/toml-rs/toml"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "toml_edit@0.25.21+spec-1.1.0",
-      "name": "toml_edit",
-      "version": "0.25.21+spec-1.1.0",
-      "description": "Yet another format-preserving TOML parser.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/toml_edit@0.25.21+spec-1.1.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "88497dab46de5bf343ec66b05c251e48c6213f3e9170c70a70a823f7abe886a4"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/toml-rs/toml"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "toml_parser@1.1.7+spec-1.1.0",
-      "name": "toml_parser",
-      "version": "1.1.7+spec-1.1.0",
-      "description": "Yet another format-preserving TOML parser.",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/toml_parser@1.1.7+spec-1.1.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "0bb28d6e049a9766c3bd91a8326e6179f5b132dec87906bb97018ef7a2f3431a"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/toml-rs/toml"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "tracing@0.1.44",
       "name": "tracing",
       "version": "0.1.44",
@@ -12330,35 +11673,6 @@
         {
           "alg": "SHA-256",
           "content": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/tokio-rs/tracing"
-        },
-        {
-          "type": "website",
-          "url": "https://tokio.rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "tracing-attributes@0.1.31",
-      "name": "tracing-attributes",
-      "version": "0.1.31",
-      "description": "Procedural macro attributes for automatically instrumenting functions.",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/tracing-attributes@0.1.31",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "7490cfa5ec963746568740651ac6781f701c9c5ea257c58e057f3ba8cf69e8da"
         }
       ],
       "externalReferences": [
@@ -13436,31 +12750,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "winapi-util@0.1.11",
-      "name": "winapi-util",
-      "version": "0.1.11",
-      "description": "A dumping ground for high level safe wrappers over windows-sys.",
-      "licenses": [
-        {
-          "expression": "Unlicense OR MIT"
-        }
-      ],
-      "purl": "pkg:cargo/winapi-util@0.1.11",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/BurntSushi/winapi-util"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "windows@0.62.2",
       "name": "windows",
       "version": "0.62.2",
@@ -13611,31 +12900,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "windows-link@0.101.0",
-      "name": "windows-link",
-      "version": "0.101.0",
-      "description": "Linking for Windows",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/windows-link@0.101.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/microsoft/windows-rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "windows-link@0.2.1",
       "name": "windows-link",
       "version": "0.2.1",
@@ -13736,31 +13000,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "windows-sys@0.101.0",
-      "name": "windows-sys",
-      "version": "0.101.0",
-      "description": "Rust for Windows",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/windows-sys@0.101.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/microsoft/windows-rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "windows-sys@0.52.0",
       "name": "windows-sys",
       "version": "0.52.0",
@@ -13775,31 +13014,6 @@
         {
           "alg": "SHA-256",
           "content": "282be5f36a8ce781fad8c8ae18fa3f9beff57ec1b52cb3de0789201425d9a33d"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/microsoft/windows-rs"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "windows-sys@0.59.0",
-      "name": "windows-sys",
-      "version": "0.59.0",
-      "description": "Rust for Windows",
-      "licenses": [
-        {
-          "expression": "MIT OR Apache-2.0"
-        }
-      ],
-      "purl": "pkg:cargo/windows-sys@0.59.0",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "1e38bc4d79ed67fd075bcc251a1c39b32a1776bbe92e5bef1f0bf1f8c531853b"
         }
       ],
       "externalReferences": [
@@ -14006,31 +13220,6 @@
         {
           "type": "vcs",
           "url": "https://github.com/rust-windowing/winit"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "winnow@1.0.5",
-      "name": "winnow",
-      "version": "1.0.5",
-      "description": "A byte-oriented, zero-copy, parser combinators library",
-      "licenses": [
-        {
-          "expression": "MIT"
-        }
-      ],
-      "purl": "pkg:cargo/winnow@1.0.5",
-      "hashes": [
-        {
-          "alg": "SHA-256",
-          "content": "8c3b93199df0ab874cdf0c6a94f0a0dc3423fe41f1cafb62b8bd7b1deb277aef"
-        }
-      ],
-      "externalReferences": [
-        {
-          "type": "vcs",
-          "url": "https://github.com/winnow-rs/winnow"
         }
       ]
     },
@@ -15091,8 +14280,8 @@
     {
       "ref": "ographis",
       "dependsOn": [
-        "og-cli@0.97.6",
-        "og-gui@0.97.6"
+        "og-cli@0.97.7",
+        "og-gui@0.97.7"
       ]
     },
     {
@@ -15164,10 +14353,6 @@
     },
     {
       "ref": "adler2@2.0.1",
-      "dependsOn": []
-    },
-    {
-      "ref": "adler32furious@0.1.2",
       "dependsOn": []
     },
     {
@@ -15269,7 +14454,7 @@
     {
       "ref": "anstyle-query@1.1.6",
       "dependsOn": [
-        "windows-sys@0.101.0"
+        "windows-sys@0.60.2"
       ]
     },
     {
@@ -15277,7 +14462,7 @@
       "dependsOn": [
         "anstyle@1.0.15",
         "once_cell_polyfill@1.70.2",
-        "windows-sys@0.101.0"
+        "windows-sys@0.60.2"
       ]
     },
     {
@@ -15300,7 +14485,7 @@
         "clipboard-win@5.5.0",
         "image@0.25.10",
         "log@0.4.35",
-        "windows-sys@0.59.0"
+        "windows-sys@0.60.2"
       ]
     },
     {
@@ -15653,24 +14838,6 @@
       ]
     },
     {
-      "ref": "borsh-derive@1.9.0",
-      "dependsOn": [
-        "once_cell@1.21.4",
-        "proc-macro-crate@3.5.0",
-        "proc-macro2@1.0.107",
-        "quote@1.0.47",
-        "syn@3.0.10"
-      ]
-    },
-    {
-      "ref": "borsh@1.9.0",
-      "dependsOn": [
-        "borsh-derive@1.9.0",
-        "bytes@1.12.2",
-        "cfg_aliases@0.2.2"
-      ]
-    },
-    {
       "ref": "brotli-decompressor@6.4.2",
       "dependsOn": [
         "alloc-no-stdlib@3.0.0",
@@ -15846,7 +15013,6 @@
       "ref": "codespan-reporting@0.13.1",
       "dependsOn": [
         "serde@1.0.230",
-        "termcolor@1.4.1",
         "unicode-width@0.2.3"
       ]
     },
@@ -16110,9 +15276,6 @@
         "egui-wgpu@0.36.2",
         "egui-winit@0.36.2",
         "egui@0.36.2",
-        "egui_glow@0.36.2",
-        "glutin-winit@0.5.0",
-        "glutin@0.32.3",
         "image@0.25.10",
         "log@0.4.35",
         "parking_lot@0.12.5",
@@ -16199,17 +15362,6 @@
         "log@0.4.35",
         "mime_guess2@2.3.1",
         "profiling@1.0.18"
-      ]
-    },
-    {
-      "ref": "egui_glow@0.36.2",
-      "dependsOn": [
-        "bytemuck@1.25.2",
-        "egui@0.36.2",
-        "glow@0.17.0",
-        "log@0.4.35",
-        "profiling@1.0.18",
-        "winit@0.30.13"
       ]
     },
     {
@@ -16322,10 +15474,6 @@
       "dependsOn": []
     },
     {
-      "ref": "fax@0.2.7",
-      "dependsOn": []
-    },
-    {
       "ref": "fdeflate@0.3.7",
       "dependsOn": [
         "simd-adler32@0.3.10"
@@ -16391,7 +15539,6 @@
       "dependsOn": [
         "crc32fast@1.5.6",
         "miniz_oxide@0.9.1",
-        "sirocco@0.4.3",
         "zlib-rs@0.6.9"
       ]
     },
@@ -16557,50 +15704,8 @@
       ]
     },
     {
-      "ref": "glifo@0.2.0",
-      "dependsOn": [
-        "bytemuck@1.25.2",
-        "foldhash@0.2.0",
-        "hashbrown@0.17.2",
-        "log@0.4.35",
-        "peniko@0.6.1",
-        "skrifa@0.44.0",
-        "smallvec@1.16.6",
-        "vello_common@0.1.0"
-      ]
-    },
-    {
       "ref": "glow@0.17.0",
       "dependsOn": []
-    },
-    {
-      "ref": "glutin-winit@0.5.0",
-      "dependsOn": [
-        "cfg_aliases@0.2.2",
-        "glutin@0.32.3",
-        "raw-window-handle@0.6.2",
-        "winit@0.30.13"
-      ]
-    },
-    {
-      "ref": "glutin@0.32.3",
-      "dependsOn": [
-        "bitflags@2.13.2",
-        "cfg_aliases@0.2.2",
-        "glutin_egl_sys@0.7.1",
-        "glutin_wgl_sys@0.6.1",
-        "libloading@0.8.9",
-        "once_cell@1.21.4",
-        "raw-window-handle@0.6.2",
-        "windows-sys@0.52.0"
-      ]
-    },
-    {
-      "ref": "glutin_egl_sys@0.7.1",
-      "dependsOn": [
-        "gl_generator@0.14.0",
-        "windows-sys@0.52.0"
-      ]
     },
     {
       "ref": "glutin_wgl_sys@0.6.1",
@@ -16862,7 +15967,6 @@
         "moxcms@0.8.1",
         "num-traits@0.2.19",
         "png@0.18.1",
-        "tiff@0.11.3",
         "zune-core@0.5.4",
         "zune-jpeg@0.5.15"
       ]
@@ -17344,20 +16448,20 @@
       ]
     },
     {
-      "ref": "og-cli@0.97.6",
+      "ref": "og-cli@0.97.7",
       "dependsOn": [
         "base64@0.23.1",
         "chrono@0.4.46",
         "geo@0.34.0",
-        "og-engine@0.97.6",
-        "og-gdal@0.97.6",
+        "og-engine@0.97.7",
+        "og-gdal@0.97.7",
         "serde_json@1.0.157",
         "winresource@0.1.34",
         "wkt@0.15.0"
       ]
     },
     {
-      "ref": "og-engine@0.97.6",
+      "ref": "og-engine@0.97.7",
       "dependsOn": [
         "ab_glyph@0.2.33",
         "acadrust@0.6.9",
@@ -17380,6 +16484,7 @@
         "keyring@3.6.3",
         "las@0.11.3",
         "meshopt@0.7.0",
+        "moxcms@0.8.1",
         "openusd@0.9.0",
         "parquet@60.3.0",
         "qrcodegen@1.8.0",
@@ -17402,14 +16507,14 @@
       ]
     },
     {
-      "ref": "og-gdal@0.97.6",
+      "ref": "og-gdal@0.97.7",
       "dependsOn": [
         "base64@0.23.1",
         "gdal-sys@0.12.0",
         "gdal@0.19.0",
         "geo@0.34.0",
         "icu_locale_core@2.4.0",
-        "og-engine@0.97.6",
+        "og-engine@0.97.7",
         "p12-keystore@0.4.4",
         "rayon@1.12.0",
         "rustls-platform-verifier@0.7.1",
@@ -17421,7 +16526,7 @@
       ]
     },
     {
-      "ref": "og-gui@0.97.6",
+      "ref": "og-gui@0.97.7",
       "dependsOn": [
         "arboard@3.7.0",
         "chrono@0.4.46",
@@ -17430,8 +16535,8 @@
         "egui_extras@0.36.2",
         "geo@0.34.0",
         "image@0.25.10",
-        "og-engine@0.97.6",
-        "og-gdal@0.97.6",
+        "og-engine@0.97.7",
+        "og-gdal@0.97.7",
         "rayon@1.12.0",
         "rfd@0.18.0",
         "serde_json@1.0.157",
@@ -17577,7 +16682,6 @@
     {
       "ref": "phf@0.11.3",
       "dependsOn": [
-        "phf_macros@0.11.3",
         "phf_shared@0.11.3"
       ]
     },
@@ -17590,28 +16694,10 @@
       ]
     },
     {
-      "ref": "phf_generator@0.11.3",
-      "dependsOn": [
-        "phf_shared@0.11.3",
-        "rand@0.8.8"
-      ]
-    },
-    {
       "ref": "phf_generator@0.14.0",
       "dependsOn": [
         "fastrand@2.5.0",
         "phf_shared@0.14.0"
-      ]
-    },
-    {
-      "ref": "phf_macros@0.11.3",
-      "dependsOn": [
-        "phf_generator@0.11.3",
-        "phf_shared@0.11.3",
-        "proc-macro2@1.0.107",
-        "quote@1.0.47",
-        "syn@2.0.119",
-        "unicase@2.10.0"
       ]
     },
     {
@@ -17727,24 +16813,12 @@
       "dependsOn": []
     },
     {
-      "ref": "ppv-lite86@0.2.21",
-      "dependsOn": [
-        "zerocopy@0.8.66"
-      ]
-    },
-    {
       "ref": "precomputed-hash@0.1.1",
       "dependsOn": []
     },
     {
       "ref": "presser@0.3.1",
       "dependsOn": []
-    },
-    {
-      "ref": "proc-macro-crate@3.5.0",
-      "dependsOn": [
-        "toml_edit@0.25.21+spec-1.1.0"
-      ]
     },
     {
       "ref": "proc-macro-utils@0.10.0",
@@ -17843,48 +16917,8 @@
       ]
     },
     {
-      "ref": "rand@0.8.8",
-      "dependsOn": [
-        "rand_chacha@0.3.1",
-        "rand_core@0.6.4"
-      ]
-    },
-    {
-      "ref": "rand@0.9.5",
-      "dependsOn": [
-        "rand_chacha@0.9.0",
-        "rand_core@0.9.5"
-      ]
-    },
-    {
-      "ref": "rand_chacha@0.3.1",
-      "dependsOn": [
-        "ppv-lite86@0.2.21",
-        "rand_core@0.6.4"
-      ]
-    },
-    {
-      "ref": "rand_chacha@0.9.0",
-      "dependsOn": [
-        "ppv-lite86@0.2.21",
-        "rand_core@0.9.5"
-      ]
-    },
-    {
       "ref": "rand_core@0.10.1",
       "dependsOn": []
-    },
-    {
-      "ref": "rand_core@0.6.4",
-      "dependsOn": [
-        "getrandom@0.2.17"
-      ]
-    },
-    {
-      "ref": "rand_core@0.9.5",
-      "dependsOn": [
-        "getrandom@0.3.4"
-      ]
     },
     {
       "ref": "rand_pcg@0.10.3",
@@ -18041,11 +17075,8 @@
       "ref": "rust_decimal@1.43.0",
       "dependsOn": [
         "arrayvec@0.7.9",
-        "borsh@1.9.0",
         "bytes@1.12.2",
         "num-traits@0.2.19",
-        "rand@0.8.8",
-        "rand@0.9.5",
         "serde@1.0.230",
         "serde_json@1.0.157"
       ]
@@ -18088,7 +17119,7 @@
       "dependsOn": [
         "log@0.4.35",
         "rustls@0.23.49",
-        "windows-sys@0.59.0"
+        "windows-sys@0.60.2"
       ]
     },
     {
@@ -18256,13 +17287,6 @@
     {
       "ref": "siphasher@1.0.4",
       "dependsOn": []
-    },
-    {
-      "ref": "sirocco@0.4.3",
-      "dependsOn": [
-        "adler32furious@0.1.2",
-        "crc32fast@1.5.6"
-      ]
     },
     {
       "ref": "skrifa@0.44.0",
@@ -18438,12 +17462,6 @@
       ]
     },
     {
-      "ref": "termcolor@1.4.1",
-      "dependsOn": [
-        "winapi-util@0.1.11"
-      ]
-    },
-    {
       "ref": "thiserror-impl@1.0.69",
       "dependsOn": [
         "proc-macro2@1.0.107",
@@ -18474,17 +17492,6 @@
     {
       "ref": "thousands@0.2.0",
       "dependsOn": []
-    },
-    {
-      "ref": "tiff@0.11.3",
-      "dependsOn": [
-        "fax@0.2.7",
-        "flate2@1.2.0",
-        "half@2.7.1",
-        "quick-error@2.0.1",
-        "weezl@0.1.12",
-        "zune-jpeg@0.5.15"
-      ]
     },
     {
       "ref": "time-core@0.1.9",
@@ -18542,35 +17549,6 @@
       ]
     },
     {
-      "ref": "toml_datetime@1.1.3+spec-1.1.0",
-      "dependsOn": [
-        "serde_core@1.0.230"
-      ]
-    },
-    {
-      "ref": "toml_edit@0.25.21+spec-1.1.0",
-      "dependsOn": [
-        "indexmap@2.14.2",
-        "toml_datetime@1.1.3+spec-1.1.0",
-        "toml_parser@1.1.7+spec-1.1.0",
-        "winnow@1.0.5"
-      ]
-    },
-    {
-      "ref": "toml_parser@1.1.7+spec-1.1.0",
-      "dependsOn": [
-        "winnow@1.0.5"
-      ]
-    },
-    {
-      "ref": "tracing-attributes@0.1.31",
-      "dependsOn": [
-        "proc-macro2@1.0.107",
-        "quote@1.0.47",
-        "syn@2.0.119"
-      ]
-    },
-    {
       "ref": "tracing-core@0.1.36",
       "dependsOn": [
         "once_cell@1.21.4"
@@ -18581,7 +17559,6 @@
       "dependsOn": [
         "log@0.4.35",
         "pin-project-lite@0.2.19",
-        "tracing-attributes@0.1.31",
         "tracing-core@0.1.36"
       ]
     },
@@ -18770,7 +17747,6 @@
       "ref": "vello_cpu@0.1.0",
       "dependsOn": [
         "bytemuck@1.25.2",
-        "glifo@0.2.0",
         "hashbrown@0.17.2",
         "vello_common@0.1.0"
       ]
@@ -18925,12 +17901,6 @@
       ]
     },
     {
-      "ref": "winapi-util@0.1.11",
-      "dependsOn": [
-        "windows-sys@0.59.0"
-      ]
-    },
-    {
       "ref": "windows-collections@0.3.2",
       "dependsOn": [
         "windows-core@0.62.2"
@@ -18971,10 +17941,6 @@
       ]
     },
     {
-      "ref": "windows-link@0.101.0",
-      "dependsOn": []
-    },
-    {
       "ref": "windows-link@0.2.1",
       "dependsOn": []
     },
@@ -18998,19 +17964,7 @@
       ]
     },
     {
-      "ref": "windows-sys@0.101.0",
-      "dependsOn": [
-        "windows-link@0.101.0"
-      ]
-    },
-    {
       "ref": "windows-sys@0.52.0",
-      "dependsOn": [
-        "windows-targets@0.52.6"
-      ]
-    },
-    {
-      "ref": "windows-sys@0.59.0",
       "dependsOn": [
         "windows-targets@0.52.6"
       ]
@@ -19077,16 +18031,10 @@
       ]
     },
     {
-      "ref": "winnow@1.0.5",
-      "dependsOn": [
-        "memchr@2.8.4"
-      ]
-    },
-    {
       "ref": "winreg@0.56.0",
       "dependsOn": [
         "cfg-if@1.0.5",
-        "windows-sys@0.59.0"
+        "windows-sys@0.60.2"
       ]
     },
     {
@@ -19255,7 +18203,7 @@
         "indexmap@2.14.2",
         "memchr@2.8.4",
         "typed-path@0.13.0",
-        "windows-sys@0.101.0",
+        "windows-sys@0.60.2",
         "zeroize@1.9.2",
         "zopfli@0.8.4"
       ]

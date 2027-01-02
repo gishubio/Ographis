@@ -1,0 +1,11 @@
+iso,country,capital,lon,lat,crs,pbf,west,south,east,north
+NGA,Nigeria,Abuja,7.4951,9.0579,EPSG:32632,https://download.geofabrik.de/africa/nigeria/nigeria-latest.osm.pbf,-1.33,0.27,18.67,17.88
+ETH,Ethiopia,Addis Ababa,38.7613,9.0107,EPSG:32637,https://download.geofabrik.de/africa/ethiopia/ethiopia-latest.osm.pbf,28.99,-0.60,51.98,18.88
+EGY,Egypt,Cairo,31.2357,30.0444,EPSG:32636,https://download.geofabrik.de/africa/egypt/egypt-latest.osm.pbf,20.69,17.99,40.90,35.66
+COD,DR Congo,Kinshasa,15.311,-4.3036,EPSG:32734,https://download.geofabrik.de/africa/congo-democratic-republic/congo-democratic-republic-latest.osm.pbf,8.21,-17.46,35.28,9.38
+TZA,Tanzania,Dodoma,35.7395,-6.1722,EPSG:32736,https://download.geofabrik.de/africa/tanzania/tanzania-latest.osm.pbf,25.32,-15.73,44.45,3.01
+ZAF,South Africa,Pretoria,28.1881,-25.7461,EPSG:32735,https://download.geofabrik.de/africa/south-africa/south-africa-latest.osm.pbf,12.47,-38.84,36.89,-18.13
+KEN,Kenya,Nairobi,36.8172,-1.2864,EPSG:32737,https://download.geofabrik.de/africa/kenya/kenya-latest.osm.pbf,29.89,-8.68,45.89,9.03
+SDN,Sudan,Khartoum,32.5599,15.5007,EPSG:32636,https://download.geofabrik.de/africa/sudan/sudan-latest.osm.pbf,17.81,4.68,42.60,26.23
+UGA,Uganda,Kampala,32.5811,0.3136,EPSG:32636,https://download.geofabrik.de/africa/uganda/uganda-latest.osm.pbf,25.55,-5.48,39.01,8.22
+DZA,Algeria,Algiers,3.0588,36.7538,EPSG:32631,https://download.geofabrik.de/africa/algeria/algeria-latest.osm.pbf,-12.68,14.98,15.97,41.09

@@ -81,7 +81,8 @@ Usage:
   og tidy <model.ographis> [out.ographis]
       Lays out the model so that no node, comment, note or group lies over
       another: wider columns and higher rows where needed, in the same order.
-      Writes over the model unless another file is given.
+      Writes over the model unless another file is given, and tells which
+      connections still cross or pass under a node.
   og doc <model.ographis> [file.html]
       Describes the model as one web page: a picture of it, what it reads and
       writes, its variables and connections, and each step with its comment and
@@ -301,17 +302,24 @@ fn cmd_check_ifc(args: &[String]) -> ExitCode {
     }
 }
 
+/// What tidying found: the overlaps before, those after, and the connections that cross or
+/// pass under a node.
+type Tidied = (usize, Vec<(String, String)>, Vec<String>);
+
 fn cmd_tidy(args: &[String]) -> ExitCode {
     let Some(model) = args.first() else {
         return usage("og tidy needs a model.");
     };
     let out = args.get(1).unwrap_or(model);
-    let tidied = (|| -> Result<(usize, Vec<(String, String)>), String> {
+    let tidied = (|| -> Result<Tidied, String> {
         let text = std::fs::read_to_string(model).map_err(|e| format!("Cannot read {}: {}", model, e))?;
         let mut ws = Workspace::from_json(&text).map_err(|e| e.0)?;
         let before = og_engine::tidy::overlaps(&ws).map_err(|e| e.0)?.len();
         og_engine::tidy::tidy(&mut ws).map_err(|e| e.0)?;
         let after = og_engine::tidy::overlaps(&ws).map_err(|e| e.0)?;
+        let mut crossed: Vec<String> =
+            og_engine::tidy::crossings(&ws).map_err(|e| e.0)?.into_iter().map(|(a, b)| format!("crossing: {} and {}", a, b)).collect();
+        crossed.extend(og_engine::tidy::hidden_wires(&ws).map_err(|e| e.0)?.into_iter().map(|(w, n)| format!("under node {}: {}", n, w)));
         // Only the places change in the file; all else stays as it was written.
         let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{} is not JSON: {}", model, e))?;
         let place = |v: &mut serde_json::Value, x: f64, y: f64| {
@@ -339,14 +347,26 @@ fn cmd_tidy(args: &[String]) -> ExitCode {
         }
         let written = serde_json::to_string_pretty(&json).expect("JSON") + if text.ends_with('\n') { "\n" } else { "" };
         std::fs::write(out, written).map_err(|e| format!("Cannot write {}: {}", out, e))?;
-        Ok((before, after))
+        Ok((before, after, crossed))
     })();
     match tidied {
-        Ok((before, after)) => {
-            println!("{} laid out to {}: {} overlaps before, {} after", model, out, before, after.len());
+        Ok((before, after, crossed)) => {
+            println!(
+                "{} laid out to {}: {} overlaps before, {} after, {} connections crossing or under a node",
+                model,
+                out,
+                before,
+                after.len(),
+                crossed.len()
+            );
             // What is still in the way, so that it can be moved by hand.
             for (a, b) in &after {
                 println!("  {} and {}", a, b);
+            }
+            // Connections that cross, or pass under a node, so that nodes or ports can be moved
+            // to part them.
+            for c in &crossed {
+                println!("  {}", c);
             }
             if after.is_empty() {
                 ExitCode::SUCCESS

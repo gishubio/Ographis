@@ -1,0 +1,372 @@
+{
+ "type": "FeatureCollection",
+ "name": "washes",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_blood.png",
+    "kind": "physeter",
+    "tint": "blood"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_bone.png",
+    "kind": "physeter",
+    "tint": "bone"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_hull.png",
+    "kind": "physeter",
+    "tint": "hull"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_rose.png",
+    "kind": "physeter",
+    "tint": "rose"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_sail.png",
+    "kind": "physeter",
+    "tint": "sail"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/physeter_sea.png",
+    "kind": "physeter",
+    "tint": "sea"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -24,
+     50
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/sinking_hull.png",
+    "kind": "sinking",
+    "tint": "hull"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -41,
+     50.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/sinking_rose.png",
+    "kind": "sinking",
+    "tint": "rose"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -41,
+     50.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/sinking_sail.png",
+    "kind": "sinking",
+    "tint": "sail"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -41,
+     50.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/monoceros_blood.png",
+    "kind": "monoceros",
+    "tint": "blood"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -45,
+     41.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/monoceros_bone.png",
+    "kind": "monoceros",
+    "tint": "bone"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -45,
+     41.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/monoceros_bruise.png",
+    "kind": "monoceros",
+    "tint": "bruise"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -45,
+     41.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/serpent_bile.png",
+    "kind": "serpent",
+    "tint": "bile"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -38,
+     26
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/serpent_bone.png",
+    "kind": "serpent",
+    "tint": "bone"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -38,
+     26
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/serpent_hull.png",
+    "kind": "serpent",
+    "tint": "hull"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -38,
+     26
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/serpent_rose.png",
+    "kind": "serpent",
+    "tint": "rose"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -38,
+     26
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/serpent_sail.png",
+    "kind": "serpent",
+    "tint": "sail"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -38,
+     26
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/swine_bone.png",
+    "kind": "swine",
+    "tint": "bone"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -48,
+     17
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/swine_flesh.png",
+    "kind": "swine",
+    "tint": "flesh"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -48,
+     17
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/charybdis_ember.png",
+    "kind": "charybdis",
+    "tint": "ember"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -33,
+     19.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/charybdis_hull.png",
+    "kind": "charybdis",
+    "tint": "hull"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -33,
+     19.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/charybdis_rose.png",
+    "kind": "charybdis",
+    "tint": "rose"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -33,
+     19.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/charybdis_sail.png",
+    "kind": "charybdis",
+    "tint": "sail"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -33,
+     19.5
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "art": "atlantis/art/charybdis_sea.png",
+    "kind": "charybdis",
+    "tint": "sea"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -33,
+     19.5
+    ]
+   }
+  }
+ ]
+}

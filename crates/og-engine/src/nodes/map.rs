@@ -163,7 +163,7 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         hint: "A box with the layers and what their colours and sizes stand for. Beside or under the map it has a space of its own and covers none of the map: the map keeps its size and the picture grows by the space of the legend",
     },
     ParamSpec { key: "legend_title", label: "Title of the legend", kind: ParamKind::Text, default: "", hint: "" },
-    ParamSpec { key: "legend_columns", label: "Legend columns", kind: ParamKind::Text, default: "1", hint: "Its rows in this many columns, for a long legend" },
+    ParamSpec { key: "legend_columns", label: "Legend columns", kind: ParamKind::Text, default: "1", hint: "Its rows in this many columns, up to 12, for a long legend; under the map, many columns make it low" },
     ParamSpec {
         key: "legend_size",
         label: "Legend size in %",
@@ -462,6 +462,20 @@ pub(super) const MAP_PARAMS: &[ParamSpec] = &[
         kind: ParamKind::Text,
         default: "100",
         hint: "The text of the notes larger or smaller than it is of itself, such as 150 on a poster",
+    },
+    ParamSpec {
+        key: "notes_fill",
+        label: "Box behind the notes",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "A colour for the boxes of the notes, such as #f3e8cd for parchment. Empty: white, or dark on a dark map",
+    },
+    ParamSpec {
+        key: "notes_line",
+        label: "Ink of the notes",
+        kind: ParamKind::Text,
+        default: "",
+        hint: "A colour for the words, the frame and the line of each note, such as #3b2a1a. Empty: black, or light on a dark map",
     },
     ParamSpec {
         key: "map_font",
@@ -1764,8 +1778,13 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             th.size_keys.iter_mut().for_each(|k| restyle(&mut k.look));
         }
     }
-    // Colours that one man in twelve cannot tell apart, in the legend of a layer.
-    for (th, (part, row)) in themes.iter().zip(&rows_drawn) {
+    // Colours that one man in twelve cannot tell apart, in the legend of a layer. A layer
+    // left out of the legend tells nothing by its colours, as the hand colouring of a
+    // picture, so it is not looked at.
+    for ((th, (part, row)), (_, style)) in themes.iter().zip(&rows_drawn).zip(&tables) {
+        if style.no_legend {
+            continue;
+        }
         let keyed: Vec<(&str, [u8; 3])> = th.keys.iter().filter_map(|k| k.look.fill.or(k.look.stroke).map(|c| (k.text.as_str(), [c[0], c[1], c[2]]))).collect();
         let colours: Vec<[u8; 3]> = keyed.iter().map(|k| k.1).collect();
         if let Some((i, j, kind)) = crate::colourvision::confused(&colours) {
@@ -1823,7 +1842,11 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             }
         }
         labels.push(l);
-        let ic = prepare_icons(t, &row.icon);
+        let mut trouble = Vec::new();
+        let ic = prepare_icons(t, &row.icon, ctx, &mut trouble);
+        for e in trouble {
+            ctx.notes.warn(format!("{}: an icon: {}", part.label, e));
+        }
         if let Some(ic) = &ic {
             let missing = t
                 .features
@@ -1859,7 +1882,7 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
             title: p.get("legend_title").unwrap_or_default(),
             fill: box_colour(p, "legend_fill", "Legend box")?,
             line: box_colour(p, "legend_line", "Legend edge")?,
-            columns: number_param(p, "legend_columns", "Legend columns")?.map_or(1, |c| c.clamp(1.0, 6.0) as usize),
+            columns: number_param(p, "legend_columns", "Legend columns")?.map_or(1, |c| c.clamp(1.0, 12.0) as usize),
             size: (number_param(p, "legend_size", "Legend size in %")?.unwrap_or(100.0).clamp(30.0, 400.0) / 100.0) as f32,
             items: tables
                 .iter()
@@ -1895,8 +1918,10 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                     },
                     size_heading: th.size_heading.clone(),
                     size_keys: th.size_keys.clone(),
-                    icon: (!row.icon.name.trim().is_empty() && row.icon.by.trim().is_empty()).then(|| crate::icons::icon_for(&row.icon.name)).flatten(),
-                    icon_keys: icon_keys(t, &row.icon),
+                    icon: (!row.icon.name.trim().is_empty() && row.icon.by.trim().is_empty())
+                        .then(|| icon_named(&row.icon.name, ctx, &mut Vec::new()))
+                        .flatten(),
+                    icon_keys: icon_keys(t, &row.icon, ctx),
                     chart_keys: if row.chart.kind.is_empty() { Vec::new() } else { row.chart.of.iter().cloned().zip(chart_colours()).collect() },
                     heat_ramp: (th.heat > 0.0).then(|| th.heat_ramp.clone()),
                     counts: th.counts.clone(),
@@ -2120,6 +2145,8 @@ fn draw_map_node(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
         map_font: p.get("map_font").filter(|f| !f.trim().is_empty()).map(|f| ctx.resolve(&f).to_string_lossy().into_owned()).unwrap_or_default(),
         notes: notes_of(&p.exact("notes"))?,
         notes_size: (number_param(p, "notes_size", "Notes size in %")?.unwrap_or(100.0).clamp(30.0, 400.0) / 100.0) as f32,
+        notes_fill: colour_of(p, "notes_fill", "Box behind the notes")?,
+        notes_line: colour_of(p, "notes_line", "Ink of the notes")?,
         dark: background.is_some_and(|[r, g, b, a]| a >= 128 && (0.299 * r as f32 + 0.587 * g as f32 + 0.114 * b as f32) < 110.0)
             || backdrop.as_ref().is_some_and(is_dark_picture),
         scale_style: p.get("scale_style").unwrap_or_default(),
@@ -3379,16 +3406,36 @@ fn prepare_charts(t: &Table, spec: &crate::mapdraw::ChartSpec) -> Result<Option<
     Ok(Some(crate::mapdraw::MapCharts { kind: spec.kind.clone(), values, sizes, colours, top, names: spec.of.clone() }))
 }
 
+/// The icon a word names: one of Maki or a word for one, or a drawing of one's own in an SVG
+/// file beside the model, such as `art/sea_serpent.svg`. A file that cannot be used is told
+/// of once in `trouble`.
+fn icon_named(word: &str, ctx: &NodeCtx, trouble: &mut Vec<String>) -> Option<&'static str> {
+    let w = word.trim();
+    let lower = w.to_lowercase();
+    if [".svg", ".png", ".jpg", ".jpeg", ".webp"].iter().any(|e| lower.ends_with(e)) {
+        return match crate::icons::own_icon(&ctx.resolve(w)) {
+            Ok(name) => Some(name),
+            Err(e) => {
+                if !trouble.contains(&e) {
+                    trouble.push(e);
+                }
+                None
+            }
+        };
+    }
+    crate::icons::icon_for(w)
+}
+
 /// The icon of each feature of a layer, from the name given or from an attribute.
-fn prepare_icons(t: &Table, spec: &crate::mapdraw::IconSpec) -> Option<crate::mapdraw::Icons> {
+fn prepare_icons(t: &Table, spec: &crate::mapdraw::IconSpec, ctx: &NodeCtx, trouble: &mut Vec<String>) -> Option<crate::mapdraw::Icons> {
     if spec.is_off() {
         return None;
     }
     let style = if spec.style.is_empty() { "plain".to_string() } else { spec.style.clone() };
     let names = match t.field_index(spec.by.trim()).filter(|_| !spec.by.trim().is_empty()) {
-        Some(k) => t.features.iter().map(|f| crate::icons::icon_for(&f.attrs[k].to_text())).collect(),
+        Some(k) => t.features.iter().map(|f| icon_named(&f.attrs[k].to_text(), ctx, trouble)).collect(),
         None => {
-            let one = crate::icons::icon_for(&spec.name);
+            let one = icon_named(&spec.name, ctx, trouble);
             vec![one; t.len()]
         }
     };
@@ -3410,12 +3457,12 @@ pub(super) fn minutes_text(v: f64, step: f64) -> String {
 
 /// The values of the attribute that names the icons, each with its icon, for the legend: at
 /// most twenty, in the order they come.
-fn icon_keys(t: &Table, spec: &crate::mapdraw::IconSpec) -> Vec<(String, &'static str)> {
+fn icon_keys(t: &Table, spec: &crate::mapdraw::IconSpec, ctx: &NodeCtx) -> Vec<(String, &'static str)> {
     let Some(k) = t.field_index(spec.by.trim()).filter(|_| !spec.by.trim().is_empty()) else { return Vec::new() };
     let mut out: Vec<(String, &'static str)> = Vec::new();
     for f in &t.features {
         let v = f.attrs[k].to_text();
-        if let Some(icon) = crate::icons::icon_for(&v) {
+        if let Some(icon) = icon_named(&v, ctx, &mut Vec::new()) {
             let shown = spec.legend_name(&v);
             if !out.iter().any(|(w, _)| *w == shown) && out.len() < 20 {
                 out.push((shown, icon));

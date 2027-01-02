@@ -469,8 +469,10 @@ Why Ographis works as it does, and what it does not do yet.
   other points; only labels keep clear of one another.
 - 3D models are written as OBJ and glTF, not as 3D Tiles. A model with more than 20 000
   objects, such as a large TIN, is one node in glTF.
-- PDF: pages are RGB, without CMYK, crop marks or bleed. A map from Draw map is a picture in
-  the PDF; *GeoSpatial PDF with layers* gives lines and areas as vectors.
+- PDF: a map from Draw map is written as lines and areas, a layer each, in RGB or for a
+  printer in CMYK, with bleed and crop marks. With the ICC profile of the press it is a
+  PDF/X-4 whose colours are turned into the inks of that press through the profile (moxcms),
+  greys and black in black ink only; text is kept as the outlines of its letters, not as text.
 - The primary key is set when a table or a layer is made. Added to one that is there, the
   rows get the key it has.
 - A Cloud Optimized GeoTIFF on the web is read with the rectangle as an image or a grid.

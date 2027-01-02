@@ -1,0 +1,85 @@
+{
+  "format": "ographis/1",
+  "description": "Drive times by car from the capitals of the ten most populous countries of Africa: Nigeria, Ethiopia, Egypt, DR Congo, Tanzania, South Africa, Kenya, Sudan, Uganda and Algeria. For each, the roads of OpenStreetMap from Geofabrik, an area for every half hour from the middle of the capital up to a day, and a dark map of the country. Runs the two models in africa_drive_times for each country in turn; the first run fetches some 3.7 GB.",
+  "variables": [],
+  "nodes": [
+    {
+      "id": "countries",
+      "type": "Reader",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "path": "africa_drive_times/countries.csv"
+      },
+      "comment": "The ten most populous countries of Africa. By the UN World Population Prospects 2024: each with the middle of its capital, its extract of OpenStreetMap at Geofabrik, and a rectangle around it"
+    },
+    {
+      "id": "roads",
+      "type": "ModelLooper",
+      "x": 300,
+      "y": 20,
+      "params": {
+        "path": "africa_drive_times/roads_of_a_country.ographis",
+        "each": "row",
+        "on_error": "go"
+      },
+      "comment": "The roads of each country. Fetched from Geofabrik once, some 130 to 700 MB a country, and kept"
+    },
+    {
+      "id": "maps",
+      "type": "ModelLooper",
+      "x": 580,
+      "y": 20,
+      "params": {
+        "path": "africa_drive_times/drive_times_of_a_country.ographis",
+        "by": "iso, country, capital, lon, lat, crs, west, south, east, north",
+        "each": "row",
+        "on_error": "go"
+      },
+      "comment": "A map for each country. Drive times from the middle of its capital, written as PNG and GeoPackage"
+    },
+    {
+      "id": "log",
+      "type": "Writer",
+      "x": 860,
+      "y": 20,
+      "params": {
+        "path": "out/apis/africa_drive_times/runs.csv"
+      },
+      "comment": "How each run went"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "countries",
+        "Output"
+      ],
+      "to": [
+        "roads",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roads",
+        "Result"
+      ],
+      "to": [
+        "maps",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "maps",
+        "Result"
+      ],
+      "to": [
+        "log",
+        "Input"
+      ]
+    }
+  ],
+  "groups": []
+}

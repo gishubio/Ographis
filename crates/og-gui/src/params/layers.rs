@@ -1301,7 +1301,7 @@ pub(super) fn icon_rows(ui: &mut Ui, ic: &mut og_engine::mapdraw::IconSpec, from
         });
         ui.horizontal(|ui| {
             ui.label(RichText::new("or by").small().color(pal.muted))
-                .on_hover_text("An attribute whose values name the icons, such as amenity from OpenStreetMap: hospital, doctors, police, charging_station, hotel. Swedish words such as vårdcentral and apotek work too");
+                .on_hover_text("An attribute whose values name the icons, such as amenity from OpenStreetMap: hospital, doctors, police, charging_station, hotel. Swedish words such as vårdcentral and apotek work too. A value can also be a drawing of your own beside the model, in an SVG file or a picture in PNG or JPEG, such as art/sea_serpent.svg or art/leviathan.png, drawn in one colour as the other icons; a picture covers as much as it is dark");
             attribute_pick(ui, ("icon-by", from), &mut ic.by, fields, false, 140.0);
         });
         ui.horizontal(|ui| {

@@ -224,3 +224,81 @@ pub fn overlaps(ws: &Workspace) -> Result<Vec<(String, String)>> {
     }
     Ok(out)
 }
+
+/// The connections that cross each other as the picture of the model draws them, each pair
+/// once, named by where they come from and go to. Connections from the same output or into
+/// the same input run together at that end and are not counted there.
+pub fn crossings(ws: &Workspace) -> Result<Vec<(String, String)>> {
+    let lines = modelpic::wires(ws)?;
+    let name = |i: usize| {
+        let e = &ws.edges[i];
+        format!("{}:{} → {}:{}", e.from.0, e.from.1, e.to.0, e.to.1)
+    };
+    let bounds = |l: &[(f32, f32)]| {
+        l.iter().fold([f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY], |b, p| [b[0].min(p.0), b[1].min(p.1), b[2].max(p.0), b[3].max(p.1)])
+    };
+    let boxes: Vec<[f32; 4]> = lines.iter().map(|l| bounds(l)).collect();
+    let mut out = Vec::new();
+    for i in 0..lines.len() {
+        for j in i + 1..lines.len() {
+            let (a, b) = (&ws.edges[i], &ws.edges[j]);
+            if a.from == b.from || a.to == b.to {
+                continue;
+            }
+            let (p, q) = (boxes[i], boxes[j]);
+            if lines[i].len() < 2 || lines[j].len() < 2 || p[2] < q[0] || q[2] < p[0] || p[3] < q[1] || q[3] < p[1] {
+                continue;
+            }
+            // Two connections that meet only where one ends, at a node they share, do not cross.
+            let shared = |t: (f32, f32)| {
+                [lines[i][0], *lines[i].last().unwrap(), lines[j][0], *lines[j].last().unwrap()]
+                    .iter()
+                    .filter(|e| (e.0 - t.0).abs() < 1.0 && (e.1 - t.1).abs() < 1.0)
+                    .count()
+                    > 1
+            };
+            let crosses = lines[i].windows(2).any(|s| {
+                lines[j].windows(2).any(|t| match cut(s[0], s[1], t[0], t[1]) {
+                    Some(at) => !shared(at),
+                    None => false,
+                })
+            });
+            if crosses {
+                out.push((name(i), name(j)));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The connections that pass under a node they do not belong to, as the picture of the model
+/// draws them: the connection, named by where it comes from and goes to, and the node.
+pub fn hidden_wires(ws: &Workspace) -> Result<Vec<(String, String)>> {
+    let lines = modelpic::wires(ws)?;
+    let boxes = modelpic::boxes(ws)?;
+    let mut out = Vec::new();
+    for (e, line) in ws.edges.iter().zip(&lines) {
+        for (id, [x, y, w, h], _) in &boxes {
+            if *id == e.from.0 || *id == e.to.0 {
+                continue;
+            }
+            if line.iter().any(|p| p.0 > x + 2.0 && p.0 < x + w - 2.0 && p.1 > y + 2.0 && p.1 < y + h - 2.0) {
+                out.push((format!("{}:{} → {}:{}", e.from.0, e.from.1, e.to.0, e.to.1), id.clone()));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Where two straight pieces cross, if they do; not where they only touch at an end.
+fn cut(a: (f32, f32), b: (f32, f32), c: (f32, f32), d: (f32, f32)) -> Option<(f32, f32)> {
+    let r = (b.0 - a.0, b.1 - a.1);
+    let s = (d.0 - c.0, d.1 - c.1);
+    let den = r.0 * s.1 - r.1 * s.0;
+    if den.abs() < 1e-6 {
+        return None;
+    }
+    let t = ((c.0 - a.0) * s.1 - (c.1 - a.1) * s.0) / den;
+    let u = ((c.0 - a.0) * r.1 - (c.1 - a.1) * r.0) / den;
+    (t > 1e-4 && t < 1.0 - 1e-4 && u > 1e-4 && u < 1.0 - 1e-4).then_some((a.0 + t * r.0, a.1 + t * r.1))
+}

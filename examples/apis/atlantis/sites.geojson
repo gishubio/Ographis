@@ -1,0 +1,252 @@
+{
+ "type": "FeatureCollection",
+ "name": "sites",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Thera (Santorini)",
+    "by": "Marinatos, 1939: the Minoan eruption",
+    "odds": 4,
+    "label": "Thera (Santorini) · 4 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     25.4,
+     36.4
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Crete",
+    "by": "Frost, 1909: the Minoans",
+    "odds": 2,
+    "label": "Crete · 2 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     24.9,
+     35.2
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Helike",
+    "by": "A city lost to the sea in 373 BC",
+    "odds": 1.5,
+    "label": "Helike · 1.5 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     22.17,
+     38.22
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Tartessos",
+    "by": "Kühne, 2004: the marshes of Doñana",
+    "odds": 0.8,
+    "label": "Tartessos · 0.8 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -6.4,
+     36.95
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Troy",
+    "by": "Zangger, 1992",
+    "odds": 0.4,
+    "label": "Troy · 0.4 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     26.24,
+     39.96
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Sardinia",
+    "by": "Frau, 2002",
+    "odds": 0.3,
+    "label": "Sardinia · 0.3 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     9.0,
+     40.0
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Malta",
+    "by": "Mifsud and others, 2000",
+    "odds": 0.2,
+    "label": "Malta · 0.2 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     14.4,
+     35.9
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Off Cyprus",
+    "by": "Sarmast, 2004",
+    "odds": 0.1,
+    "label": "Off Cyprus · 0.1 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     34.6,
+     35.0
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Doggerland",
+    "by": "The land the North Sea drowned",
+    "odds": 0.1,
+    "label": "Doggerland · 0.1 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     2.5,
+     54.7
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Ireland",
+    "by": "Erlingsson, 2004",
+    "odds": 0.05,
+    "label": "Ireland · 0.05 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -8.0,
+     53.3
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "The Azores",
+    "by": "Donnelly, 1882",
+    "odds": 0.05,
+    "label": "The Azores · 0.05 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -28.0,
+     38.6
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "The Canaries",
+    "by": "Mid-Atlantic peaks",
+    "odds": 0.05,
+    "label": "The Canaries · 0.05 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -15.5,
+     28.1
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "The Eye of the Sahara",
+    "by": "The Atlantis of the internet",
+    "odds": 0.02,
+    "label": "The Eye of the Sahara · 0.02 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -11.4,
+     21.12
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Bimini Road",
+    "by": "Stones found in 1968",
+    "odds": 0.01,
+    "label": "Bimini Road · 0.01 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -79.27,
+     25.77
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Old Uppsala",
+    "by": "Rudbeck, Atlantica, 1679",
+    "odds": 0.01,
+    "label": "Old Uppsala · 0.01 %"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     17.63,
+     59.9
+    ]
+   }
+  }
+ ]
+}

@@ -641,3 +641,22 @@ fn a_legend_and_notes_can_be_larger() {
     let w = |n: &[Note]| n[0].2[2] - n[0].2[0];
     assert!((w(&two) / w(&one) - 2.0).abs() < 0.2);
 }
+
+/// Notes in colours of their own, such as parchment and brown ink on an old map.
+#[test]
+fn notes_can_have_a_box_and_ink_of_their_own() {
+    let mut c = Canvas::new(400, 300, false).unwrap();
+    let f = Furniture { notes: vec![(200.0, 150.0, "An old note".into())], ..Furniture::default() };
+    let to_px = |x: f64, y: f64| (x as f32, (300.0 - y) as f32);
+    let notes = place_notes(&c, &f, &to_px, &[]).unwrap();
+    let (paper, ink) = ([0xf3, 0xe8, 0xcd, 255], [0x3b, 0x2a, 0x1a, 255]);
+    draw_notes(&mut c, &notes, 1.0, ink, paper).unwrap();
+    let px = c.pixels();
+    let b = notes[0].2;
+    // Inside the box, away from its words, the parchment shows; its frame is in the ink.
+    let at = |x: f32, y: f32| px[(y as usize) * 400 + x as usize].demultiply();
+    let inside = at(b[2] - 3.0, b[3] - 3.0);
+    assert!((inside.red() as i32 - 0xf3).abs() <= 6 && (inside.blue() as i32 - 0xcd).abs() <= 8, "{:?}", inside);
+    let edge = at(b[0], (b[1] + b[3]) / 2.0);
+    assert!(edge.red() < 0x90 && edge.red() > edge.blue(), "a brown frame: {:?}", edge);
+}

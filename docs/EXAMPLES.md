@@ -168,6 +168,20 @@ streets, people in squares, districts, health centres, a walk with a GPS and win
   Computer, which sees through clouds and the dark: the weeks before in red, those after in
   cyan laid over with *Screen*, so that what is gone is red, what is new cyan and what stayed
   white. It reads some 20 scenes and takes about ten minutes.
+  `examples/apis/the_search_for_atlantis.ographis` is an old sea chart of the places where
+  Atlantis has been sought, from Thera to Bimini and Old Uppsala, on the coasts, lakes and
+  rivers of Natural Earth: parchment, waterlines, compass roses with rhumb lines, a grid in
+  degrees in a frame of black and white fields, the seas by their old names, notes in
+  parchment and brown ink, and the horrors of the sea after the Carta Marina of Olaus Magnus:
+  the whale with two spouts rising at a ship, the serpent coiled about another, a scarred
+  sea unicorn with harpoons in it, the sea swine of 1537, a ship going down by the bow, and
+  Fauces Orci, the whirlpool where the sea goes down to the underworld. Each is a worn print,
+  a picture in `atlantis/art`, black ink on white, used as an icon by an attribute, and each
+  of its colours another picture, drawn in a layer under the ink with *Colour by* and
+  *Multiply*, as the hand colouring of an old print. Over it all lies the wear of
+  centuries, made of noise from *Make up terrain* drawn with *Multiply*: stains, foxing, edges
+  darkened by hands, and the folds. Each place has the odds that it is Plato's island, a guess
+  for fun that comes to about one in ten in all.
   `examples/apis/the_north_by_night.ographis` draws the lights of the Nordic countries at night
   from NASA's Black Marble, as a background map of tiles from NASA GIBS, with the larger
   cities of Natural Earth. The notes and the scale bar are drawn light on the dark map.
@@ -196,6 +210,36 @@ streets, people in squares, districts, health centres, a walk with a GPS and win
   nearest school in 5, 10 and 15 minutes at 5 km/h. Another rectangle in the two downloads
   makes it for another town; NVDB from Trafikverket can be read in place of the roads, with
   its speed limits for driving.
+- **Drive times across Africa**: `examples/apis/africa_drive_times.ographis` draws how far
+  one drives from the middle of the capital in each of the ten most populous countries of
+  Africa, by the UN World Population Prospects 2024: Nigeria, Ethiopia, Egypt, DR Congo,
+  Tanzania, South Africa, Kenya, Sudan, Uganda and Algeria, listed with their capitals and
+  coordinate systems in `africa_drive_times/countries.csv`. With *Run for each* it runs two
+  models in turn for each country: `roads_of_a_country.ographis` fetches the extract of
+  OpenStreetMap from Geofabrik once (some 3.7 GB for all ten), goes through it in parts, keeps
+  the roads for cars and the ferries and gives each the speed a car keeps there, slower on
+  gravel and earth; `drive_times_of_a_country.ographis` builds the network and draws an area
+  for every half hour up to a day with *Service areas* on a dark map with the neighbours,
+  lakes, rivers and main roads from Natural Earth and OpenStreetMap, from pale gold by the
+  capital to violet a day away. Each country can be run alone with its variables. It was
+  tried on a made-up network around Kampala, as Geofabrik could not be reached where it was
+  made.
+- **The strongest El Niño on record**: `examples/apis/el_nino_2026.ographis` draws how much
+  warmer or colder than normal the sea was on a day of December 2026, on a world map in
+  Equal Earth with the Pacific in the middle. The day is a file of NOAA's daily sea
+  temperatures, OISST v2.1, read from the open data of NOAA on AWS as a NetCDF with the
+  variable `anom` as the layer. The land of Natural Earth is cut at 30° west, the edge of
+  the map, with Niño 3.4, where the strength of El Niño is measured. Another day is the
+  variables `file` and `date`.
+- **The fishbones of Rondônia**: `examples/apis/forest_loss_rondonia.ographis` shows the
+  forest cleared in Rondônia, Brazil, along roads cut into it in the shape of fishbones, by
+  the years it fell, 2001–2025, with the hectares lost each year as a chart and a CSV. The
+  year of loss and the tree cover of 2000 are Global Forest Change 2025 v1.13 of Hansen and
+  others, read over the web only within the rectangle, a few seconds for some 35 million
+  cells of 30 m. *Values from raster* gives the share of each year in the area, and its area
+  in the UTM zone turns the shares into hectares. The map is drawn in degrees, near enough
+  to true so near the equator, so that each year keeps its cells. Another place is the
+  rectangle in degrees, the tile it lies in, such as `00N_070W`, and its UTM zone.
 - **Skövde from Lantmäteriet**: `examples/apis/lantmateriet.ographis` fetches heights, a
   photo from above, Topografi 10 and the addresses of the middle of Skövde with *Fetch
   geodata*, one tool for all four, and makes a 3D model for Blender, a picture and a

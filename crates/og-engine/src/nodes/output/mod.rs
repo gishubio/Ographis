@@ -770,7 +770,14 @@ pub(super) const WRITER_PARAMS: &[ParamSpec] = &[
         label: "Printing profile (ICC)",
         kind: ParamKind::FileOpen,
         default: "",
-        hint: "The ICC profile the printer names, such as PSO Coated v3 or ISO Coated v2: with it the PDF is a PDF/X-4, in CMYK",
+        hint: "The ICC profile the printer names, such as PSO Coated v3 or ISO Coated v2: with it the PDF is a PDF/X-4, its colours turned into the inks of that press, greys and black in black ink only",
+    },
+    ParamSpec {
+        key: "pdf_proof",
+        label: "Proof picture",
+        kind: ParamKind::Choice(&[("no", "No"), ("yes", "Yes")]),
+        default: "no",
+        hint: "With a printing profile: a PNG beside the PDF, named as it with _proof, that shows the map as it will look in print",
     },
     ParamSpec {
         key: "pdf_marks",
@@ -1740,6 +1747,56 @@ fn run_writer_files(p: &P, inp: &Inputs, ctx: &mut NodeCtx) -> Result<Outputs> {
                     }
                     None => None,
                 };
+                // The colours become the inks of the press through its profile, so it must be
+                // the profile of a press in CMYK.
+                let press = match (&icc, &page.icc) {
+                    (Some(b), Some(f)) => Some(crate::press::Press::new(b).map_err(|e| {
+                        GbError(format!(
+                            "The ICC profile {} cannot be used for printing: {}. Choose the profile of the press the printer names, such as PSO Coated v3 or ISO Coated v2.",
+                            f.display(),
+                            e
+                        ))
+                    })?),
+                    _ => None,
+                };
+                if let Some(press) = &press {
+                    // The colours of lines and areas that the press cannot give as they are.
+                    let mut colours: Vec<[u8; 3]> = pic
+                        .ops
+                        .iter()
+                        .filter_map(|o| match o {
+                            crate::vector::Op::Fill { rgba, .. } | crate::vector::Op::Stroke { rgba, .. } if rgba[3] > 0 => Some([rgba[0], rgba[1], rgba[2]]),
+                            _ => None,
+                        })
+                        .collect();
+                    colours.sort_unstable();
+                    colours.dedup();
+                    let far = press.far(&colours, 12.0);
+                    if let Some((c, printed, d)) = far.first() {
+                        let hex = |c: &[u8; 3]| format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2]);
+                        ctx.notes.warn(format!(
+                            "{} of the map look plainly otherwise in print with this profile: the farthest, {}, prints as {} (ΔE {:.0}). Choose Proof picture to see the map as it will be printed.",
+                            if far.len() == 1 { "1 colour".to_string() } else { format!("{} colours", far.len()) },
+                            hex(c),
+                            hex(printed),
+                            d
+                        ));
+                    }
+                }
+                if p.get("pdf_proof").as_deref() == Some("yes") {
+                    match (&press, table.image.as_ref()) {
+                        (Some(press), Some(img)) => {
+                            let stem = path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                            let proof = path.with_file_name(format!("{}_proof.png", stem));
+                            image::save_buffer(&proof, &press.proof(&img.rgba), img.width as u32, img.height as u32, image::ColorType::Rgba8)
+                                .map_err(|e| GbError(format!("Cannot write {}: {}", proof.display(), e)))?;
+                            ctx.notes.info(format!("the proof, as the map will look in print, in {}", proof.file_name().unwrap_or_default().to_string_lossy()));
+                            ctx.files.push(proof);
+                        }
+                        (None, _) => ctx.notes.warn("A proof picture needs a printing profile (ICC), which says how the inks will look."),
+                        _ => {}
+                    }
+                }
                 let folds = folds_of(p)?;
                 // A map cut into sheets: each part of the picture on a page of its own, a
                 // little over its neighbours, with its place in the heading.

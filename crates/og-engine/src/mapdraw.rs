@@ -994,6 +994,10 @@ pub struct Furniture {
     pub notes: Vec<(f64, f64, String)>,
     /// How large the text of the notes is, against the size it has of itself. 0: 1.
     pub notes_size: f32,
+    /// The colour of the boxes of the notes, and of their words, frames and lines. None: as
+    /// the map is light or dark.
+    pub notes_fill: Option<[u8; 4]>,
+    pub notes_line: Option<[u8; 4]>,
     /// On a dark ground: the notes, the scale bar, the north arrow and the grid light on dark.
     pub dark: bool,
     /// The scale bar: "line" for a line with ticks, else a bar of fields dark and light; how
@@ -2372,7 +2376,9 @@ fn draw_map_inner(req: &Request, going: &dyn Fn() -> bool) -> Result<RasterImage
     }
     if !notes.is_empty() {
         pixmap.layer(Some("Notes"));
-        draw_notes(&mut pixmap, &notes, req.furniture.notes_size, req.furniture.dark)?;
+        let f = &req.furniture;
+        let (ink, paper) = furniture_colours(f.dark);
+        draw_notes(&mut pixmap, &notes, f.notes_size, f.notes_line.unwrap_or(ink), f.notes_fill.unwrap_or(paper))?;
     }
     // An enlarged map of part of the map, in a corner, and a frame where it is.
     if let Some(inset) = &req.furniture.inset {
@@ -2602,11 +2608,10 @@ fn furniture_colours(dark: bool) -> ([u8; 4], [u8; 4]) {
 }
 
 /// The notes: a dot at the point, a line to the box, and the text in the box.
-fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32, dark: bool) -> Result<()> {
+fn draw_notes(pixmap: &mut Canvas, notes: &[Note], scale: f32, ink: [u8; 4], paper: [u8; 4]) -> Result<()> {
     let (pw, ph) = (pixmap.width() as f32, pixmap.height() as f32);
     let t = crate::chart::Text::new()?;
     let (size, k) = note_size(pw, ph, scale);
-    let (ink, paper) = furniture_colours(dark);
     for (px, py, b, text) in notes {
         // From the point to the nearest corner of the box.
         let cx = if (b[0] - px).abs() < (b[2] - px).abs() { b[0] } else { b[2] };
@@ -5867,7 +5872,7 @@ fn draw_legend_at(pixmap: &mut Canvas, legend: &Legend, at: Option<(f32, f32)>, 
         .collect();
     // In columns, each as high as the others as near as can be, and begun at a heading when
     // one is near.
-    let cols = legend.columns.clamp(1, 6);
+    let cols = legend.columns.clamp(1, 12);
     let total: f32 = heights.iter().sum();
     let mut col_of = vec![0usize; rows.len()];
     let (mut c, mut acc) = (0usize, 0.0f32);

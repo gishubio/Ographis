@@ -1,0 +1,77 @@
+{
+ "type": "FeatureCollection",
+ "name": "seas",
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:OGC:1.3:CRS84"
+  }
+ },
+ "features": [
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Mare Internum"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     4.8,
+     38.9
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Mare Germanicum"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     3.0,
+     57.7
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Mare Balticum"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     18.6,
+     55.6
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Columnae Herculis"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -4.0,
+     33.9
+    ]
+   }
+  },
+  {
+   "type": "Feature",
+   "properties": {
+    "name": "Fauces Orci"
+   },
+   "geometry": {
+    "type": "Point",
+    "coordinates": [
+     -36,
+     16.6
+    ]
+   }
+  }
+ ]
+}

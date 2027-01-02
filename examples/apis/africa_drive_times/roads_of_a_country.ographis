@@ -1,0 +1,217 @@
+{
+  "format": "ographis/1",
+  "description": "The roads of one country of Africa from OpenStreetMap, with the speed a car keeps on each, for the drive times. Fetches the extract of Geofabrik once and goes through it in parts, so that a large country does not fill the memory. Run by africa_drive_times.ographis for each country, or alone for the country in its variables.",
+  "variables": [
+    {
+      "name": "iso",
+      "value": "UGA"
+    },
+    {
+      "name": "country",
+      "value": "Uganda"
+    },
+    {
+      "name": "capital",
+      "value": "Kampala"
+    },
+    {
+      "name": "lon",
+      "value": "32.5811"
+    },
+    {
+      "name": "lat",
+      "value": "0.3136"
+    },
+    {
+      "name": "crs",
+      "value": "EPSG:32636"
+    },
+    {
+      "name": "pbf",
+      "value": "https://download.geofabrik.de/africa/uganda/uganda-latest.osm.pbf"
+    },
+    {
+      "name": "west",
+      "value": "25.55"
+    },
+    {
+      "name": "south",
+      "value": "-5.48"
+    },
+    {
+      "name": "east",
+      "value": "39.01"
+    },
+    {
+      "name": "north",
+      "value": "8.22"
+    },
+    {
+      "name": "out",
+      "value": "../out/apis/africa_drive_times"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "read",
+      "type": "Reader",
+      "x": 20,
+      "y": 20,
+      "params": {
+        "path": "$(pbf)",
+        "keep_download": "true",
+        "layer": "lines",
+        "osm_tags": "false"
+      },
+      "comment": "The country from OpenStreetMap. The extract of Geofabrik, fetched once and kept: its lines, with the tags other than the common ones in other_tags. © OpenStreetMap contributors, ODbL"
+    },
+    {
+      "id": "drivable",
+      "type": "Tester",
+      "x": 300,
+      "y": 20,
+      "params": {
+        "test": "highway in ('motorway', 'motorway_link', 'trunk', 'trunk_link', 'primary', 'primary_link', 'secondary', 'secondary_link', 'tertiary', 'tertiary_link', 'unclassified', 'residential', 'living_street', 'road') or regexp_match(other_tags, '\"route\"=>\"ferry\"') > 0"
+      },
+      "comment": "Roads for cars, and ferries. Tracks and paths are left out: in much of the country they cannot be driven in every season"
+    },
+    {
+      "id": "speed",
+      "type": "AttributeCreator",
+      "x": 580,
+      "y": 20,
+      "params": {
+        "name": "kmh",
+        "expression": "CASE WHEN highway = 'motorway' THEN 100 WHEN highway = 'trunk' THEN 80 WHEN highway = 'primary' THEN 65 WHEN highway = 'secondary' THEN 55 WHEN highway = 'tertiary' THEN 45 WHEN highway = 'unclassified' THEN 35 WHEN highway = 'road' THEN 30 WHEN highway = 'residential' THEN 25 WHEN highway = 'living_street' THEN 10 WHEN highway = 'motorway_link' THEN 50 WHEN highway = 'trunk_link' THEN 45 WHEN highway = 'primary_link' THEN 40 WHEN highway = 'secondary_link' THEN 35 WHEN highway = 'tertiary_link' THEN 30 ELSE 15 END * CASE WHEN regexp_match(other_tags, '\"surface\"=>\"(unpaved|gravel|fine_gravel|compacted|dirt|earth|ground|grass|sand|mud|pebblestone)\"') > 0 THEN 0.6 ELSE 1 END"
+      },
+      "comment": "Speed in km/h. What a car keeps up on each kind of road in these countries, not the speed limit: 100 on motorways down to 25 in streets, and six tenths of it on gravel and earth. Ferries go at 15"
+    },
+    {
+      "id": "wait",
+      "type": "AttributeCreator",
+      "x": 860,
+      "y": 20,
+      "params": {
+        "name": "wait",
+        "expression": "CASE WHEN regexp_match(other_tags, '\"route\"=>\"ferry\"') > 0 THEN 30 ELSE 0 END"
+      },
+      "comment": "Waiting for the ferry. Half an hour on top of the crossing"
+    },
+    {
+      "id": "oneway",
+      "type": "AttributeCreator",
+      "x": 1140,
+      "y": 20,
+      "params": {
+        "name": "oneway",
+        "expression": "regexp_substr(other_tags, '\"oneway\"=>\"([^\"]*)\"')"
+      },
+      "comment": "One-way. yes, -1 or empty"
+    },
+    {
+      "id": "roundabout",
+      "type": "AttributeCreator",
+      "x": 1420,
+      "y": 20,
+      "params": {
+        "name": "roundabout",
+        "expression": "CASE WHEN regexp_match(other_tags, '\"junction\"=>\"(roundabout|circular)\"') > 0 THEN 1 ELSE 0 END"
+      },
+      "comment": "Roundabouts. One way round"
+    },
+    {
+      "id": "level",
+      "type": "AttributeCreator",
+      "x": 1700,
+      "y": 20,
+      "params": {
+        "name": "level",
+        "expression": "coalesce(regexp_substr(other_tags, '\"layer\"=>\"(-?[0-9]+)\"'), '0')"
+      },
+      "comment": "Level. Bridges and tunnels pass over and under the roads they cross"
+    },
+    {
+      "id": "write",
+      "type": "Writer",
+      "x": 1980,
+      "y": 20,
+      "params": {
+        "path": "$(out)/roads_$(iso).gpkg"
+      },
+      "comment": "Roads of the country"
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "read",
+        "Output"
+      ],
+      "to": [
+        "drivable",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "drivable",
+        "Passed"
+      ],
+      "to": [
+        "speed",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "speed",
+        "Output"
+      ],
+      "to": [
+        "wait",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "wait",
+        "Output"
+      ],
+      "to": [
+        "oneway",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "oneway",
+        "Output"
+      ],
+      "to": [
+        "roundabout",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "roundabout",
+        "Output"
+      ],
+      "to": [
+        "level",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "level",
+        "Output"
+      ],
+      "to": [
+        "write",
+        "Input"
+      ]
+    }
+  ],
+  "groups": []
+}

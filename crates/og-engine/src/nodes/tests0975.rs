@@ -383,3 +383,35 @@ fn a_node_made_wider_on_the_canvas_is_as_wide_in_the_picture_of_the_model() {
     // And kept when the model is written again.
     assert!(ws(r#", "width": 420"#).to_json().contains("\"width\": 420"));
 }
+
+#[test]
+fn connections_that_cross_are_told_and_parted_by_the_order_of_the_ports() {
+    // The area to clip by comes from above and the features from below, into a Clipper whose
+    // first input is Clipper: the two connections cross, until the ports are turned around.
+    let model = |order: &str| {
+        crate::run::Workspace::from_json(&format!(
+            r#"{{"format": "ographis/1", "nodes": [
+                {{"id": "area", "type": "FeatureCreator", "x": 0, "y": 0}},
+                {{"id": "roads", "type": "FeatureCreator", "x": 0, "y": 300}},
+                {{"id": "clip", "type": "Clipper", "x": 400, "y": 150, "params": {{{}}}}}],
+              "edges": [{{"from": ["roads", "Output"], "to": ["clip", "Clipper"]}}, {{"from": ["area", "Output"], "to": ["clip", "Clippee"]}}]}}"#,
+            order
+        ))
+        .unwrap()
+    };
+    let crossed = crate::tidy::crossings(&model("")).unwrap();
+    assert_eq!(crossed.len(), 1, "{:?}", crossed);
+    assert!(crossed[0].0.contains("roads:Output → clip:Clipper"), "{:?}", crossed);
+    let parted = model(r#""_port_order": {"in": ["Clippee", "Clipper"]}"#);
+    assert!(crate::tidy::crossings(&parted).unwrap().is_empty());
+    // A connection drawn under a node it does not belong to is told too.
+    let under = crate::run::Workspace::from_json(
+        r#"{"format": "ographis/1", "nodes": [
+            {"id": "a", "type": "Tester", "x": 0, "y": 0},
+            {"id": "b", "type": "Tester", "x": 300, "y": 0},
+            {"id": "c", "type": "Tester", "x": 600, "y": 0}],
+          "edges": [{"from": ["a", "Passed"], "to": ["c", "Input"]}]}"#,
+    )
+    .unwrap();
+    assert_eq!(crate::tidy::hidden_wires(&under).unwrap(), vec![("a:Passed → c:Input".to_string(), "b".to_string())]);
+}

@@ -1,0 +1,919 @@
+{
+  "format": "ographis/1",
+  "description": "An old sea chart of the places where people have looked for Atlantis, from Santorini to the Eye of the Sahara and Old Uppsala, on the coasts of Natural Earth: parchment, waterlines along the coasts, compass roses with their rhumb lines, a grid in degrees in a frame of black and white fields, the seas by their old names, the horrors of the sea after the Carta Marina of Olaus Magnus: the spouting whale at a ship, the serpent coiled about another, a harpooned sea unicorn, the sea swine of 1537, a ship going down, and Fauces Orci, the whirlpool where the sea goes down to the underworld. Each is a worn print in a picture of its own, black ink on white, used as an icon, and each of its hand colours another, laid under the ink with Multiply; and the wear of centuries over it all, made of noise from Make up terrain: stains, foxing, edges darkened by hands and the folds. Each place has the odds that it is the Atlantis of Plato's tale: a guess, for fun, which all together come to about one in ten. Needs the internet.",
+  "variables": [
+    {
+      "name": "west",
+      "value": "-84"
+    },
+    {
+      "name": "south",
+      "value": "10"
+    },
+    {
+      "name": "east",
+      "value": "44"
+    },
+    {
+      "name": "north",
+      "value": "63"
+    },
+    {
+      "name": "west_m",
+      "value": "-9350837"
+    },
+    {
+      "name": "south_m",
+      "value": "1111475"
+    },
+    {
+      "name": "east_m",
+      "value": "4898058"
+    },
+    {
+      "name": "north_m",
+      "value": "9062139"
+    },
+    {
+      "name": "folds",
+      "value": "-5788613 1111475, -5788613 9062139\n-2226390 1111475, -2226390 9062139\n1335834 1111475, 1335834 9062139\n-9350837 5086807, 4898058 5086807"
+    },
+    {
+      "name": "note_richat",
+      "value": "-1269042 2390804"
+    },
+    {
+      "name": "note_uppsala",
+      "value": "1962563 8340506"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "world",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 40,
+      "params": {
+        "kind": "polygon",
+        "coordinates": "$(west) $(south), $(east) $(south), $(east) $(north), $(west) $(north), $(west) $(south)",
+        "crs": "4326",
+        "name": "Chart"
+      },
+      "comment": "From the Gulf of Mexico to the Levant, in degrees"
+    },
+    {
+      "id": "land_all",
+      "type": "Reader",
+      "x": 0,
+      "y": 240,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_land.geojson",
+        "keep_download": "true"
+      },
+      "comment": "Natural Earth: the land"
+    },
+    {
+      "id": "land",
+      "type": "Clipper",
+      "x": 275,
+      "y": 240,
+      "params": {}
+    },
+    {
+      "id": "lakes_all",
+      "type": "Reader",
+      "x": 0,
+      "y": 454,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_lakes.geojson",
+        "keep_download": "true"
+      },
+      "comment": "and the lakes"
+    },
+    {
+      "id": "lakes",
+      "type": "Clipper",
+      "x": 275,
+      "y": 454,
+      "params": {}
+    },
+    {
+      "id": "rivers_all",
+      "type": "Reader",
+      "x": 0,
+      "y": 668,
+      "params": {
+        "path": "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_rivers_lake_centerlines.geojson",
+        "keep_download": "true"
+      },
+      "comment": "and the rivers"
+    },
+    {
+      "id": "rivers",
+      "type": "Clipper",
+      "x": 275,
+      "y": 668,
+      "params": {}
+    },
+    {
+      "id": "sites",
+      "type": "Reader",
+      "x": 0,
+      "y": 928,
+      "params": {
+        "path": "atlantis/sites.geojson"
+      },
+      "comment": "Where Atlantis has been sought, who put it there, and the odds that it is the place"
+    },
+    {
+      "id": "beasts",
+      "type": "Reader",
+      "x": 0,
+      "y": 1156,
+      "params": {
+        "path": "atlantis/beasts.geojson"
+      },
+      "comment": "The horrors of the sea, engraved and worn: the ink of each a picture of its own"
+    },
+    {
+      "id": "washes",
+      "type": "Reader",
+      "x": 275,
+      "y": 1156,
+      "params": {
+        "path": "atlantis/washes.geojson"
+      },
+      "comment": "and their hand colouring, one picture for each colour"
+    },
+    {
+      "id": "ocean",
+      "type": "Reader",
+      "x": 0,
+      "y": 1354,
+      "params": {
+        "path": "atlantis/ocean.geojson"
+      },
+      "comment": "The ocean, by its old name"
+    },
+    {
+      "id": "seas",
+      "type": "Reader",
+      "x": 0,
+      "y": 1552,
+      "params": {
+        "path": "atlantis/seas.geojson"
+      },
+      "comment": "and the narrower seas"
+    },
+    {
+      "id": "roses",
+      "type": "Reader",
+      "x": 0,
+      "y": 1750,
+      "params": {
+        "path": "atlantis/roses.geojson"
+      },
+      "comment": "Two compass roses out at sea"
+    },
+    {
+      "id": "stain_noise",
+      "type": "TerrainMaker",
+      "x": 0,
+      "y": 1963,
+      "params": {
+        "bbox": "$(west_m), $(south_m), $(east_m), $(north_m)",
+        "crs": "EPSG:3395",
+        "shape": "land",
+        "height": "1000",
+        "weathering": "none",
+        "cell": "6000",
+        "hills": "2500000",
+        "rough": "0.55",
+        "seed": "3"
+      },
+      "comment": "Broad noise for the stains of water and of hands"
+    },
+    {
+      "id": "stains",
+      "type": "RasterCalculator",
+      "x": 275,
+      "y": 1963,
+      "params": {
+        "expression": "A / 1000"
+      },
+      "comment": "As a share, 0 to 1"
+    },
+    {
+      "id": "fox_noise",
+      "type": "TerrainMaker",
+      "x": 0,
+      "y": 2176,
+      "params": {
+        "bbox": "$(west_m), $(south_m), $(east_m), $(north_m)",
+        "crs": "EPSG:3395",
+        "shape": "land",
+        "height": "1000",
+        "weathering": "none",
+        "cell": "5000",
+        "hills": "140000",
+        "rough": "0.95",
+        "seed": "11"
+      },
+      "comment": "Fine noise for foxing, the brown spots of old paper"
+    },
+    {
+      "id": "foxing",
+      "type": "RasterCalculator",
+      "x": 275,
+      "y": 2176,
+      "params": {
+        "expression": "if(A > 860, (A - 860) / 140, null)"
+      },
+      "comment": "Only its highest tops, as spots"
+    },
+    {
+      "id": "wear_noise",
+      "type": "TerrainMaker",
+      "x": 0,
+      "y": 2404,
+      "params": {
+        "bbox": "$(west_m), $(south_m), $(east_m), $(north_m)",
+        "crs": "EPSG:3395",
+        "shape": "island",
+        "height": "1000",
+        "weathering": "none",
+        "cell": "6000",
+        "hills": "9000000",
+        "rough": "0.7",
+        "depth": "1000",
+        "seed": "5"
+      },
+      "comment": "An island as large as the chart: low at the edges, for the wear and the dirt there"
+    },
+    {
+      "id": "wear",
+      "type": "RasterCalculator",
+      "x": 275,
+      "y": 2404,
+      "params": {
+        "expression": "if(A < 250, (250 - A) / 1250, 0)"
+      },
+      "comment": "How worn, towards the edges"
+    },
+    {
+      "id": "folds",
+      "type": "FeatureCreator",
+      "x": 0,
+      "y": 2617,
+      "params": {
+        "kind": "line",
+        "crs": "3395",
+        "name": "Fold",
+        "coordinates": "$(folds)"
+      },
+      "comment": "Where the chart was folded, in quarters across and in half down"
+    },
+    {
+      "id": "map",
+      "type": "MapRenderer",
+      "x": 575,
+      "y": 614,
+      "params": {
+        "crs": "EPSG:3395",
+        "size_as": "print",
+        "print_mm": "594",
+        "print_dpi": "160",
+        "margin": "0",
+        "background": "colour",
+        "background_colour": "#e8dab4",
+        "map_font": "../fonts/IMFeENrm28P.ttf",
+        "title_font": "../fonts/IMFeENsc28P.ttf",
+        "title": "A New Chart of the Places where Atlantis has been Sought",
+        "subtitle": "With the Odds that each is the Island Plato put beyond the Pillars of Hercules, as the Author reckons them · all of them together about One in Ten, for most likely Plato made it up",
+        "title_place": "top-left",
+        "title_size": "60",
+        "subtitle_size": "22",
+        "title_bold": "no",
+        "title_colour": "#3b2a1a",
+        "subtitle_colour": "#6b4b2a",
+        "title_fill": "#eadbb4e6",
+        "title_line": "#3b2a1a",
+        "title_border": "double",
+        "grid": "degrees",
+        "grid_every": "10",
+        "map_frame": "fields",
+        "legend": "none",
+        "notes": "$(note_richat) The Eye of the Sahara: rings of rock 40 km across, the Atlantis of the internet\n$(note_uppsala) Olof Rudbeck, 1679: Atlantis was Sweden, and Old Uppsala its capital",
+        "notes_size": "150",
+        "notes_fill": "#eadbb4e6",
+        "notes_line": "#3b2a1a",
+        "source": "Coasts, lakes and rivers: Natural Earth · The odds are the author's own guess, for fun · Beasts drawn for Ographis, after Olaus Magnus",
+        "layers": [
+          {
+            "from": "folds:Output",
+            "name": "Folds, dark",
+            "fill": "none",
+            "stroke": "#6e5634",
+            "width": 1.0,
+            "size": 6,
+            "legend": false,
+            "opacity": 45,
+            "blend": "multiply"
+          },
+          {
+            "from": "folds:Output",
+            "name": "Folds, worn",
+            "fill": "none",
+            "stroke": "#fff7e4",
+            "width": 4.5,
+            "size": 6,
+            "legend": false,
+            "opacity": 55
+          },
+          {
+            "from": "foxing:Raster",
+            "name": "Foxing",
+            "legend": false,
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "blend": "multiply",
+            "opacity": 75,
+            "raster_colors": [
+              [
+                "0",
+                "#f1dcb4",
+                ""
+              ],
+              [
+                "0.5",
+                "#c99a5e",
+                ""
+              ],
+              [
+                "1",
+                "#8a5a2b",
+                ""
+              ]
+            ]
+          },
+          {
+            "from": "stains:Raster",
+            "name": "Stains",
+            "legend": false,
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "blend": "multiply",
+            "opacity": 70,
+            "raster_colors": [
+              [
+                "0.25",
+                "#ffffff",
+                ""
+              ],
+              [
+                "0.55",
+                "#f0e0bd",
+                ""
+              ],
+              [
+                "0.75",
+                "#d8bb85",
+                ""
+              ],
+              [
+                "1",
+                "#b48a4e",
+                ""
+              ]
+            ]
+          },
+          {
+            "from": "wear:Raster",
+            "name": "Worn edges",
+            "legend": false,
+            "raster": "own",
+            "raster_ramp": "own",
+            "raster_smooth": true,
+            "blend": "multiply",
+            "opacity": 70,
+            "raster_colors": [
+              [
+                "0",
+                "#ffffff",
+                ""
+              ],
+              [
+                "0.3",
+                "#e8d4a8",
+                ""
+              ],
+              [
+                "0.7",
+                "#b48c58",
+                ""
+              ],
+              [
+                "1",
+                "#7a5530",
+                ""
+              ]
+            ]
+          },
+          {
+            "from": "sites:Output",
+            "name": "Places where Atlantis has been sought",
+            "fill": "#8b2a1e",
+            "stroke": "#efe3c4",
+            "width": 1.6,
+            "size": 16,
+            "label": "label",
+            "label_size": 25,
+            "label_priority": "odds",
+            "label_colour": "#3b2a1a",
+            "label_halo": "#efe3c4dd",
+            "label_halo_width": 2.6,
+            "label_rank": 1,
+            "label_prefer": "classic"
+          },
+          {
+            "from": "ocean:Output",
+            "name": "Ocean",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "size": 6,
+            "legend": false,
+            "label": "name",
+            "label_all": true,
+            "label_italic": true,
+            "label_size": 60,
+            "label_tracking": 0.35,
+            "label_colour": "#3f6178",
+            "label_rank": 3
+          },
+          {
+            "from": "seas:Output",
+            "name": "Seas",
+            "fill": "none",
+            "stroke": "none",
+            "width": 0,
+            "size": 6,
+            "legend": false,
+            "label": "name",
+            "label_all": true,
+            "label_italic": true,
+            "label_size": 30,
+            "label_tracking": 0.12,
+            "label_colour": "#3f6178",
+            "label_rank": 3
+          },
+          {
+            "from": "beasts:Output",
+            "name": "Beasts of the deep",
+            "fill": "#3b2a1a",
+            "stroke": "none",
+            "width": 0,
+            "size": 140,
+            "legend": false,
+            "icon_by": "art",
+            "icon_style": "plain"
+          },
+          {
+            "from": "washes:Output",
+            "name": "Their colours",
+            "stroke": "none",
+            "width": 0,
+            "size": 140,
+            "legend": false,
+            "icon_by": "art",
+            "icon_style": "plain",
+            "color_by": "tint",
+            "ramp": "own",
+            "blend": "multiply",
+            "opacity": 80,
+            "color_values": [
+              [
+                "bile",
+                "#8a8c58"
+              ],
+              [
+                "blood",
+                "#8a2e22"
+              ],
+              [
+                "bone",
+                "#c2ab7c"
+              ],
+              [
+                "bruise",
+                "#77707e"
+              ],
+              [
+                "ember",
+                "#c0582a"
+              ],
+              [
+                "flesh",
+                "#b88a62"
+              ],
+              [
+                "hull",
+                "#6e5236"
+              ],
+              [
+                "rose",
+                "#a8685a"
+              ],
+              [
+                "sail",
+                "#c4b08a"
+              ],
+              [
+                "sea",
+                "#5f7a74"
+              ],
+              [
+                "storm",
+                "#6c6a62"
+              ]
+            ]
+          },
+          {
+            "from": "roses:Output",
+            "name": "Compass roses",
+            "fill": "#efe3c4",
+            "stroke": "#5e4a33",
+            "width": 0.8,
+            "size": 200,
+            "legend": false,
+            "compass": "rose"
+          },
+          {
+            "from": "lakes:Inside",
+            "name": "Lakes",
+            "fill": "#cfdccf",
+            "stroke": "#3f6178",
+            "width": 1.0,
+            "size": 6,
+            "legend": false
+          },
+          {
+            "from": "rivers:Inside",
+            "name": "Rivers",
+            "fill": "none",
+            "stroke": "#3f6178",
+            "width": 1.3,
+            "size": 6,
+            "legend": false,
+            "smooth": true
+          },
+          {
+            "from": "land:Inside",
+            "name": "Land",
+            "fill": "#eedfb6",
+            "stroke": "#3b2a1a",
+            "width": 1.8,
+            "size": 6,
+            "legend": false,
+            "waterlines": true
+          },
+          {
+            "from": "roses:Output",
+            "name": "Rhumb lines",
+            "fill": "none",
+            "stroke": "#7d6a4f",
+            "width": 0.8,
+            "size": 200,
+            "legend": false,
+            "compass": "lines",
+            "compass_lines": 32,
+            "opacity": 50
+          },
+          {
+            "from": "world:Output",
+            "name": "Sea",
+            "fill": "#dde3cf",
+            "stroke": "none",
+            "width": 1,
+            "size": 6,
+            "legend": false
+          }
+        ]
+      },
+      "comment": "A sea chart of the age of discovery, on A2 landscape"
+    },
+    {
+      "id": "png",
+      "type": "Writer",
+      "x": 835,
+      "y": 534,
+      "params": {
+        "path": "out/the_search_for_atlantis.png"
+      }
+    },
+    {
+      "id": "pdf",
+      "type": "Writer",
+      "x": 835,
+      "y": 728,
+      "params": {
+        "path": "out/the_search_for_atlantis.pdf",
+        "pdf_size": "a2",
+        "pdf_orientation": "landscape",
+        "pdf_title": "The Search for Atlantis"
+      }
+    }
+  ],
+  "edges": [
+    {
+      "from": [
+        "world",
+        "Output"
+      ],
+      "to": [
+        "land",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "land_all",
+        "Output"
+      ],
+      "to": [
+        "land",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "world",
+        "Output"
+      ],
+      "to": [
+        "lakes",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "lakes_all",
+        "Output"
+      ],
+      "to": [
+        "lakes",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "world",
+        "Output"
+      ],
+      "to": [
+        "rivers",
+        "Clipper"
+      ]
+    },
+    {
+      "from": [
+        "rivers_all",
+        "Output"
+      ],
+      "to": [
+        "rivers",
+        "Clippee"
+      ]
+    },
+    {
+      "from": [
+        "folds",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "foxing",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "stains",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "wear",
+        "Raster"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "sites",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "ocean",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "seas",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "beasts",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "washes",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "roses",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "lakes",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "rivers",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "land",
+        "Inside"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "world",
+        "Output"
+      ],
+      "to": [
+        "map",
+        "Layers"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "png",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "map",
+        "Map"
+      ],
+      "to": [
+        "pdf",
+        "Input"
+      ]
+    },
+    {
+      "from": [
+        "stain_noise",
+        "Raster"
+      ],
+      "to": [
+        "stains",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "fox_noise",
+        "Raster"
+      ],
+      "to": [
+        "foxing",
+        "Rasters"
+      ]
+    },
+    {
+      "from": [
+        "wear_noise",
+        "Raster"
+      ],
+      "to": [
+        "wear",
+        "Rasters"
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "The world, from Natural Earth",
+      "x": -20,
+      "y": -66,
+      "w": 515,
+      "h": 888,
+      "color": "teal",
+      "locked": true
+    },
+    {
+      "name": "Atlantis, and what adorns the chart",
+      "x": -20,
+      "y": 807,
+      "w": 515,
+      "h": 1083,
+      "color": "orange",
+      "locked": true
+    },
+    {
+      "name": "The wear of centuries",
+      "x": -20,
+      "y": 1857,
+      "w": 522,
+      "h": 900,
+      "color": "yellow",
+      "locked": true
+    },
+    {
+      "name": "The chart",
+      "x": 555,
+      "y": 474,
+      "w": 507,
+      "h": 394,
+      "color": "purple",
+      "locked": true
+    }
+  ]
+}

@@ -171,7 +171,82 @@ fn ports(ws: &Workspace, id: &str, kind: &str, params: &crate::nodes::Params) ->
             outs.push(e.from.1.clone());
         }
     }
-    (ins, outs)
+    (ordered(ins, params, "in"), ordered(outs, params, "out"))
+}
+
+/// The ports of one side in the order they were moved to on the canvas, kept under
+/// `_port_order`; those it does not name after, in their own order.
+fn ordered(ports: Vec<String>, params: &crate::nodes::Params, side: &str) -> Vec<String> {
+    let order: Vec<String> = params
+        .get("_port_order")
+        .and_then(|o| o.get(side))
+        .and_then(|l| l.as_array())
+        .map(|l| l.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default();
+    let mut out: Vec<String> = Vec::new();
+    for o in order {
+        if ports.contains(&o) && !out.contains(&o) {
+            out.push(o);
+        }
+    }
+    for p in ports {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// A point on the canvas.
+type Pt = (f32, f32);
+
+/// The curves a connection is drawn as, from the output port on the right edge of one node
+/// to the input port on the left edge of the other, through its points: where it starts,
+/// then the two control points and the end of each curve.
+fn wire(a: &Laid, b: &Laid, e: &crate::run::Edge) -> (Pt, Vec<[Pt; 3]>) {
+    let ya = a.outs.iter().find(|p| p.0 == e.from.1).or(a.outs.first()).map_or(a.h / 2.0, |p| p.1);
+    let yb = b.ins.iter().find(|p| p.0 == e.to.1).or(b.ins.first()).map_or(b.h / 2.0, |p| p.1);
+    let (sx, sy) = (a.x + a.w, a.y + ya);
+    let (ex, ey) = (b.x, b.y + yb);
+    let mut curves = Vec::new();
+    let mut prev = (sx, sy);
+    for q in &e.points {
+        let (qx, qy) = (q[0] as f32, q[1] as f32);
+        let d = ((qx - prev.0).abs() / 2.0).max(40.0);
+        curves.push([(prev.0 + d, prev.1), (qx - d, qy), (qx, qy)]);
+        prev = (qx, qy);
+    }
+    let d = ((ex - prev.0).abs() / 2.0).max(60.0);
+    curves.push([(prev.0 + d, prev.1), (ex - d, ey), (ex, ey)]);
+    ((sx, sy), curves)
+}
+
+/// Each connection as drawn, as a line of short straight pieces: for telling where two
+/// connections cross. In the order of the connections of the model; empty for one whose
+/// nodes are missing.
+pub fn wires(ws: &Workspace) -> Result<Vec<Vec<(f32, f32)>>> {
+    let text = Text::new()?;
+    let laid: HashMap<&str, Laid> = ws.nodes.iter().map(|n| (n.id.as_str(), lay_out(&text, ws, n))).collect();
+    Ok(ws
+        .edges
+        .iter()
+        .map(|e| {
+            let (Some(a), Some(b)) = (laid.get(e.from.0.as_str()), laid.get(e.to.0.as_str())) else { return Vec::new() };
+            let (start, curves) = wire(a, b, e);
+            let mut line = vec![start];
+            let mut prev = start;
+            for [c1, c2, end] in curves {
+                for k in 1..=24 {
+                    let t = k as f32 / 24.0;
+                    let u = 1.0 - t;
+                    let at = |p0: f32, p1: f32, p2: f32, p3: f32| u * u * u * p0 + 3.0 * u * u * t * p1 + 3.0 * u * t * t * p2 + t * t * t * p3;
+                    line.push((at(prev.0, c1.0, c2.0, end.0), at(prev.1, c1.1, c2.1, end.1)));
+                }
+                prev = end;
+            }
+            line
+        })
+        .collect())
 }
 
 /// What the node says under its inputs: how it is set up, and the tool when the node has a
@@ -459,21 +534,12 @@ pub fn draw(ws: &Workspace, scale: f32) -> Result<RasterImage> {
     // The connections, from the output port on the right edge to the input port on the left.
     for e in &ws.edges {
         let (Some(a), Some(b)) = (laid.get(e.from.0.as_str()), laid.get(e.to.0.as_str())) else { continue };
-        let ya = a.outs.iter().find(|p| p.0 == e.from.1).or(a.outs.first()).map_or(a.h / 2.0, |p| p.1);
-        let yb = b.ins.iter().find(|p| p.0 == e.to.1).or(b.ins.first()).map_or(b.h / 2.0, |p| p.1);
-        let (sx, sy) = (a.x + a.w, a.y + ya);
-        let (ex, ey) = (b.x, b.y + yb);
+        let ((sx, sy), curves) = wire(a, b, e);
         let mut pb = PathBuilder::new();
         pb.move_to(sx, sy);
-        let mut prev = (sx, sy);
-        for q in &e.points {
-            let (qx, qy) = (q[0] as f32, q[1] as f32);
-            let d = ((qx - prev.0).abs() / 2.0).max(40.0);
-            pb.cubic_to(prev.0 + d, prev.1, qx - d, qy, qx, qy);
-            prev = (qx, qy);
+        for [c1, c2, end] in curves {
+            pb.cubic_to(c1.0, c1.1, c2.0, c2.1, end.0, end.1);
         }
-        let d = ((ex - prev.0).abs() / 2.0).max(60.0);
-        pb.cubic_to(prev.0 + d, prev.1, ex - d, ey, ex, ey);
         line(&mut pm, &pb.finish(), WIRE, 2.25, e.disabled);
     }
     // The nodes: the header in the colour of their kind, then the inputs, the settings and

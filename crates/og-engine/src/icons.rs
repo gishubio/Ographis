@@ -433,6 +433,72 @@ pub fn icon_for(word: &str) -> Option<&'static str> {
     ALIASES.iter().find(|(a, _)| *a == under || *a == w).map(|(_, n)| *n)
 }
 
+/// Icons of one's own, read from files: the path as given leads to a name for the icon and
+/// its drawing, kept for the run of the program.
+static OWN: OnceLock<Mutex<HashMap<String, (&'static str, Own)>>> = OnceLock::new();
+
+/// The drawing of an icon of one's own: an SVG, or a picture of how much each pixel is
+/// covered, from a PNG or a JPEG.
+#[derive(Clone)]
+enum Own {
+    Svg(&'static str),
+    Picture(Arc<image::GrayImage>),
+}
+
+/// An icon of one's own from an SVG file or a picture, such as a sea monster for an old map:
+/// its name, to draw it by as the icons of Maki are drawn. Like them it is drawn in one
+/// colour, by how much of each pixel the drawing covers; what is to stay empty must be left
+/// out of the drawing, not painted white. A picture in PNG, JPEG or WebP covers a pixel as
+/// much as it is dark and opaque there, so that ink on white paper, a scan of an old print,
+/// can be used as it is, and ink on nothing too. An error says why the file cannot be used.
+pub fn own_icon(path: &std::path::Path) -> Result<&'static str, String> {
+    let key = path.to_string_lossy().into_owned();
+    let own = OWN.get_or_init(|| Mutex::new(HashMap::new()));
+    if let Some((name, _)) = own.lock().map_err(|_| "the icons are locked".to_string())?.get(&key) {
+        return Ok(name);
+    }
+    let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let drawing = if matches!(ext.as_str(), "png" | "jpg" | "jpeg" | "webp") {
+        let bytes = std::fs::read(path).map_err(|e| format!("{} cannot be read: {}", path.display(), e))?;
+        let pic = image::load_from_memory(&bytes).map_err(|e| format!("{} is not a picture that can be read: {}", path.display(), e))?.to_luma_alpha8();
+        let cover = image::GrayImage::from_fn(pic.width(), pic.height(), |x, y| {
+            let p = pic.get_pixel(x, y);
+            image::Luma([((255 - p[0] as u32) * p[1] as u32 / 255) as u8])
+        });
+        Own::Picture(Arc::new(cover))
+    } else {
+        let text = std::fs::read_to_string(path).map_err(|e| format!("{} cannot be read: {}", path.display(), e))?;
+        resvg::usvg::Tree::from_str(&text, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default())
+            .map_err(|e| format!("{} is not a drawing in SVG that can be read: {}", path.display(), e))?;
+        Own::Svg(Box::leak(text.into_boxed_str()))
+    };
+    let name: &'static str = Box::leak(format!("file:{}", key).into_boxed_str());
+    own.lock().map_err(|_| "the icons are locked".to_string())?.insert(key, (name, drawing));
+    Ok(name)
+}
+
+/// The drawing of an icon of one's own, by its name.
+fn own_drawing(name: &str) -> Option<Own> {
+    OWN.get()?.lock().ok()?.values().find(|(n, _)| *n == name).map(|(_, d)| d.clone())
+}
+
+/// A picture of one's own drawn `px` pixels across at most, in its middle, turned.
+fn render_picture(pic: &image::GrayImage, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
+    let k = px as f32 / pic.width().max(pic.height()) as f32;
+    let (w, h) = (((pic.width() as f32 * k).round() as u32).max(1), ((pic.height() as f32 * k).round() as u32).max(1));
+    let small = image::imageops::resize(pic, w, h, image::imageops::FilterType::Lanczos3);
+    let mut src = Pixmap::new(w, h)?;
+    for (p, c) in src.pixels_mut().iter_mut().zip(small.pixels()) {
+        *p = tiny_skia::PremultipliedColorU8::from_rgba(0, 0, 0, c[0])?;
+    }
+    let mut pm = Pixmap::new(px, px)?;
+    let half = px as f32 / 2.0;
+    let at = tiny_skia::Transform::from_translate((px - w) as f32 / 2.0, (px - h) as f32 / 2.0).post_rotate_at(turn as f32, half, half);
+    let quality = if turn == 0 { tiny_skia::FilterQuality::Nearest } else { tiny_skia::FilterQuality::Bicubic };
+    pm.draw_pixmap(0, 0, src.as_ref(), &tiny_skia::PixmapPaint { quality, ..Default::default() }, at, None);
+    Some(Arc::new(pm))
+}
+
 /// An icon drawn at a size in pixels, as a mask of how much each pixel is covered. Kept, as
 /// the same icons are drawn again and again.
 pub fn mask(name: &str, px: u32) -> Option<Arc<Pixmap>> {
@@ -458,7 +524,13 @@ pub fn mask_turned(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
 }
 
 fn render(name: &str, px: u32, turn: i32) -> Option<Arc<Pixmap>> {
-    let svg = MAKI.iter().find(|(n, _)| *n == name)?.1;
+    let svg = match MAKI.iter().find(|(n, _)| *n == name).map(|(_, svg)| *svg) {
+        Some(svg) => svg,
+        None => match own_drawing(name)? {
+            Own::Svg(svg) => svg,
+            Own::Picture(pic) => return render_picture(&pic, px, turn),
+        },
+    };
     let tree = resvg::usvg::Tree::from_str(svg, &resvg::usvg::Options::default(), &resvg::usvg::Resolvers::default()).ok()?;
     let mut pm = Pixmap::new(px, px)?;
     let k = px as f32 / tree.size().width().max(tree.size().height());
@@ -570,5 +642,45 @@ mod tests {
         // The nose is at the top, then at the right.
         assert!(ink(&up, n / 2, 1) && ink(&right, n - 2, n / 2));
         assert_eq!(up.data(), round.data());
+    }
+
+    /// A drawing of one's own in an SVG file is an icon as those of Maki are: drawn in one
+    /// colour by how much it covers, and a file that is not a drawing is refused with why.
+    #[test]
+    fn an_icon_of_ones_own_from_an_svg_file() {
+        let dir = std::env::temp_dir().join(format!("og-own-icon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("serpent.svg");
+        std::fs::write(&file, r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><rect x="2" y="8" width="16" height="4" fill="#000"/></svg>"##)
+            .unwrap();
+        let name = own_icon(&file).unwrap();
+        assert_eq!(own_icon(&file).unwrap(), name, "read once, the same name again");
+        let m = mask(name, 20).unwrap();
+        let cover = |x: u32, y: u32| m.pixel(x, y).unwrap().alpha();
+        assert!(cover(10, 10) > 200 && cover(10, 2) == 0, "drawn where the drawing is, and only there");
+        std::fs::write(dir.join("broken.svg"), "not a drawing").unwrap();
+        assert!(own_icon(&dir.join("broken.svg")).unwrap_err().contains("not a drawing in SVG"));
+        assert!(own_icon(&dir.join("missing.svg")).unwrap_err().contains("cannot be read"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn an_icon_of_ones_own_from_a_picture_covers_as_much_as_it_is_dark() {
+        let dir = std::env::temp_dir().join(format!("og-own-picture-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // Ink on white paper, as a scan: black on the left, grey in the middle, white on the right.
+        let paper = image::GrayImage::from_fn(30, 30, |x, _| image::Luma([[0, 128, 255][x as usize / 10]]));
+        paper.save(dir.join("scan.png")).unwrap();
+        let m = mask(own_icon(&dir.join("scan.png")).unwrap(), 30).unwrap();
+        let cover = |x: u32| m.pixel(x, 15).unwrap().alpha();
+        assert!(cover(4) > 250 && (110..=145).contains(&cover(15)) && cover(26) < 5, "{} {} {}", cover(4), cover(15), cover(26));
+        // Ink on nothing: what is clear is not drawn, however dark its colour.
+        let clear = image::RgbaImage::from_fn(30, 30, |x, _| image::Rgba([0, 0, 0, if x < 15 { 255 } else { 0 }]));
+        clear.save(dir.join("ink.png")).unwrap();
+        let m = mask(own_icon(&dir.join("ink.png")).unwrap(), 60).unwrap();
+        assert!(m.pixel(10, 30).unwrap().alpha() > 250 && m.pixel(50, 30).unwrap().alpha() < 5, "drawn larger, and only where the ink is");
+        std::fs::write(dir.join("broken.png"), "not a picture").unwrap();
+        assert!(own_icon(&dir.join("broken.png")).unwrap_err().contains("not a picture"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

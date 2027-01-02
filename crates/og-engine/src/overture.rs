@@ -78,9 +78,30 @@ fn overlaps(a: [f64; 4], b: [f64; 4]) -> bool {
     a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
 }
 
+/// An answer from the catalog, asked again when it is busy (429), briefly away (502, 503,
+/// 504) or cannot be reached: after 1, 2, 4 … 32 seconds, or as long as it says. Several
+/// tools of a model asking at once are otherwise turned away.
+fn get_patiently(backend: &dyn Backend, url: &str) -> Result<crate::io::HttpAnswer> {
+    let mut wait = std::time::Duration::from_secs(1);
+    for attempt in 0..7 {
+        let last = attempt == 6;
+        match backend.http_get(url, &[], 60) {
+            Ok(a) if !matches!(a.status, 429 | 502 | 503 | 504) || last => return Ok(a),
+            Err(e) if last => return Err(e),
+            Ok(a) => {
+                let said = a.header("retry-after").and_then(|v| v.trim().parse::<f64>().ok()).map(|s| std::time::Duration::from_secs_f64(s.clamp(0.0, 60.0)));
+                std::thread::sleep(said.unwrap_or(wait));
+            }
+            Err(_) => std::thread::sleep(wait),
+        }
+        wait *= 2;
+    }
+    unreachable!("the last try returns")
+}
+
 /// The newest release in the catalog.
 pub fn latest_release(backend: &dyn Backend, base: &str) -> Result<String> {
-    let a = backend.http_get(&format!("{}/catalog.json", base), &[], 60)?;
+    let a = get_patiently(backend, &format!("{}/catalog.json", base))?;
     if a.status != 200 {
         return err(format!("The catalog of Overture Maps answered {}.", a.status));
     }
@@ -128,7 +149,7 @@ pub fn files(
         }
     }
     let collection = format!("{}/{}/{}/collection.json", base, release, kind);
-    let a = backend.http_get(&collection, &[], 60)?;
+    let a = get_patiently(backend, &collection)?;
     if a.status == 404 {
         return err(format!("Overture Maps has no {} in the release {}.", kind, release));
     }
@@ -150,16 +171,16 @@ pub fn files(
         return err(format!("The catalog lists no files of {}.", kind));
     }
     notes.info(format!("The catalog of {} lists {} files; their extents are fetched once and kept", kind, items.len()));
-    // Asked for side by side, a few at a time.
+    // Asked for side by side, a few at a time: more, and the catalog turns them away.
     let found: std::sync::Mutex<Vec<([f64; 4], String)>> = std::sync::Mutex::new(Vec::new());
     let failed = std::sync::atomic::AtomicUsize::new(0);
     let next = std::sync::atomic::AtomicUsize::new(0);
     std::thread::scope(|s| {
-        for _ in 0..12 {
+        for _ in 0..4 {
             s.spawn(|| loop {
                 let k = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 let Some(url) = items.get(k) else { break };
-                let got = backend.http_get(url, &[], 60).ok().filter(|a| a.status == 200).and_then(|a| serde_json::from_str::<serde_json::Value>(&a.body).ok());
+                let got = get_patiently(backend, url).ok().filter(|a| a.status == 200).and_then(|a| serde_json::from_str::<serde_json::Value>(&a.body).ok());
                 let entry = got.and_then(|item| {
                     let b: Vec<f64> = item.get("bbox")?.as_array()?.iter().filter_map(|v| v.as_f64()).collect();
                     let assets = item.get("assets")?;
@@ -401,5 +422,60 @@ pub fn size_text(b: u64) -> String {
         format!("{} MB", crate::model::fmt_real(((b as f64) / 1048576.0 * 10.0).round() / 10.0))
     } else {
         format!("{} kB", fmt_count(b / 1024))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::io::{CrsInfo, HttpAnswer, LayerInfo, ReadOpts, WriteOpts};
+    use std::path::{Path, PathBuf};
+    use std::sync::Mutex;
+
+    /// Answers with the statuses in turn, and counts the calls.
+    struct Busy {
+        statuses: Vec<u16>,
+        calls: Mutex<usize>,
+    }
+
+    impl Backend for Busy {
+        fn describe(&self) -> String {
+            "busy".into()
+        }
+        fn read(&self, _: &Path, _: &ReadOpts, _: &mut Notes) -> Result<Table> {
+            err("no files")
+        }
+        fn write(&self, _: &Table, _: &Path, _: &WriteOpts, _: &mut Notes) -> Result<Vec<PathBuf>> {
+            err("no files")
+        }
+        fn transform(&self, _: u32, _: u32, _: &mut [f64], _: &mut [f64]) -> Result<()> {
+            Ok(())
+        }
+        fn crs_info(&self, _: u32) -> Option<CrsInfo> {
+            None
+        }
+        fn layers(&self, _: &Path) -> Result<Vec<LayerInfo>> {
+            Ok(Vec::new())
+        }
+        fn http_get(&self, _: &str, _: &[(String, String)], _: u64) -> Result<HttpAnswer> {
+            let mut n = self.calls.lock().unwrap();
+            let status = self.statuses[(*n).min(self.statuses.len() - 1)];
+            *n += 1;
+            Ok(HttpAnswer { status, body: "{\"latest\": \"2026-12-16.0\"}".into(), headers: vec![("Retry-After".into(), "0".into())] })
+        }
+    }
+
+    #[test]
+    fn a_busy_catalog_is_asked_again() {
+        let b = Busy { statuses: vec![429, 503, 200], calls: Mutex::new(0) };
+        assert_eq!(latest_release(&b, "https://example.org").unwrap(), "2026-12-16.0");
+        assert_eq!(*b.calls.lock().unwrap(), 3);
+        // A missing catalog is not asked again, and one busy to the end is told of.
+        let b = Busy { statuses: vec![404], calls: Mutex::new(0) };
+        assert!(latest_release(&b, "https://example.org").is_err());
+        assert_eq!(*b.calls.lock().unwrap(), 1);
+        let b = Busy { statuses: vec![429], calls: Mutex::new(0) };
+        assert!(latest_release(&b, "https://example.org").unwrap_err().0.contains("429"));
+        assert_eq!(*b.calls.lock().unwrap(), 7);
     }
 }

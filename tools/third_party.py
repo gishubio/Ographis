@@ -6,7 +6,8 @@ Run it from the top folder after the dependencies change:
 
     python tools/third_party.py
 
-It asks cargo which crates the programs use on Windows (not those only used by the tests),
+It asks cargo which crates the programs use on Windows (not those only used by the tests,
+nor optional dependencies that no feature turns on),
 and reads their licence files from where cargo keeps the sources.
 """
 
@@ -14,6 +15,9 @@ import json
 import os
 import subprocess
 import sys
+
+sys.dont_write_bytecode = True  # no __pycache__ in tools/ from the import below
+import sbom  # noqa: E402
 
 TARGET = "x86_64-pc-windows-msvc"
 OUT = "THIRD-PARTY-LICENSES.md"
@@ -38,6 +42,8 @@ def main():
         for dep in nodes[pid]["deps"]:
             if any(k["kind"] in (None, "build") for k in dep["dep_kinds"]):
                 todo.append(dep["pkg"])
+    # Only what cargo builds: not the optional dependencies that a crate only names.
+    wanted &= sbom.compiled(packages, "normal,build")
     crates = sorted((packages[p] for p in wanted - ours), key=lambda p: (p["name"].lower(), p["version"]))
 
     lines = [

@@ -61,6 +61,8 @@ rvt = "=0.31.0"
 # Xiph (BSD), in Rust alone: without its assembly, which needs NASM to build.
 rav1e = { version = "0.8", default-features = false, features = ["threading"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+# Colours for a printing press through its ICC profile (press.rs); image already uses it.
+moxcms = "0.8"
 # CityGML, read as it streams.
 quick-xml = "0.43"
 roxmltree = "0.21"

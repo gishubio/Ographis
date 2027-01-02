@@ -508,7 +508,7 @@ fn dash_of(d: &tiny_skia::StrokeDash) -> Vec<f32> {
 
 /// A colour of a screen as inks of a printer: cyan, magenta, yellow and black, with the grey
 /// taken by black.
-fn cmyk_of(r: u8, g: u8, b: u8) -> [u8; 4] {
+pub(crate) fn cmyk_of(r: u8, g: u8, b: u8) -> [u8; 4] {
     let (r, g, b) = (r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0);
     let k = 1.0 - r.max(g).max(b);
     if k >= 0.999 {
@@ -527,13 +527,20 @@ fn as_cmyk(content: &str) -> String {
 
 /// As `as_cmyk`, and with `overprint` black is printed over the colours under it, so that
 /// black text and lines get no white edges when the plates are a little out of register.
+#[cfg(test)]
 fn as_inks(content: &str, overprint: bool) -> String {
+    as_inks_with(content, overprint, &|r, g, b| cmyk_of(r, g, b))
+}
+
+/// As `as_inks`, each colour turned into inks by `ink`, such as through the profile of the
+/// press.
+fn as_inks_with(content: &str, overprint: bool, ink: &dyn Fn(u8, u8, u8) -> [u8; 4]) -> String {
     use std::sync::OnceLock;
     static RGB: OnceLock<regex::Regex> = OnceLock::new();
     let re = RGB.get_or_init(|| regex::Regex::new(r"(-?[0-9.]+) (-?[0-9.]+) (-?[0-9.]+) (rg|RG)\b").expect("a valid pattern"));
     re.replace_all(content, |c: &regex::Captures| {
         let v = |i: usize| (c[i].parse::<f32>().unwrap_or(0.0).clamp(0.0, 1.0) * 255.0).round() as u8;
-        let k = cmyk_of(v(1), v(2), v(3));
+        let k = ink(v(1), v(2), v(3));
         let n = |x: u8| num(x as f32 / 255.0);
         let op = if &c[4] == "rg" { "k" } else { "K" };
         let ink = format!("{} {} {} {} {}", n(k[0]), n(k[1]), n(k[2]), n(k[3]), op);
@@ -669,6 +676,19 @@ pub fn pdf_book(pages: &[PdfPage]) -> Vec<u8> {
     // For PDF/X-4: the profile of the printing, what is said of the file, after the layers.
     let icc = pages.first().and_then(|p| p.icc);
     let cmyk = pages.first().is_some_and(|p| p.cmyk) || icc.is_some();
+    // With the profile of the press the colours become the inks it needs; without, or with
+    // a profile that is not of a press, by the simple rule. The colours of a page are few,
+    // so each is worked out once.
+    let press = icc.and_then(|b| crate::press::Press::new(b).ok());
+    let seen = std::cell::RefCell::new(std::collections::HashMap::<[u8; 3], [u8; 4]>::new());
+    let ink = |r: u8, g: u8, b: u8| -> [u8; 4] {
+        if let Some(k) = seen.borrow().get(&[r, g, b]) {
+            return *k;
+        }
+        let k = press.as_ref().map_or_else(|| cmyk_of(r, g, b), |p| p.ink(r, g, b));
+        seen.borrow_mut().insert([r, g, b], k);
+        k
+    };
     let (icc_id, meta_id) = (first_layer + layers.len(), first_layer + layers.len() + 1);
     let mut objects: Vec<Vec<u8>> = Vec::new();
     let x4 = if icc.is_some() {
@@ -818,7 +838,7 @@ pub fn pdf_book(pages: &[PdfPage]) -> Vec<u8> {
         } else {
             content
         };
-        let content = if cmyk { as_inks(&content, page.overprint) } else { content };
+        let content = if cmyk { as_inks_with(&content, page.overprint, &ink) } else { content };
         let packed = deflate(content.as_bytes());
         let mut c = format!("<< /Length {} /Filter /FlateDecode >>\nstream\n", packed.len()).into_bytes();
         c.extend_from_slice(&packed);
@@ -826,7 +846,9 @@ pub fn pdf_book(pages: &[PdfPage]) -> Vec<u8> {
         objects.push(c);
         for (i, (w, h, rgb, a)) in part.images.iter().enumerate() {
             let mask_id = first_image + i * 2 + 1;
-            let (data, space) = if cmyk {
+            let (data, space) = if let Some(press) = &press {
+                (deflate(&press.inks(rgb)), "DeviceCMYK")
+            } else if cmyk {
                 (deflate(&rgb.as_chunks::<3>().0.iter().flat_map(|p| cmyk_of(p[0], p[1], p[2])).collect::<Vec<u8>>()), "DeviceCMYK")
             } else {
                 (deflate(rgb), "DeviceRGB")
@@ -1309,6 +1331,53 @@ mod tests {
         assert!(svg.contains("stroke-dasharray=\"6 3\"") && svg.contains("stroke=\"#c80000\""));
         // A picture that keeps nothing keeps nothing.
         assert!(Canvas::new(10, 10, false).unwrap().picture().is_none());
+    }
+
+    /// With the profile of a press, the colours of a PDF become its inks: a blue through the
+    /// profile, not by the simple rule, and black in black ink only, printed over.
+    #[test]
+    fn a_pdf_for_a_press_has_the_inks_of_its_profile() {
+        let mut c = Canvas::new(40, 20, true).unwrap();
+        let mut paint = Paint::default();
+        paint.set_color_rgba8(40, 90, 200, 255);
+        c.fill_rect(Rect::from_xywh(0.0, 0.0, 20.0, 20.0).unwrap(), &paint, Transform::identity(), None);
+        paint.set_color_rgba8(0, 0, 0, 255);
+        c.fill_rect(Rect::from_xywh(20.0, 0.0, 20.0, 20.0).unwrap(), &paint, Transform::identity(), None);
+        let pic = c.picture().unwrap();
+        let icc: &[u8] = include_bytes!("../tests/fixtures/FOGRA39L_coated.icc");
+        let doc = pdf_book(&[PdfPage {
+            pic: &pic,
+            page_w: 100.0,
+            page_h: 100.0,
+            left: 10.0,
+            top: 10.0,
+            scale: 1.0,
+            heading: None,
+            geo: None,
+            bleed: 0.0,
+            marks: false,
+            cmyk: true,
+            overprint: true,
+            icc: Some(icc),
+            window: None,
+            folds: (1, 1),
+        }]);
+        // The contents of the page, unpacked.
+        let text = String::from_utf8_lossy(&doc).into_owned();
+        assert!(text.contains("/GTS_PDFX") && text.contains("/N 4"));
+        let start = doc.windows(7).position(|w| w == b"stream\n").unwrap() + 7;
+        let end = start + doc[start..].windows(9).position(|w| w == b"endstream").unwrap();
+        let mut content = String::new();
+        use std::io::Read;
+        flate2::read::ZlibDecoder::new(&doc[start..end]).read_to_string(&mut content).unwrap();
+        let press = crate::press::Press::new(icc).unwrap();
+        // The colour as the page gives it, in hundredths.
+        let page = |v: u8| ((v as f32 / 255.0 * 100.0).round() / 100.0 * 255.0).round() as u8;
+        let blue = press.ink(page(40), page(90), page(200));
+        let n = |x: u8| num(x as f32 / 255.0);
+        assert!(content.contains(&format!("{} {} {} {} k", n(blue[0]), n(blue[1]), n(blue[2]), n(blue[3]))), "{}", content);
+        assert_ne!(blue, cmyk_of(40, 90, 200));
+        assert!(content.contains("/OPon gs 0 0 0 1 k"), "black in black ink, printed over: {}", content);
     }
 
     #[test]

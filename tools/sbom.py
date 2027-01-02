@@ -3,6 +3,8 @@
 1.6. It lists what the programs are built from on Windows (each crate with its version,
 licence, checksum and the crates it uses) and what else is shipped with them: the fonts, the
 web libraries of AR on the table and the grids of the geoid.
+Only the crates cargo builds are listed, by the features that are on: an optional dependency
+that a crate only names, as flate2 names sirocco, is left out.
 
 Run it from the top folder after the dependencies change, beside tools/third_party.py:
 
@@ -149,6 +151,26 @@ def main():
     print(f"{OUT}: {len(bom['components'])} components")
 
 
+def compiled(packages, edges):
+    """The packages cargo builds for TARGET along these kinds of dependencies ("normal" or
+    "normal,build"), as package ids. cargo metadata also lists optional dependencies that a
+    crate only names, as flate2 names sirocco for a feature that nothing turns on; cargo tree
+    follows the features that are on, so what it lists is what goes into the programs."""
+    out = subprocess.check_output(
+        ["cargo", "tree", "--locked", "--workspace", "--target", TARGET, "-e", edges, "--prefix", "none", "-f", "{p}"],
+        encoding="utf-8",
+    )
+    ids = {(p["name"], p["version"]): pid for pid, p in packages.items()}
+    found = set()
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1].startswith("v"):
+            pid = ids.get((parts[0], parts[1][1:]))
+            if pid:
+                found.add(pid)
+    return found
+
+
 def build():
     meta = json.loads(
         subprocess.check_output(
@@ -176,8 +198,8 @@ def build():
                     todo.append(dep["pkg"])
         return found
 
-    shipped = reach((None,))
-    built = reach((None, "build"))
+    shipped = reach((None,)) & compiled(packages, "normal")
+    built = reach((None, "build")) & compiled(packages, "normal,build")
     version = next(packages[p]["version"] for p in ours if packages[p]["name"] == "og-gui")
 
     def ref(pid):
@@ -201,7 +223,7 @@ def build():
         "specVersion": "1.6",
         "version": 1,
         "metadata": {
-            "tools": {"components": [{"type": "application", "name": "tools/sbom.py", "description": "Made from cargo metadata and Cargo.lock"}]},
+            "tools": {"components": [{"type": "application", "name": "tools/sbom.py", "description": "Made from cargo metadata, cargo tree and Cargo.lock"}]},
             "component": {
                 "type": "application",
                 "bom-ref": "ographis",
